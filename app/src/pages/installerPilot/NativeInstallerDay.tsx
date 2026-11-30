@@ -683,7 +683,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
     // As on the Plan's tiles: the lead's first name, or "You".
     const tileLead = (id: string) => {
         const lead = leadFor(id);
-        return lead === person ? text("You", "Tú") : lead ? leadNames.data?.get(lead)?.split(/\s+/)[0] : undefined;
+        return lead === person ? text("You", "Tú") : lead ? leadNames.data?.[lead]?.split(/\s+/)[0] : undefined;
     };
     return <div className="installer-task-board workday-simple" lang={lang}>
       <p className="wd-clock-status" data-testid="wd-clock-status" data-state={clockStatus} role="status"><span aria-hidden="true"/>{clockStatusLabel}</p>

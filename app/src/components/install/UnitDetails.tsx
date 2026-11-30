@@ -94,7 +94,17 @@ export function UnitActivityStatus({ status, unavailable }: {
   </span>;
 }
 
-/** The display names of the people on a unit. Pass the ids sorted, so screens asking for the same people share one read. */
+/**
+ * The display names of the people on a unit, by profile id. Pass the ids
+ * sorted, so screens asking for the same people share one read.
+ *
+ * A plain object, never a Map. This read is kept on the phone for work without
+ * signal, the phone's copy is JSON, and JSON turns a Map into `{}`: the next
+ * time the app opened, `.get` was not a function and the Workday screen
+ * crashed before it drew. One installer's phone sent 64 of those crash reports
+ * between 2026-11-23 and 2026-11-30, every time someone else led a unit in his
+ * plan. A phone still holding that `{}` reads it as "no names yet" now.
+ */
 export function useProfileNames(ids: readonly string[]) {
   return useQuery({
     queryKey: ["work-agenda-crew", ids],
@@ -102,7 +112,7 @@ export function useProfileNames(ids: readonly string[]) {
     queryFn: async () => {
       const { data, error } = await supabase.from("profiles").select("id,display_name").in("id", [...ids]);
       if (error) throw error;
-      return new Map(data.map(person => [person.id, person.display_name]));
+      return Object.fromEntries(data.map(person => [person.id, person.display_name])) as Record<string, string | null>;
     },
   });
 }
@@ -148,7 +158,7 @@ export function UnitActivityFacts({ status, unavailable, lastDone, leadId, crewI
   const crew = [...new Set(crewIds)].filter(id => id !== leadId);
   const others = [...new Set([...crew, ...(leadId ? [leadId] : [])])].filter(id => id !== profileId).sort();
   const people = useProfileNames(others);
-  const name = (id: string, fallback: string) => id === profileId ? (es ? "Tú" : "You") : people.data?.get(id) || fallback;
+  const name = (id: string, fallback: string) => id === profileId ? (es ? "Tú" : "You") : people.data?.[id] || fallback;
   return <dl className="ws-agenda-unit-crew">
     <dt>{es ? "Estado de actividad" : "Activity status"}</dt>
     <dd><UnitActivityStatus status={status} unavailable={unavailable} /></dd>
