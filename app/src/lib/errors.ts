@@ -16,6 +16,20 @@ function asRecord(err: unknown): SupabaseLikeError | null {
   return err && typeof err === "object" ? (err as SupabaseLikeError) : null;
 }
 
+/**
+ * True when the phone refused a write because its storage for this site is
+ * full. Browsers agree on the name and on little else: the message differs in
+ * each, and Chrome's is long enough to have fallen through to the generic
+ * line below, which is what a foreman was shown on 2026-11-30.
+ */
+export function isStorageFull(err: unknown): boolean {
+  const name = err && typeof err === "object" ? (err as { name?: unknown }).name : "";
+  return name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED";
+}
+
+export const STORAGE_FULL_MESSAGE =
+  "This phone has run out of room for Forge, so that was not saved. Try again in a few seconds. If it happens again, tell a supervisor.";
+
 /** Best-effort raw message string from an unknown thrown value. */
 export function rawErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -71,6 +85,10 @@ export function formatApiError(err: unknown, fallback = "Something went wrong. P
   const raw = rawErrorMessage(err);
   const lower = raw.toLowerCase();
   const code = rec && typeof rec.code === "string" ? rec.code : "";
+
+  // Before anything reads the message: a full phone is not a network, sign-in
+  // or database matter, and its wording is the browser's.
+  if (isStorageFull(err)) return STORAGE_FULL_MESSAGE;
 
   // Our own broken query. Keep the real text for us, show a plain line to them.
   if (isOurFault(code, raw)) {

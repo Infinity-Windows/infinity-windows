@@ -89,9 +89,18 @@ export function crashDigest(error: unknown): string {
 export const CRASH_REPORT_OPENING =
   "A screen crashed and this report was sent automatically.";
 
+/**
+ * The same marker for the other row the app files by itself: a phone that
+ * refused to save for want of room (storageFullReport.ts). Kept here so the
+ * one test of "did the app write this" below knows both.
+ */
+export const STORAGE_REPORT_OPENING =
+  "A phone ran short of room to save and this report was sent automatically.";
+
 /** True for a row this app filed itself rather than one a person wrote. */
 export function isAutoFiledCrashReport(body: string | null | undefined): boolean {
-  return typeof body === "string" && body.startsWith(CRASH_REPORT_OPENING);
+  return typeof body === "string"
+    && (body.startsWith(CRASH_REPORT_OPENING) || body.startsWith(STORAGE_REPORT_OPENING));
 }
 
 /**
