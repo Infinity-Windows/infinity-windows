@@ -13,11 +13,19 @@ import { installPreloadRecovery } from "./lib/pwa/preloadRecovery";
 import { reportPreviousBootRecovery } from "./lib/pwa/bootRecoveryDiagnostics";
 import { installClockCheck } from "./lib/clockSkew";
 import { installSaveOnLeave } from "./lib/queryClient";
+import { installStorageRoom, reportHeavyStore } from "./lib/offline/storageRoom";
 
 // The inline boot guard only retries when the entry never ran at all. Once
 // imports finished and this line runs, React and its error boundary own errors.
 document.documentElement.dataset.forgeBootStarted = "1";
 reportPreviousBootRecovery();
+
+// Before anything writes to the phone's store: a write refused for want of
+// room gives up the offline copy of server data and is tried again, whoever
+// made it. Then one look at how full the store already is, so a heavy phone is
+// heard of before it refuses anything. See lib/offline/storageRoom.ts.
+installStorageRoom();
+reportHeavyStore();
 
 // Crash monitoring, started BEFORE anything mounts so a crash on the very first
 // paint is still caught. With VITE_SENTRY_DSN unset — the state this ships in —

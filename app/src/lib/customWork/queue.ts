@@ -39,6 +39,8 @@ export function nextWorkRetryAt(rows: WorkCommand[]) {
 }
 function saveQueue(userId: string, rows: WorkCommand[]) {
   // A full/quota-denied store throws BEFORE the UI claims the timer was saved.
+  // The store gives up the phone's copy of server data before it refuses this
+  // (offline/storageRoom.ts), so a throw here means there truly was no room.
   localStorage.setItem(prefix + userId, JSON.stringify(rows));
   window.dispatchEvent(new Event(WORK_QUEUE_EVENT));
 }

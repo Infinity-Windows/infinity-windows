@@ -16,6 +16,7 @@ import {
 } from "./install/api";
 import { isForemanPlus, type Planset } from "./install/types";
 import { saveJobOffline, type JobPackProgress, type JobPackResult } from "./offline/jobPack";
+import { QUERY_CACHE_KEY } from "./offline/storageRoom";
 import { OFFLINE_KEY_ROOTS } from "./queryKeys";
 import { toastError } from "./toast";
 
@@ -47,6 +48,53 @@ subscribeSignedIn(()=>{
  void queryClient.cancelQueries({queryKey:["dataReview"]});
  queryClient.removeQueries({queryKey:["dataReview"]});
 });
+
+/**
+ * How much of localStorage the phone's copy may take, in characters.
+ *
+ * The store is about 5 MB for the whole site, and in some browsers a
+ * character costs two bytes of it. The copy shares it with work that has not
+ * been sent yet, and used to grow until it had all of it: a week of every job
+ * a foreman opened filled one phone, which then refused his timer starts
+ * (offline/storageRoom.ts has the day and the measurements). 1.5 million
+ * leaves at least a third of the smallest store for everything else, and is
+ * some dozen jobs' openings and specs beside what every sign-in reads.
+ */
+export const CACHE_BUDGET = 1_500_000;
+
+/**
+ * The copy as text, inside the budget.
+ *
+ * Under the budget this is JSON.stringify and nothing more. Over it, the reads
+ * are taken newest first and one that does not fit is left out, so what goes
+ * is the job opened last Tuesday, not today's. A read too big to fit is
+ * skipped and the smaller, older ones after it are still tried, which is what
+ * keeps the few hundred characters that say who is signed in.
+ * Only the written copy is cut: the app goes on holding all of it in memory.
+ */
+export function serializeWithinBudget(client: PersistedClient, budget = CACHE_BUDGET): string {
+  const whole = JSON.stringify(client);
+  if (whole.length <= budget) return whole;
+  const sized = client.clientState.queries
+    .map((query) => ({ query, size: JSON.stringify(query).length + 1 }))
+    .sort((a, b) => b.query.state.dataUpdatedAt - a.query.state.dataUpdatedAt);
+  // What is left of the text once every read is taken out of it.
+  let used = whole.length - sized.reduce((sum, row) => sum + row.size, 0);
+  const kept = new Set<unknown>();
+  for (const row of sized) {
+    if (used + row.size > budget) continue;
+    used += row.size;
+    kept.add(row.query);
+  }
+  return JSON.stringify({
+    ...client,
+    clientState: {
+      ...client.clientState,
+      // In their first order: the newest-first sort was only for choosing.
+      queries: client.clientState.queries.filter((query) => kept.has(query)),
+    },
+  });
+}
 
 /** The three calls the phone's copy needs from localStorage. */
 type CacheStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -92,6 +140,7 @@ export function leaveSafePersister(
       removeItem: (k) => storage.removeItem(k),
     },
     key,
+    serialize: serializeWithinBudget,
   });
   return {
     persister: {
@@ -105,7 +154,7 @@ export function leaveSafePersister(
     saveNow: () => {
       if (!unsaved) return;
       try {
-        storage.setItem(key, JSON.stringify(unsaved));
+        storage.setItem(key, serializeWithinBudget(unsaved));
         unsaved = null;
       } catch {
         // Storage full: keep what is already there, as the timer's own write does.
@@ -116,7 +165,7 @@ export function leaveSafePersister(
 
 const cacheOnPhone =
   typeof window !== "undefined"
-    ? leaveSafePersister(window.localStorage, "wops-query-cache")
+    ? leaveSafePersister(window.localStorage, QUERY_CACHE_KEY)
     : undefined;
 
 export const persister = cacheOnPhone?.persister;
