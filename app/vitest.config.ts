@@ -17,6 +17,16 @@ export default mergeConfig(
       // e2e/ are Playwright specs, not unit tests; the vendored
       // blueprint3d-modern core ships its own suite tuned to its repo.
       exclude: [...configDefaults.exclude, "e2e/**", "src/lib/modelstudio/vendor/**"],
+      // Unit tests never talk to the real project. A developer's .env points
+      // at it, so a test that left one read unmocked sent that read to the
+      // live database: DailyLogDialog.test.tsx asked for a job called "job"
+      // and a log called "log" on every run, fourteen 22P02 errors in the
+      // server log each time (seen 2026-11-30). The same placeholders the
+      // browser tests use (playwright.config.ts): a host that does not resolve.
+      env: {
+        VITE_SUPABASE_URL: "https://e2efixture.supabase.co",
+        VITE_SUPABASE_ANON_KEY: "sb_publishable_e2e_fixture_not_a_secret",
+      },
     },
   }),
 );
