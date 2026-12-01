@@ -173,7 +173,7 @@ test("activity-first live timers hand off between units and keep the activity", 
  expect(sessions[0].ended_at).toBe(sessions[1].started_at);
  expect(sessions[0].outcome).toBe("finished");
 
- const complete = page.getByRole("button", { name: "Mark unit complete", exact: true });
+ const complete = page.getByRole("button", { name: "Unit Complete", exact: true });
  await page.getByRole("button", { name: "Details for unit 12", exact: true }).click();
  await complete.click();
  await page.getByRole("button", { name: "Confirm completion", exact: true }).click();
@@ -221,7 +221,7 @@ test("a refused activity update still lets the installer stop and complete the u
  await expect(page.getByRole("link", { name: "Review update", exact: true })).toHaveCount(0);
  await expect(page.getByRole("button", { name: "Running unit 12 Flashing", exact: true })).toBeEnabled();
  await page.getByRole("button", { name: "Details for unit 12", exact: true }).click();
- await page.getByRole("button", { name: "Mark unit complete", exact: true }).click();
+ await page.getByRole("button", { name: "Unit Complete", exact: true }).click();
  await page.getByRole("button", { name: "Confirm completion", exact: true }).click();
  await expect(page.getByText("Unit complete", { exact: true })).toBeVisible();
  await expect.poll(() => sessions[0].outcome, { timeout: 12000 }).toBe("finished");
@@ -250,8 +250,8 @@ for (const role of ["installer", "foreman"] as const) {
     };
     await pickWorkdayActivity(page, "unit:Flashing");
     await addUnit();
-    await expect(page.getByRole("button", { name: "Mark unit complete", exact: true })).toHaveCount(0);
-    const override = page.getByRole("button", { name: "Override unit completion", exact: true });
+    // Before the last planned activity only a foreman may complete the unit, and is told what is still planned.
+    const override = page.getByRole("button", { name: "Unit Complete", exact: true });
     if (role === "foreman") {
       await override.click();
       await expect(page.getByText("Still planned: Sealing", { exact: true })).toBeVisible();
@@ -261,7 +261,7 @@ for (const role of ["installer", "foreman"] as const) {
     }
     await pickWorkdayActivity(page, "unit:Sealing");
     await addUnit();
-    await expect(page.getByRole("button", { name: "Mark unit complete", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Unit Complete", exact: true })).toBeVisible();
   });
 }
 
@@ -657,9 +657,9 @@ test("simple workday keeps details hidden and remembers Spanish", async ({ page 
  await expect(page.locator(".wd-activity-picker")).toBeVisible();
  await page.getByRole("button", { name: "Start unit 12 RO checked", exact: true }).click();
  await expect(page.locator(".native-day-unit-details")).toHaveCount(0);
- await expect(page.getByRole("button", { name: "Mark activity done", exact: true })).toHaveCount(0);
+ await expect(page.getByRole("button", { name: "Activity Done", exact: true })).toHaveCount(0);
  await page.getByRole("button", { name: "Details for unit 12", exact: true }).click();
- await expect(page.getByRole("button", { name: "Mark activity done", exact: true })).toBeVisible();
+ await expect(page.getByRole("button", { name: "Activity Done", exact: true })).toBeVisible();
  await page.getByRole("button", { name: "Close details", exact: true }).click();
  await page.getByRole("button", { name: "Cambiar idioma a español", exact: true }).click();
  await expect(page.getByRole("button", { name: /^Actividad: / })).toHaveAttribute("data-activity", "unit:RO checked");

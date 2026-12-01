@@ -176,6 +176,8 @@ export const QUERY_KEY_ROOTS: QueryKeyRootEntry[] = [
   { root: "jobLastGeo", offline: false },
   { root: "jobLastGeos", offline: false },
   { root: "jobNotes", offline: false },
+  { root: "jobScopes", offline: true, why: "The crew reads a job's standing notes on site with no signal." },
+  { root: "jobScopesSeen", offline: true, why: "Keeps the unread count steady offline." },
   { root: "jobVariance", offline: false },
   { root: "jobsNeedingLog", offline: false },
   { root: "knowledgeDocs", offline: false },

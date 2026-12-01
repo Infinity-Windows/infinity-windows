@@ -31,9 +31,14 @@
 .native-installer-day .wd-play { width:44px; height:44px; display:grid; place-items:center; padding:0; border-radius:50%; background:#fa843e; color:#151b20; border:0; }
 .wd-unit-clock { font-size:16px; font-weight:650; font-variant-numeric:tabular-nums; line-height:1; }
 .wd-unit[data-running=true] .wd-unit-clock { color:#ffad78; }
+/* Worked on today and not yet on this activity: outlined as the one to carry on with. */
+.wd-unit[data-continue=true] .jp-unit-pick > button:first-child { outline:2px dashed #ffad78; outline-offset:-2px; }
+.wd-unit[data-continue=true] .jp-unit-status { color:#ffad78; }
 .native-installer-day .workday-simple :is(select,button):focus-visible { outline:2px solid #ffad78; outline-offset:-2px; }
 
-.wd-running-dot { width:7px; height:7px; background:currentColor; border-radius:50%; }
+/* flex:none: a tile's status label is a flex row that hides its overflow, and
+   squeezed the dot into a thin upright line beside "Running". */
+.wd-running-dot { flex:none; width:7px; height:7px; background:currentColor; border-radius:50%; }
 .native-installer-day .wd-details-link { display:flex; align-items:center; gap:8px; background:transparent; border:0; min-height:44px; padding:6px 0; }
 .native-installer-day .wd-finish { display:flex; align-items:center; gap:8px; width:100%; justify-content:center; margin:12px 0; min-height:44px; }
 .wd-detail-actions { display:flex; flex-wrap:wrap; gap:8px; }
@@ -190,3 +195,5 @@
   .wd-heading-right > .wd-preview-clock-actions { order:3; flex:1 1 100%; flex-wrap:nowrap; }
   .native-installer-day .wd-preview-clock-actions > button { flex:1 1 0; min-width:0; }
 }
+/* Undo of "done": the same size as the button it reverses, without its weight. */
+.native-installer-day .wd-detail-actions > .wd-reopen { display:flex; align-items:center; justify-content:center; gap:8px; flex:1 1 155px; min-height:44px; margin:8px 0 0; background:transparent; }

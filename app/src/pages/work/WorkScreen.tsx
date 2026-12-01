@@ -40,6 +40,9 @@ import { openClockGlobally, useClock } from "../../lib/clockContext";
 import { getCompanySettings } from "../../lib/companySettings";
 import { listProjectsAnyStatus } from "../../lib/api";
 import { useWork } from "../../lib/customWork/useWork";
+import { CompanyWork } from "../../components/work/CompanyWork";
+import { JobPlansButton } from "../../components/work/JobPlansButton";
+import { JobScopes } from "../../components/work/JobScopes";
 import { useT } from "../../lib/i18n";
 import { useLanguage } from "../../lib/i18n";
 import { useDesign } from "../../lib/design/context";
@@ -332,8 +335,8 @@ export function WorkScreen() {
 
   const selectedJob = selection?.profileId === profileId ? selection.project
     : preview ? simulator.sessions.find(session => !session.ended_at)?.project_id ?? null
-      : (shift?.status === "open" ? shift.project_id : null) ?? work.active?.project_id
-        ?? (work.active ? todayJobId : null);
+      // Company work running means no job: its card shows it (CompanyWork).
+      : (shift?.status === "open" ? shift.project_id : null) ?? work.active?.project_id ?? null;
   const chooseJob = async (project: string, label?: string) => {
     if (switchChecking || clock.isOpen) return;
     setSwitchError("");
@@ -383,7 +386,13 @@ export function WorkScreen() {
           </button>}
           <h1>{es ? "Mi jornada" : "My workday"}</h1>
         </div>
-        <a href="#work-upcoming" className="ws-work-upcoming"><CalendarDays size={17} aria-hidden="true" />{es ? "Próximos trabajos" : "Upcoming work"}</a>
+        {/* The chosen job's plans and scopes sit up here with Upcoming work,
+            not inside the timer card (Matt, 2026-12-01). */}
+        <span className="ws-job-tools">
+          {selectedJob && <JobPlansButton projectId={selectedJob} es={es} />}
+          {selectedJob && <JobScopes projectId={selectedJob} profileId={work.user ?? profileId} es={es} />}
+          <a href="#work-upcoming" className="ws-work-upcoming"><CalendarDays size={17} aria-hidden="true" />{es ? "Próximos trabajos" : "Upcoming work"}</a>
+        </span>
       </header>}
       <LiveSummonsStrip />
       {/* No Take supplies / Daily log / Report a problem row on the Workday.
@@ -416,7 +425,10 @@ export function WorkScreen() {
         {!preview && clock.verification.status === "saved" && <ClockReadNotice state={clock.verification} onRetry={clock.recheck}
           savedOffClock={shift?.status !== "open"} />}
         {!preview && clock.verification.recoveryRequired ? <ClockReadNotice state={clock.verification} onRetry={clock.recheck} />
-          : selectedJob ? <WorkdayProject key={selectedJob} project={selectedJob} day={today}
+          : <CompanyWork profileId={profileId} work={work} es={es} simulator={preview ? simulator : undefined}
+            hasJob={!!selectedJob} onStart={() => setSelection({ profileId, project: null })}
+            jobPicker={<WorkdayJobs profileId={profileId} jobName={es ? "Elegir obra" : "Select job"} plannedJobs={plannedJobs} onChoose={chooseJob} />}>
+          {selectedJob ? <WorkdayProject key={selectedJob} project={selectedJob} day={today}
           planAs={preview ? profileId : null} planBlock={null} simulator={simulator} live embedded
           jobPicker={name => <WorkdayJobs key={selectedJob} profileId={profileId} currentJob={selectedJob}
             jobName={name} plannedJobs={plannedJobs} onChoose={chooseJob} />} />
@@ -435,7 +447,7 @@ export function WorkScreen() {
               <span className="ws-today-job-action">{es ? "Elegir obra" : "Choose Job"}</span>
             </button>)}
             <WorkdayJobs profileId={profileId} onChoose={chooseJob} />
-          </section>}
+          </section>}</CompanyWork>}
         <div id="work-upcoming"><AssignedPlan profileId={profileId} today={today} plan={preview ? previewPlan : installerPlan}
           scheduled={upcomingFor ? myPublishedInWindow(upcomingSchedule.data ?? [], upcomingFor, today, planThrough) : []}
           previewSessions={preview ? simulator.sessions : undefined}

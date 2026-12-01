@@ -1,5 +1,8 @@
 import { closePreviewSession, useWorkdayPreview } from "./workdayPreview";
 import { WorkdayJobs } from "../work/WorkdayJobs";
+import { JobPlansButton } from "../../components/work/JobPlansButton";
+import { JobScopes } from "../../components/work/JobScopes";
+import { UnitFlag } from "../../components/work/UnitFlag";
 import "../work/work.css";
 import { readActivityDone, readPublishedPlan, readPublishedUnitSchedule } from "../../lib/installerWorkflow/sharedPlan";
 import { PilotActivityOptions, type PilotOptions } from "./PilotActivityOptions";
@@ -10,7 +13,7 @@ import { PILOT_ACTIVITIES } from "../../lib/installerWorkflow/pilotActivities";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { Check, ChevronDown, ClipboardList, Clock, Coffee, Play, Square, Tractor, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ClipboardList, Clock, Coffee, Flag, Play, Square, Tractor, Undo2, X } from "lucide-react";
 import { workdayProjectQuery, type Sandbox } from "../../lib/installerWorkflow/workdayProject";
 import { listMarkSpecs, listOpenings } from "../../lib/install/api";
 import { mintPunch } from "../../lib/clockPunch";
@@ -32,7 +35,7 @@ import { listStudioUnits } from "../../lib/modelstudio/units";
 import { indexSpecsByMark } from "../../lib/install/specs";
 import { signInMark, stillSignedInAs } from "../../lib/signedIn";
 import { BUILDING_3_PROJECT, currentPlanBlocks, planBoundary, type PlanBlock } from "../../lib/installerWorkflow/jobPlan";
-import { building3PreviewDone, building3ProgressBlocks } from "../../lib/installerWorkflow/unitProgress";
+import { type ActivityDoneMark, building3PreviewDone, building3ProgressBlocks } from "../../lib/installerWorkflow/unitProgress";
 import { readUnitState } from "../../lib/installerWorkflow/unitState";
 import { unitPicture } from "../../lib/install/unitDefinitionDiagram";
 import { UnitKindIcon } from "../../components/install/UnitKindIcon";
@@ -40,6 +43,7 @@ import { UnitTile } from "../../components/install/UnitTile";
 import { workStartTime } from "../../lib/installerWorkflow/startTime";
 import { useWorkdayShiftControls } from "./WorkdayShiftControls";
 import { useStoredState } from "../../lib/useStoredState";
+import { orderWorkdayUnits } from "./workdayUnitOrder";
 import { AgendaUnitDetails } from "../work/AgendaUnitDetails";
 import { unitFloor, unitSourceMark, type UnitDetailsWrite } from "../../lib/install/unitDetails";
 import { UnitActivityFacts, UnitCompletion, UnitDetailsDialog, UnitDetailsPanel, useProfileNames } from "../../components/install/UnitDetails";
@@ -57,7 +61,6 @@ const choiceOf = (session: WorkSession): Choice => session.unit_id
     : { scope: session.project_id === null ? "company" : "job", activity: session.description.split(" — ", 1)[0] };
 const unitActivities = PILOT_ACTIVITIES[1].names;
 const generalActivities = PILOT_ACTIVITIES[0].names;
-const company = ["Company delivery", "Container unloading", "Warehouse work", "Equipment / yard", "Training", "Other company work"];
 interface Actions {
     sessions: WorkSession[];
     active: WorkSession | null;
@@ -69,6 +72,10 @@ interface Actions {
     /** Saves the viewer as lead of a planned unit activity. Absent in the preview, where nothing is sent. */
     takeLead?: (openingId: string, activity: string) => void;
     completeUnit: (openingId: string, note?: string) => Promise<void>;
+    /** Undo of completeUnit: the unit is open again and its activities read as they stand. */
+    reopenUnit: (openingId: string) => Promise<void>;
+    /** Marks one activity on a unit not done again. */
+    reopenActivity: (openingId: string, activity: string) => Promise<void>;
     /** Keeps a unit made with no signal in the work queue, ahead of any timer started on it. Absent in the preview. */
     createUnit?: (write: UnitDetailsWrite) => Promise<void>;
 }
@@ -121,7 +128,7 @@ function PreviewDay({ sandbox, person, day, planBlock, planName, embedded, jobPi
     const actions: Actions = { sessions, active, blocked: clockState === "break", finishBlocked: clockState === "break", error: "", update: async data => {
         setSessions(old => old.map(session => session.id !== data.id ? session : {
             ...session,
-            ...(data.done ? { workday_done_at: String(data.at) } : {}),
+            ...(data.done ? { workday_done_at: String(data.at) } : data.done === false ? { workday_done_at: null } : {}),
             ...(typeof data.machinery_running === "boolean" ? {
                 workday_machinery_ms: Number(data.machinery_ms),
                 workday_machinery_started_at: data.machinery_running ? String(data.at) : null,
@@ -133,7 +140,9 @@ function PreviewDay({ sandbox, person, day, planBlock, planName, embedded, jobPi
             !session.ended_at && session.project_id === sandbox.id && session.unit_id === openingId
                 ? closePreviewSession({ ...session, description: note || session.description }, at, true) : session));
         setUnitCompletion(old => ({ ...old, [openingId]: true }));
-    }, start: async (choice, unit) => {
+    }, reopenUnit: async openingId => setUnitCompletion(old => ({ ...old, [openingId]: false })),
+    // The practice Workday keeps the undo as DayView's own mark; nothing is sent.
+    reopenActivity: async () => undefined, start: async (choice, unit) => {
         if (clockState === "break") return;
         if (clockState === "off") setClock("working");
         begin(choice, unit);
@@ -270,6 +279,20 @@ function LiveDay({ sandbox, planBlock, embedded, jobPicker }: {
             } else {
                 await work.commandMany([completion], { background: true });
             }
+        }, finishBlocked),
+        reopenUnit: openingId => run(async () => {
+            const unit = work.units.find(item => item.project_id === sandbox.id && item.opening_id === openingId);
+            if (!unit) return;
+            if (!canEditUnit(unit, work.user, sandbox.canEditAllUnits))
+                throw new Error("Only the unit record’s author or a foreman can reopen the unit.");
+            await work.commandMany([{ action: "unit", data: { ...markCompleteUnit(unit), facts: { ...unit.facts, installation_complete: "No" } } }], { background: true });
+        }, finishBlocked),
+        reopenActivity: (openingId, activity) => run(async () => {
+            // A running timer already marked done would finish the activity again when it stops.
+            const mine = work.active;
+            if (mine?.workday_done_at && mine.stage === activity && work.units.some(unit => unit.id === mine.unit_id && unit.opening_id === openingId))
+                await work.command("workday_activity", { id: mine.id, at: new Date().toISOString(), done: false }, { background: true });
+            await work.command("plan_activity_done", { project_id: sandbox.id, opening_id: openingId, activity, done: false }, { background: true });
         }, finishBlocked), start: (c, id, previousNote) => {
             const tapMs = Date.now();
             return run(async () => {
@@ -445,7 +468,11 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
     // ignored the Plan's marks.
     const jobSessions = [...new Map([...(projectSessions.data ?? []), ...actions.sessions].filter(session => session.project_id === sandbox.id)
         .map(session => [session.id, session])).values()];
-    const unitStateOf = (blocks: readonly PlanBlock[]) => readUnitState({ sessions: jobSessions, marks: marks.data, units: allUnits, blocks, completeOverride: unitCompletion });
+    // Activities marked not done on this screen. Each is the latest word the
+    // moment it is tapped, so the tile changes at once; the saved mark that
+    // follows from the server says the same thing.
+    const [undone, setUndone] = useState<ActivityDoneMark[]>([]);
+    const unitStateOf = (blocks: readonly PlanBlock[]) => readUnitState({ sessions: jobSessions, marks: [...(marks.data ?? []), ...undone], units: allUnits, blocks, completeOverride: unitCompletion });
     const isActivityDone = unitStateOf([]).activityDone;
     const sourcePlans = [...savedPlans, ...(progressDemo ? building3ProgressBlocks.filter(sample =>
         !savedPlans.some(block => block.activity === sample.activity && block.start <= sample.start && block.end >= sample.start)) : [])];
@@ -521,17 +548,39 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         a.opening_code.localeCompare(b.opening_code, undefined, { numeric: true }));
     const opening = ordered.find(o => o.id === selected);
     const showMyUnits = suggested.length > 0 || !preview || embedded || !!params.get("planAs");
-    const added = addedUnits[value(picked)] ?? [];
+    // Every unit this person added to their day, whichever activity they added
+    // it under, oldest first.
+    const added = picked.scope === "unit"
+        ? [...new Set(Object.entries(addedUnits).flatMap(([key, ids]) => key.startsWith("unit:") ? ids : []))]
+        : addedUnits[value(picked)] ?? [];
+    // When this person last ran a timer on each unit of this job today, in
+    // any activity. A unit added or worked on stays on the list for the next
+    // activity: an unplanned one used to vanish at each change and had to be
+    // added again (Matt, 2026-12-01).
+    const lastWorked = new Map<string, number>();
+    for (const session of actions.sessions) {
+        if (!session.unit_id || session.project_id !== sandbox.id) continue;
+        if (!preview && session.id !== active?.id && localWorkDate(new Date(session.started_at)) !== day) continue;
+        const at = session.ended_at ? Date.parse(session.ended_at) : now;
+        lastWorked.set(session.unit_id, Math.max(lastWorked.get(session.unit_id) ?? 0, at));
+    }
+    // An added unit with no time on it yet has no moment to sort by. Its place
+    // in the order it was added stands in, far below any real time: ahead of
+    // the Plan's units, behind everything worked on, latest added first.
+    const lastWorkedAt = (id: string) => picked.scope !== "unit" ? 0
+        : lastWorked.get(unitId(id) ?? "") ?? added.indexOf(id) + 1;
+    const workedToday = (id: string) => lastWorked.has(unitId(id) ?? "");
     const matchingUnits = showMyUnits
         ? ordered.filter(o => isPlanned(o.id) || added.includes(o.id) || leadOverrides[leadKey(o.id)] === person
-            || running(o.id) || activitySessions.some(session => session.unit_id === unitId(o.id)))
+            || running(o.id) || lastWorkedAt(o.id) > 0)
         : ordered;
-    // The running unit first, then what is still to do in the Plan's order,
-    // then what is done (Matt, 2026-11-20). A unit marked done while its
-    // timer runs is still the active one, so it stays first until the next
-    // unit is started.
-    const tileRank = (o: (typeof ordered)[number]) => running(o.id) ? 0 : isDone(o) ? 2 : 1;
-    const visibleUnits = [...matchingUnits].sort((a, b) => tileRank(a) - tileRank(b));
+    // The running unit first, then what is still to do, then what is done
+    // (Matt, 2026-11-20). A unit marked done while its timer runs is still the
+    // active one, so it stays first until the next unit is started.
+    const visibleUnits = orderWorkdayUnits(matchingUnits, { running, done: isDone, lastWorkedAt });
+    // Worked on today, with nothing yet on this activity: the next step for it.
+    const continues = (o: (typeof ordered)[number]) => picked.scope === "unit" && workedToday(o.id) && !running(o.id) && !isDone(o)
+        && !activitySessions.some(session => session.unit_id === unitId(o.id));
     const availableUnits = showMyUnits ? ordered.filter(o => !visibleUnits.includes(o)) : [];
     const inventory = availableUnits.filter(unit => unit.opening_code.toLowerCase().includes(unitSearch.trim().toLowerCase()));
     const inventoryByFloor = new Map<string, typeof inventory>();
@@ -586,7 +635,8 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
     const activityGroups: { title: string; scope: Choice["scope"]; names: readonly string[] }[] = [
         { title: text("Unit work", "Trabajo por unidad"), scope: "unit", names: unitActivities },
         { title: text("General job work", "Trabajo general de obra"), scope: "job", names: generalActivities },
-        { title: text("Company work", "Trabajo de la empresa"), scope: "company", names: company },
+        // Company work is not in this list: it belongs to no job, and has its
+        // own cards on the Workday (Ammon, 2026-12-01).
     ];
     const closeActivityPicker = () => {
         setShowActivities(false);
@@ -665,6 +715,19 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         const at = Date.now();
         void actions.update({ id: active.id, at: new Date(at).toISOString(), machinery_ms: machineryElapsed(at), machinery_running: !machineryRunning });
     };
+    // Undo is for whoever could have done it: a foreman, or the person whose
+    // own timer finished the activity (the server holds the same line).
+    const canReopenUnit = !!detailComplete && (preview || !detailUnit || canEditUnit(detailUnit, sandbox.actorId, canOverride));
+    const canReopenActivity = !!detailOpening && !detailComplete && picked.scope === "unit" && isActivityDone(detailOpening.id, picked.activity)
+        && (canOverride || jobSessions.some(session => session.profile_id === person && session.stage === picked.activity
+            && unitState.openingOf(session) === detailOpening.id && (!!session.workday_done_at || session.outcome === "finished")));
+    const reopenActivity = (openingId: string) => {
+        const mark = { opening_id: openingId, activity: picked.activity, done_at: new Date().toISOString(), done: false };
+        setUndone(old => [...old, mark]);
+        if (active?.workday_done_at && activeMatches && activeOpening?.id === openingId)
+            void actions.update({ id: active.id, at: mark.done_at, done: false });
+        void actions.reopenActivity(openingId, picked.activity);
+    };
     const markDone = () => {
         if (active?.unit_id && !active.workday_done_at) {
             void actions.update({ id: active.id, at: new Date().toISOString(), done: true });
@@ -676,9 +739,10 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         ? activityLabel(active.stage, es) : null;
     const infoOpening = infoUnit ? ordered.find(row => row.id === infoUnit) : undefined;
     // The words every unit tile uses for where a unit stands, here and in the Plan.
-    const tileStatus = (id: string, done: boolean) => running(id)
+    const tileStatus = (id: string, done: boolean, toContinue = false) => running(id)
         ? <><span className="wd-running-dot" aria-hidden="true"/>{done ? text("Complete", "Terminado") : text("Running", "En curso")}</>
         : done ? <><Check size={13} aria-hidden="true"/>{text("Complete", "Terminado")}</>
+        : toContinue ? <><ArrowRight size={13} aria-hidden="true"/>{text("Continue", "Continuar")}</>
         : isPlanned(id) ? text("Planned", "Programado") : text("Unplanned", "Sin programar");
     // As on the Plan's tiles: the lead's first name, or "You".
     const tileLead = (id: string) => {
@@ -707,7 +771,8 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         {jobPicker ? jobPicker(sandbox.job_code)
           : !embedded && (!preview || params.has("planAs")) ? <WorkdayJobs key={sandbox.id} profileId={person} currentJob={sandbox.id}
               previewDate={preview ? day : undefined} jobName={scope ? sandbox.job_code : text("Company work", "Trabajo de la empresa")} />
-          : <strong>{scope ? sandbox.job_code : text("Company work", "Trabajo de la empresa")}</strong>}{preview && previewLabel && <small>{previewLabel}</small>}</div><div className="wd-heading-right">{clockControls}<button className="wd-language" onClick={() => setLang(es ? "en" : "es")} aria-label={es ? "Change language to English" : "Cambiar idioma a español"}>{es ? "English" : "Español"}</button></div></header>
+          : <strong>{scope ? sandbox.job_code : text("Company work", "Trabajo de la empresa")}</strong>}{preview && previewLabel && <small>{previewLabel}</small>}{/* Inside the Work screen these two sit in its heading; this page has no such heading. */}
+          {!embedded && <span className="ws-job-tools"><JobPlansButton projectId={sandbox.id} es={es} /><JobScopes projectId={sandbox.id} profileId={sandbox.actorId} es={es} /></span>}</div><div className="wd-heading-right">{clockControls}<button className="wd-language" onClick={() => setLang(es ? "en" : "es")} aria-label={es ? "Change language to English" : "Cambiar idioma a español"}>{es ? "English" : "Español"}</button></div></header>
       {toolbox}
       {published.isPending && <p role="status">{text("Loading today’s plan…", "Cargando el plan de hoy…")}</p>}
       {published.isError && <p role="alert">{formatApiError(published.error)}</p>}
@@ -872,9 +937,11 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         <div className="wd-units unit-tiles" data-size="large">{visibleUnits.map(o => {
         const complete = isDone(o);
         return <UnitTile key={o.id} code={o.opening_code} picture={unitVisual(o)} lead={tileLead(o.id)}
-          crewCount={unitState.crew(o.id, picked.activity).crewIds.length} done={complete} status={tileStatus(o.id, !!complete)}
-          codeExtra={wholeUnitComplete(o.id) && <span className="wd-unit-complete" title={text("Unit complete", "Unidad completa")}><Check size={13} aria-hidden="true" /></span>}
-          card={{ className: "wd-unit", "data-running": running(o.id) }}
+          crewCount={unitState.crew(o.id, picked.activity).crewIds.length} done={complete} status={tileStatus(o.id, !!complete, continues(o))}
+          codeExtra={<>{wholeUnitComplete(o.id) && <span className="wd-unit-complete" title={text("Unit complete", "Unidad completa")}><Check size={13} aria-hidden="true" /></span>}
+            {/* A flagged unit says so on its tile, to everyone; the reason is in its details. */}
+            {o.flag_note && <span className="wd-unit-flag" role="img" title={o.flag_note} aria-label={`${text("Flagged", "Marcada")}: ${o.flag_note}`}><Flag size={13} aria-hidden="true" /></span>}</>}
+          card={{ className: "wd-unit", "data-running": running(o.id), "data-continue": continues(o) }}
           pick={{ disabled: running(o.id) ? actions.finishBlocked : disabled, "aria-pressed": running(o.id), onClick: () => start(o.id),
             "aria-label": `${running(o.id) ? text("Running", "En curso") : text("Start", "Iniciar")} ${text("unit", "unidad")} ${o.opening_code} ${activityLabel(picked.activity, es)}` }}
           // On a timer tile the icon opens the activity's details under the grid:
@@ -895,6 +962,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         {/* The same order as the unit dialog in the Plan: the unit, then who is
             on this activity and how far along it is. */}
         <UnitCompletion complete={Boolean(detailComplete)} />
+        <UnitFlag opening={detailOpening} es={es} />
         <UnitDetailsPanel key={detailOpening.id} projectId={sandbox.id} opening={detailOpening} />
         <UnitActivityFacts status={isDone(detailOpening) ? "complete" : unitState.status(detailOpening.id, picked.activity)}
           lastDone={unitState.lastDone(detailOpening.id)}
@@ -911,8 +979,12 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
           if (canFinish && active && note) void actions.update({ id: active.id, at: new Date().toISOString(), note });
         }}/><div className="wd-detail-actions">{canFinish && picked.scope === "unit" && !active?.workday_done_at && <button className="wd-finish" disabled={actions.blocked}
         onClick={markDone}>
-        <Check size={18}/>{text("Mark activity done", "Marcar actividad terminada")}
+        {text("Activity Done", "Actividad terminada")}
       </button>}
+      {canReopenActivity && <button type="button" className="wd-reopen" disabled={actions.finishBlocked} onClick={() => reopenActivity(detailOpening.id)}>
+        <Undo2 size={18}/>{text("Mark activity not done", "Marcar actividad como no terminada")}</button>}
+      {canReopenUnit && detailOpening && <button type="button" className="wd-reopen" disabled={actions.finishBlocked} onClick={() => void actions.reopenUnit(detailOpening.id)}>
+        <Undo2 size={18}/>{text("Reopen unit", "Reabrir unidad")}</button>}
       {detailOpening && !detailComplete && (canCompleteUnit && (confirmUnit === detailOpening.id ? <div className="wd-complete-confirm">
           <p role="status">{finishingStage ? text(
             `Complete unit ${detailOpening.opening_code}? This will finish ${finishingStage} and stop its timer.`,
@@ -927,8 +999,9 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
             void actions.completeUnit(detailOpening.id, activeNote());
           }}>{text("Confirm completion", "Confirmar finalización")}</button>
         </div> : <button type="button" className="wd-finish" disabled={actions.finishBlocked} onClick={() => setConfirmUnit(detailOpening.id)}>
-          <Check size={18}/>{overrideCompletion ? text("Override unit completion", "Forzar finalización de la unidad")
-            : text("Mark unit complete", "Marcar unidad completa")}
+          {/* One name whether or not the Plan still lists work on the unit; the
+              confirmation says what is still planned (Matt, 2026-12-01). */}
+          {text("Unit Complete", "Unidad completa")}
         </button>))}
       </div>
       {detailOpening && <div className="native-day-links"><Link to={openingFullSheetPath(sandbox.id, detailOpening.id)}>{text("Inspection, measurements & photos", "Inspección, medidas y fotos")}</Link><Link to={`/projects/${sandbox.id}`}>{text("Job map & plans", "Mapa y planos")}</Link></div>}</section>}

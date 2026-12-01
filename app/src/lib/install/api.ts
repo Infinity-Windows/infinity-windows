@@ -1437,6 +1437,18 @@ export async function updatePlanset(
   if (error) throw error;
 }
 
+/** Give a planset its own name, or pass "" to go back to the default. */
+export async function renamePlanset(id: string, name: string): Promise<void> {
+  const { error } = await supabase
+    .from("project_plansets")
+    .update({ display_name: name.trim() || null })
+    .eq("id", id);
+  // The app can reach a phone before the column reaches the database.
+  if (isMissingColumn(error, "display_name"))
+    throw new Error("Renaming plans is not switched on yet. Try again in a little while.");
+  if (error) throw error;
+}
+
 export async function downloadPlanset(planset: Planset): Promise<ArrayBuffer> {
   const path = planset.converted_pdf_path ?? planset.storage_path;
   // The phone's own copy first. "Save for offline" puts a job's sheets here

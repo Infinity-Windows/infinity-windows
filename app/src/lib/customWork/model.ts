@@ -301,7 +301,8 @@ export function previewCommands(
       const entry = ss.get(String(d.id));
       if (entry) ss.set(entry.id, {
         ...entry,
-        ...(d.done ? { workday_done_at: String(d.at) } : {}),
+        // `done: false` takes the mark back off a running timer (an undo).
+        ...(d.done ? { workday_done_at: String(d.at) } : d.done === false && !entry.ended_at ? { workday_done_at: null } : {}),
         ...(typeof d.note === "string" ? {
           description: entry.unit_id ? d.note : `${entry.description.split(" — ")[0]} — ${d.note}`,
         } : {}),
