@@ -4,7 +4,8 @@ import { readActivityDone, readSharedPlan, saveSharedPlan, type SharedPlan } fro
 import { ActivityIcon } from "../../components/projects/ActivityIcon";
 import { PlannerJobContext } from "./PlannerJobContext";
 import { JobScopes } from "../../components/work/JobScopes";
-import { UnitFlagMark, useFlaggedUnits } from "../../components/work/UnitFlag";
+import { UnitFlagMark } from "../../components/work/UnitFlag";
+import { useFlaggedUnits } from "../../lib/jobScopes";
 import { ArrowLeft, Check, ChevronDown, GripVertical, ListChecks, Pencil, SquareDashed, Trash2, Users, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";

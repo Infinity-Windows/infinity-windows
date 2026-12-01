@@ -11,17 +11,11 @@ import { VoiceTextarea } from "../voice/VoiceTextarea";
 import { formatApiError } from "../../lib/errors";
 import { listOpenings } from "../../lib/install/api";
 import { isForemanPlus } from "../../lib/install/types";
-import { addJobScope, listJobScopes, removeJobScope, setJobScopeUnit, type JobScope } from "../../lib/jobScopes";
+import { addJobScope, listJobScopes, removeJobScope, setJobScopeUnit, useFlaggedUnits, type JobScope } from "../../lib/jobScopes";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
 import "./jobScopes.css";
 
 type Props = { projectId: string; openingId: string; es: boolean };
-
-/** The ids of the job's flagged units, for the flag on a tile. */
-export function useFlaggedUnits(projectId: string) {
-  const scopes = useQuery({ queryKey: ["jobScopes", projectId], queryFn: () => listJobScopes(projectId), refetchInterval: 60_000 });
-  return new Set((scopes.data ?? []).flatMap(scope => scope.unit_ids));
-}
 
 /** The flag on a tile, beside the unit's number. */
 export const UnitFlagMark = ({ es }: { es?: boolean }) =>

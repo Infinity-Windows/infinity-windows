@@ -1,5 +1,6 @@
 // Job scopes: a foreman's standing notes on a job, read by the whole crew
 // (supabase/migrations/20261201020000_job_scopes.sql).
+import { useQuery } from "@tanstack/react-query";
 import { isMissingFunction, isMissingTable } from "./schemaErrors";
 import { supabase } from "./supabase";
 
@@ -49,3 +50,9 @@ export const setJobScopeUnit = (scopeId: string, unitId: string, flagged: boolea
   call("set_job_scope_unit", { p_scope_id: scopeId, p_opening_id: unitId, p_flagged: flagged });
 export const removeJobScope = (id: string) => call("remove_job_scope", { p_id: id });
 export const markJobScopesSeen = (projectId: string) => call("mark_job_scopes_seen", { p_project_id: projectId });
+
+/** The ids of the job's flagged units, for the flag on a tile. */
+export function useFlaggedUnits(projectId: string) {
+  const scopes = useQuery({ queryKey: ["jobScopes", projectId], queryFn: () => listJobScopes(projectId), refetchInterval: 60_000 });
+  return new Set((scopes.data ?? []).flatMap(scope => scope.unit_ids));
+}
