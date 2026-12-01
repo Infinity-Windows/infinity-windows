@@ -7,20 +7,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Flag, Megaphone, X } from "lucide-react";
 import { VoiceTextarea } from "../voice/VoiceTextarea";
 import { formatApiError } from "../../lib/errors";
-import { listOpenings } from "../../lib/install/api";
+import { getRealProfile, listOpenings } from "../../lib/install/api";
 import { isForemanPlus } from "../../lib/install/types";
 import { addJobScope, jobScopesSeenAt, listJobScopes, markJobScopesSeen, removeJobScope, unreadJobScopes } from "../../lib/jobScopes";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
+import "./jobScopes.css";
 
-export function JobScopes({ projectId, profileId, es }: { projectId: string; profileId: string; es: boolean }) {
+/** `person` is whose unread count to show; without it, the signed-in person's. */
+export function JobScopes({ projectId, profileId: person, es }: { projectId: string; profileId?: string; es: boolean }) {
   const text = (en: string, spanish: string) => es ? spanish : en;
   const client = useQueryClient();
   const canWrite = isForemanPlus(useEffectiveRole().effectiveRole);
+  const me = useQuery({ queryKey: ["myRealProfile"], queryFn: getRealProfile, enabled: !person });
+  const profileId = person ?? me.data?.id ?? "";
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [removing, setRemoving] = useState<string>();
   const scopes = useQuery({ queryKey: ["jobScopes", projectId], queryFn: () => listJobScopes(projectId), refetchInterval: 60_000 });
-  const seen = useQuery({ queryKey: ["jobScopesSeen", projectId, profileId], queryFn: () => jobScopesSeenAt(projectId, profileId) });
+  const seen = useQuery({ queryKey: ["jobScopesSeen", projectId, profileId], queryFn: () => jobScopesSeenAt(projectId, profileId), enabled: !!profileId });
   const refresh = () => client.invalidateQueries({ queryKey: ["jobScopes", projectId] });
   const add = useMutation({ mutationFn: () => addJobScope(projectId, draft), onSuccess: () => { setDraft(""); return refresh(); } });
   const remove = useMutation({ mutationFn: removeJobScope, onSuccess: () => { setRemoving(undefined); return refresh(); } });

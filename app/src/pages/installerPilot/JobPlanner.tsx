@@ -3,6 +3,8 @@ import { useWork } from "../../lib/customWork/useWork";
 import { readActivityDone, readSharedPlan, saveSharedPlan, type SharedPlan } from "../../lib/installerWorkflow/sharedPlan";
 import { ActivityIcon } from "../../components/projects/ActivityIcon";
 import { PlannerJobContext } from "./PlannerJobContext";
+import { JobScopes } from "../../components/work/JobScopes";
+import { UnitFlagMark, useFlaggedUnits } from "../../components/work/UnitFlag";
 import { ArrowLeft, Check, ChevronDown, GripVertical, ListChecks, Pencil, SquareDashed, Trash2, Users, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -195,6 +197,7 @@ function Planner({ project, account, latestSharedPlan }: {
   }, [assignmentNotice]);
   const [draftUnit, setDraftUnit] = useState("");
   const [unitsCollapsed, setUnitsCollapsed] = useState(false);
+  const flaggedUnits = useFlaggedUnits(project);
   const unitTableId = useId();
   const [detailUnit, setDetailUnit] = useState<AgendaUnit>();
   const [createUnit, setCreateUnit] = useState(false);
@@ -898,8 +901,9 @@ function Planner({ project, account, latestSharedPlan }: {
                 picture={diagram ? <img alt="" src={`data:image/svg+xml,${encodeURIComponent(diagram)}`} />
                   : <UnitKindIcon kind={opening.unit_details?.kind ?? resolved?.kind} size={33} />}
                 lead={leadFirstName} crewCount={crewCount} done={done}
-                // The same words Workday's tiles use; "Open" here was Workday's "Unplanned".
-                status={done ? "Complete" : booking && booking.end < today ? "Pending" : booking ? "Planned" : "Unplanned"}
+                // The same words Workday's tiles use. Unplanned is the understood default and says nothing.
+                codeExtra={flaggedUnits.has(opening.id) && <UnitFlagMark />}
+                status={done ? "Complete" : booking && booking.end < today ? "Pending" : booking ? "Planned" : undefined}
                 statusTitle={unitComplete ? "Unit complete" : done ? "Activity complete" : bookingLabel}
                 card={{ "data-active-unit": expanded, "data-selected-unit": selected, "data-assigned": !!assigned }}
                 pick={{ disabled: !selected && !canPick(opening.id), "aria-pressed": selected, "data-included": selected,
@@ -1053,6 +1057,7 @@ function Planner({ project, account, latestSharedPlan }: {
     onClick={event => { if (!(event.target instanceof Element && event.target.closest(".jp-event, .jp-composer"))) setSelectedBlock(""); }}
     onClickCapture={event => { if (event.detail && suppressClick.current) { event.stopPropagation(); suppressClick.current = false; } }}>
     <PlannerJobContext projectId={project} />
+    <span className="ws-scopes-anchor" data-align="start"><JobScopes projectId={project} profileId={account} es={false} /></span>
     {detailUnit && <AgendaUnitDetails unit={detailUnit} profileId={account ?? ""}
       openingRow={openings.data?.find(opening => opening.id === detailUnit.id)}
       localSessions={workSessions.data?.filter(session => session.unit_id === workUnitByOpening.get(detailUnit.id)) ?? []}

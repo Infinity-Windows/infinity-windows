@@ -130,7 +130,7 @@
   justify-items: stretch; padding: 0; min-height: 64px; overflow: hidden; border: 0; border-radius: 0;
 }
 .cad-builder-inventory .jp-unit-caption small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cad-builder-unit-actions { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border); }
+.cad-builder-unit-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-top: 1px solid var(--border); }
 .cad-import .cad-builder-unit-actions button {
   min-height: 34px; padding: 4px; border: 0; border-radius: 0; background: transparent; color: var(--text-secondary);
   display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600;

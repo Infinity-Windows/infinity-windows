@@ -13,6 +13,7 @@ import { openingFullSheetPath } from "../../lib/install/openingRowAction";
 import { isForemanPlus } from "../../lib/install/types";
 import { UnitActivityFacts, UnitCompletion, UnitDetailsDialog, UnitDetailsPanel, UnitLastFinishedFact } from "../../components/install/UnitDetails";
 import type { ProjectOpening } from "../../lib/install/types";
+import { UnitFlag } from "../../components/work/UnitFlag";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
 
 export type AgendaUnit = {
@@ -72,7 +73,7 @@ export function AgendaUnitDetails({ unit, profileId, onClose, localSessions, loc
 
   return <UnitDetailsDialog title={row?.opening_code ?? unit.label} subtitle={unit.activity && activityLabel(unit.activity, es)} onClose={onClose}>
     <UnitCompletion complete={wholeUnitComplete} />
-    {row ? <UnitDetailsPanel projectId={unit.projectId} opening={row} />
+    {row ? <UnitDetailsPanel projectId={unit.projectId} opening={row} tools={<UnitFlag projectId={unit.projectId} openingId={row.id} es={es} />} />
       : <p>{opening.isLoading ? (es ? "Cargando…" : "Loading…") : (es ? "Unidad no disponible" : "Unit unavailable")}</p>}
     {unit.activity && <UnitActivityFacts status={statusKnown ? status : undefined} unavailable={work.isError} lastDone={state.lastDone(unit.id)}
       leadId={unit.leadId} crewIds={unit.crewIds} profileId={profileId} />}
