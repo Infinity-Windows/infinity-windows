@@ -31,7 +31,7 @@ import {
 } from "../../lib/installerWorkflow/jobPlan";
 
 import "./jobPlanner.css";
-import { unitFloor, unitSourceMark } from "../../lib/install/unitDetails";
+import { unitFloor, unitSizeLabel, unitSourceMark } from "../../lib/install/unitDetails";
 import { UnitDetailsDialog, UnitDetailsPanel } from "../../components/install/UnitDetails";
 import { AgendaUnitDetails, type AgendaUnit } from "../work/AgendaUnitDetails";
 
@@ -907,6 +907,11 @@ function Planner({ project, account, latestSharedPlan }: {
                 status={done ? "Complete" : booking && booking.end < today ? "Pending" : booking ? "Planned" : undefined}
                 statusTitle={unitComplete ? "Unit complete" : done ? "Activity complete" : bookingLabel}
                 card={{ "data-active-unit": expanded, "data-selected-unit": selected, "data-assigned": !!assigned }}
+                // What the picture cannot say, as on the Unit Builder's tiles: the
+                // type and configuration are the diagram; material and size are not.
+                children={<>{opening.unit_details?.material && <small className="jp-unit-spec">{opening.unit_details.material}</small>}
+                  {unitSizeLabel(opening) && <small className="jp-unit-spec" data-size>{unitSizeLabel(opening)!.split(" × ").map((part, index) =>
+                    <span key={index}>{index ? "× " : ""}{part} </span>)}</small>}</>}
                 pick={{ disabled: !selected && !canPick(opening.id), "aria-pressed": selected, "data-included": selected,
                   "aria-expanded": expanded, "aria-controls": expanded ? popoverId + "-assignment" : undefined,
                   "aria-label": `${opening.opening_code}${selected ? " · in activity" : ""}${done ? " · Complete" : booking ? " · Planned" : ""}`,

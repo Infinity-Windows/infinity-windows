@@ -3,6 +3,7 @@ import type { SetDepth } from "./buildFacts";
 import { BUILDING_3_PROJECT } from "../installerWorkflow/jobPlan";
 import { building3ByMark } from "../../pages/installerPilot/building3Openings";
 import { normalizeMarkCode } from "../fitview/adapter";
+import { formatInchesMm, MM_PER_INCH } from "./dimensionEntry";
 
 // What a unit on a job can be. Curtain walls joined windows and doors on
 // 2026-11-20 (Matt): Building 3's shop CAD has four, and with only two types
@@ -64,3 +65,14 @@ export type UnitDetailsWrite = {
   previousCode: string | null;
   previousDetails: UnitDetails;
 };
+
+/** A unit's size as its tile shows it, "109 1/2" × 83 1/8"": the size recorded
+ * on the unit, or its window type's when none is. Null when neither is known. */
+export function unitSizeLabel(opening: ProjectOpening): string | null {
+  const details = opening.unit_details;
+  const recorded = details?.width !== undefined || details?.height !== undefined;
+  const format = (value: number | null | undefined) => value == null ? "" : formatInchesMm(value * MM_PER_INCH);
+  const width = format(recorded ? details?.width : opening.window_types?.width_in);
+  const height = format(recorded ? details?.height : opening.window_types?.height_in);
+  return width || height ? `${width || "—"} × ${height || "—"}` : null;
+}

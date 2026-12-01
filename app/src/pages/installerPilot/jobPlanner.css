@@ -570,3 +570,12 @@
 /* Stage on the left, Job scopes on the right; they stack on a phone. */
 .jp-job-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
 .jp-job-bar .jp-job-context { margin: 0; }
+
+/* Material and size on a Plan tile: the caption grows by those lines and the
+   status follows them instead of holding the third row. */
+.jp-unit-spec { font-size: 10px; line-height: 1.15; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jp-unit-caption:has(.jp-unit-spec) { grid-template-rows: none; grid-auto-rows: auto; align-content: start; }
+.jp-unit-caption:has(.jp-unit-spec) > .jp-unit-status { grid-row: auto; }
+/* The size is the line that must be read whole: it wraps at the × rather than being cut off. */
+.jp-unit-spec[data-size] { white-space: normal; overflow: visible; }
+.jp-unit-spec[data-size] > span { display: inline-block; white-space: nowrap; }
