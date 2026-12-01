@@ -330,7 +330,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
         <p className="ub-lede">Establish the windows and doors on this job. Read them from the drawings, or define them by hand.</p>
       </div>
       <div className="ub-head-actions">
-        <span className="ws-scopes-anchor" data-align="start"><JobScopes projectId={projectId} es={false} /></span>
+        <span className="ws-scopes-anchor"><JobScopes projectId={projectId} es={false} /></span>
         <Link className="ub-btn" data-variant="ghost" to={`/projects/${projectId}/upload`}>Plansets</Link>
         <button type="button" data-variant="primary" disabled={locked} onClick={() => setForm({})}>
           <Plus size={16} aria-hidden="true"/>New unit

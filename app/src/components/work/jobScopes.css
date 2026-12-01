@@ -2,7 +2,6 @@
    and the Unit Builder. */
 /* Outside the Workday's heading the scopes list still needs something to float from. */
 .ws-scopes-anchor { position:relative; display:inline-flex; }
-.ws-scopes-anchor[data-align=start] .ws-scopes { inset-inline:0 auto; }
 .ws-scopes-open { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:6px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; font-size:16px; font-weight:600; }
 .ws-scopes-open svg { color:var(--accent); }
 .ws-scopes-open b { min-width:20px; padding:1px 6px; border-radius:999px; background:var(--accent); color:#16110d; font-size:16px; text-align:center; }
@@ -30,7 +29,7 @@
 .ws-unit-flag > button[data-flagged=true] { color:#ff6b5e; }
 /* Floats over the details, like the scopes list: the panel must not stretch. */
 .ws-unit-flag-panel { display:grid; gap:10px; text-align:start; }
-.ws-unit-flag > .ws-unit-flag-panel { position:absolute; top:calc(100% + 6px); inset-inline-end:0; z-index:30; display:grid; gap:10px; width:min(360px, calc(100vw - 48px)); max-height:60vh; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 12px 32px rgb(0 0 0 / .35); text-align:start; }
+.ws-unit-flag > .ws-unit-flag-panel { position:absolute; top:calc(100% + 6px); inset-inline-end:0; z-index:30; display:grid; gap:10px; width:min(360px, calc(100vw - 88px)); max-height:60vh; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 12px 32px rgb(0 0 0 / .35); text-align:start; }
 .ws-unit-flag-panel h4 { margin:0; font-size:16px; }
 .ws-unit-flag-mine { display:grid; gap:8px; padding:10px; border:1px solid #ff6b5e; border-radius:10px; }
 .ws-unit-flag-mine p { margin:0; overflow-wrap:anywhere; }
@@ -44,3 +43,8 @@
 .ws-unit-flag-new button { min-height:44px; padding:4px 14px; }
 .ws-unit-flag-panel textarea { width:100%; font:inherit; font-size:16px; }
 .ws-scope-units { display:flex; gap:6px; align-items:center; color:#ff6b5e; }
+/* On a phone or a narrow window the button can land on either side of its row, so the list is
+   pinned to the screen instead of to the button. */
+@media (max-width: 900px) {
+  .ws-scopes-anchor .ws-scopes { position:fixed; inset-inline:16px; top:96px; width:auto; max-height:calc(100dvh - 200px); }
+}

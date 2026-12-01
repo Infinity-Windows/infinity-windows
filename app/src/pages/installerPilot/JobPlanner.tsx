@@ -1057,8 +1057,9 @@ function Planner({ project, account, latestSharedPlan }: {
   return <section className="job-planner" aria-label="Job planner" onPointerDownCapture={() => { suppressClick.current = false; }}
     onClick={event => { if (!(event.target instanceof Element && event.target.closest(".jp-event, .jp-composer"))) setSelectedBlock(""); }}
     onClickCapture={event => { if (event.detail && suppressClick.current) { event.stopPropagation(); suppressClick.current = false; } }}>
-    <PlannerJobContext projectId={project} />
-    <span className="ws-scopes-anchor" data-align="start"><JobScopes projectId={project} profileId={account} es={false} /></span>
+    {/* The job's stage and its scopes share one line above the calendar. */}
+    <div className="jp-job-bar"><PlannerJobContext projectId={project} />
+      <span className="ws-scopes-anchor"><JobScopes projectId={project} profileId={account} es={false} /></span></div>
     {detailUnit && <AgendaUnitDetails unit={detailUnit} profileId={account ?? ""}
       openingRow={openings.data?.find(opening => opening.id === detailUnit.id)}
       localSessions={workSessions.data?.filter(session => session.unit_id === workUnitByOpening.get(detailUnit.id)) ?? []}
