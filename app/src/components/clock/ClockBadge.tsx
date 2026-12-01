@@ -15,6 +15,8 @@ import { useClock } from "../../lib/clockContext";
 import { useT } from "../../lib/i18n";
 import { shiftGuard } from "../../lib/shiftGuard";
 import { formatClock } from "../../lib/timeclock";
+import { useViewAsRole } from "../../lib/viewAsRoleContext";
+import { usePreviewClock } from "../../pages/installerPilot/workdayPreview";
 
 /** "7:02 AM" as the phone's locale prints it. */
 function clockInLabel(iso: string): string {
@@ -27,13 +29,32 @@ export function ClockBadge() {
   const t = useT();
   const clock = useClock();
   const shift = clock.shift;
-  const ticking = Boolean(shift);
+  const { previewPerson, previewRole } = useViewAsRole();
+  const practice = usePreviewClock();
+  const viewingAs = Boolean(previewPerson || previewRole);
+  const ticking = Boolean(shift) || (viewingAs && Boolean(practice));
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!ticking) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
   }, [ticking]);
+
+  // Viewing the app as someone else: the Workday there runs a practice clock
+  // and writes nothing. The header shows that clock's time and no more; the
+  // real sheet, its controls and cost codes belong to a real shift, and with
+  // nobody's clock to read it could only say "Cannot check your clock".
+  if (viewingAs && practice) {
+    const onPracticeBreak = practice.state === "break";
+    const since = formatClock(Math.max(0, Math.floor((now - practice.clockInAt) / 1000)));
+    return <span className={`clock-badge clock-badge--practice${onPracticeBreak ? " clock-badge--break" : ""}`} data-testid="clock-badge">
+      <span className="clock-badge-icon" aria-hidden>{onPracticeBreak ? <Coffee size={18}/> : <ClockIcon size={18}/>}</span>
+      <span className="clock-badge-text">
+        {onPracticeBreak ? `${t("clockBadge.break")} · ${since}` : `${t("clockBadge.in", { time: clockInLabel(new Date(practice.clockInAt).toISOString()) })} · ${since}`}
+      </span>
+    </span>;
+  }
+  if (previewPerson) return null;
 
   if (clock.verification?.recoveryRequired || clock.verification?.status === "saved") {
     return <button type="button" className="clock-badge" onClick={clock.openClock} data-testid="clock-badge">

@@ -25,6 +25,12 @@ export interface Planset {
    * that adds the column (Monday files, F4).
    */
   source_asset_id?: string | null;
+  /**
+   * The name someone gave this planset, or null for the default
+   * (lib/install/plansetName.ts). Optional for the same reason: a phone can
+   * be running ahead of the migration that adds the column (20261201000000).
+   */
+  display_name?: string | null;
   created_at: string;
 }
 

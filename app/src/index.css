@@ -13929,6 +13929,8 @@ button.crew-start-message { min-height: 44px; width: 100%; text-align: left; col
   white-space: nowrap;
   overflow: hidden;
 }
+/* The practice clock while viewing as someone else: shown, not pressed. */
+.clock-badge--practice { cursor: default; }
 .clock-badge-icon { display: inline-flex; color: var(--ok); }
 .clock-badge--break .clock-badge-icon { color: var(--warn); }
 .clock-badge--finish { border-color: var(--danger); }

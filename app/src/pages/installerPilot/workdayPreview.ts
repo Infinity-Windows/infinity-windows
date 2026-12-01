@@ -18,8 +18,10 @@ type Preview = {
   sessions: WorkSession[];
   unitCompletion: Record<string, boolean>;
   clockState: "off" | "working" | "break";
+  /** When the practice clock was started, for the header to count from. */
+  clockInAt: number | null;
 };
-const emptyPreview: Preview = { sessions: [], unitCompletion: {}, clockState: "off" };
+const emptyPreview: Preview = { sessions: [], unitCompletion: {}, clockState: "off", clockInAt: null };
 const PreviewContext = createContext<{
   states: Record<string, Preview>;
   update: (key: string, change: (current: Preview) => Preview) => void;
@@ -53,7 +55,20 @@ export function useWorkdayPreview(key: string) {
     const at = Date.now();
     if (state !== "working") stopWork(at);
     set("clockState", state);
+    set("clockInAt", started => state === "off" ? null : started ?? at);
   }
 
   return { sessions, setSessions, unitCompletion, setUnitCompletion, clockState, stopWork, setClock };
+}
+
+/**
+ * The practice clock that is running, if one is. For the header while an
+ * owner views the app as someone else: there is no real clock of theirs to
+ * read there, and the badge used to say "Check clock" and open "Cannot check
+ * your clock" (Matt, 2026-12-01). Outside the provider there is none.
+ */
+export function usePreviewClock(): { state: "working" | "break"; clockInAt: number } | null {
+  const store = useContext(PreviewContext);
+  const on = store && Object.values(store.states).find(preview => preview.clockState !== "off" && preview.clockInAt != null);
+  return on ? { state: on.clockState as "working" | "break", clockInAt: on.clockInAt! } : null;
 }

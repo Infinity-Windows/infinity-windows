@@ -177,6 +177,11 @@ const CASCADE_COVERED: Record<string, string> = {
   plan_activity_done_marks: "ON DELETE CASCADE from projects and from project_openings (20261130080000)",
   plan_unit_lead_changes: "ON DELETE CASCADE from projects and from project_openings (20261130110000)",
   unit_detail_edit_history: "ON DELETE CASCADE from project_openings (20261130060000)",
+  // Job scopes (20261201020000): a foreman's standing notes on one job and each
+  // person's read stamp for them. Neither means anything without the job.
+  job_scopes: "ON DELETE CASCADE from projects (20261201020000)",
+  job_scope_reads: "ON DELETE CASCADE from projects (20261201020000)",
+  job_scope_units: "ON DELETE CASCADE from projects, job_scopes and project_openings (20261201020000)",
 };
 
 /** Original identity evidence intentionally survives job purge. These private

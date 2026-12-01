@@ -110,6 +110,9 @@ const EXPECTED_OFFLINE_ROOTS = [
   "deliveryPackages",
   "scheduledMarks",
   "issues",
+  // Job scopes: the crew reads a job's standing notes on site (2026-12-01).
+  "jobScopes",
+  "jobScopesSeen",
   "windowTypes",
   "typeBrain",
   "plansets",

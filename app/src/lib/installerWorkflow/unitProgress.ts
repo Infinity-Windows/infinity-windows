@@ -17,7 +17,8 @@ export const building3ProgressBlocks: PlanBlock[] = [
   },
 ];
 
-export type ActivityDoneMark = { opening_id: string; activity: string; done_at: string };
+/** `done: false` is an undo: the activity was marked not done again (20261201010000). */
+export type ActivityDoneMark = { opening_id: string; activity: string; done_at: string; done?: boolean };
 
 /** The latest word on each activity of each unit: finished, or sent back for rework. */
 function latestActivityMarks(sessions: readonly WorkSession[],
@@ -35,7 +36,7 @@ function latestActivityMarks(sessions: readonly WorkSession[],
     record(openingByUnit?.get(session.unit_id) ?? session.unit_id, session.stage, at,
       session.outcome !== "rework");
   }
-  for (const mark of marks) record(mark.opening_id, mark.activity, mark.done_at, true);
+  for (const mark of marks) record(mark.opening_id, mark.activity, mark.done_at, mark.done !== false);
   return latest;
 }
 

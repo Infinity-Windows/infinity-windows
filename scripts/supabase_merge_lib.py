@@ -900,6 +900,13 @@ DEDUP_KEYS: dict[str, tuple[str, ...] | None] = {
     "plan_activity_done_marks": None,
     "plan_unit_lead_changes": None,
     "unit_detail_edit_history": None,
+    # Job scopes (20261201020000). A scope is a free-form note like job_notes:
+    # two with the same words are two notes. A read stamp is one row per
+    # person per job, which is its primary key.
+    "job_scopes": None,
+    "job_scope_reads": ("profile_id", "project_id"),
+    # A unit a scope flags: one row per scope and unit, its primary key.
+    "job_scope_units": ("scope_id", "opening_id"),
 
 }
 

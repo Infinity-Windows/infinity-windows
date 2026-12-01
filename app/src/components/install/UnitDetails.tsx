@@ -170,7 +170,9 @@ export function UnitActivityFacts({ status, unavailable, lastDone, leadId, crewI
   </dl>;
 }
 
-export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline }: {
+export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline, tools }: {
+  /** More controls beside the edit icon (Workday's Flag unit). */
+  tools?: ReactNode;
   projectId: string;
   opening?: ProjectOpening;
   onCreated?: (id: string) => void;
@@ -324,6 +326,7 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline 
               status rows and read as one of them (Matt, 2026-11-20). */}
           {!form && !pending && <button type="button" className="ws-agenda-unit-edit" aria-label={text("Edit unit", "Editar unidad")}
             title={text("Edit unit", "Editar unidad")} onClick={startEdit}><Pencil size={16} aria-hidden="true" /></button>}
+          {!form && !pending && tools}
         </div>
         <dl className="ws-agenda-unit-specs">
           <dt>{text("Unit number", "Número de unidad")}</dt><dd>{number}{details.placeholder && ` · ${text("Placeholder", "Provisional")}`}</dd>
