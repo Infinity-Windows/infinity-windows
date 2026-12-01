@@ -42,8 +42,11 @@ create policy job_scopes_crew_read on public.job_scopes
 create policy job_scope_reads_own on public.job_scope_reads
   for select to authenticated using (profile_id = auth.uid());
 
+-- search_path is public here, not empty: _is_lead() is a plain SQL function
+-- that names `profiles` unqualified, and an empty path under these definers
+-- fails it ("relation profiles does not exist", practice run of 2026-12-01).
 create function public.add_job_scope(p_project_id uuid, p_body text)
-returns uuid language plpgsql security definer set search_path = ''
+returns uuid language plpgsql security definer set search_path = public, pg_temp
 as $$
 declare
   actor uuid := auth.uid();
@@ -66,7 +69,7 @@ end;
 $$;
 
 create function public.remove_job_scope(p_id uuid)
-returns void language plpgsql security definer set search_path = ''
+returns void language plpgsql security definer set search_path = public, pg_temp
 as $$
 declare
   actor uuid := auth.uid();
@@ -80,7 +83,7 @@ $$;
 
 -- Stamped by the server's clock, so a phone running ahead cannot hide tomorrow's scope.
 create function public.mark_job_scopes_seen(p_project_id uuid)
-returns void language plpgsql security definer set search_path = ''
+returns void language plpgsql security definer set search_path = public, pg_temp
 as $$
 declare
   actor uuid := auth.uid();
