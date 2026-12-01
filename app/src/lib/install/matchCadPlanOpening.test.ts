@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { building3CadDrafts } from "./cadUnitPreview";
+import { cadSheetDrafts } from "./cadUnitPreview";
 import { matchPlanOpening } from "./matchCadPlanOpening";
 
 const origin = { x: 0, y: 0 };
 const drafts = [
-  ...building3CadDrafts(1, [
+  ...cadSheetDrafts(1, [
     { text: "Tech Ridge Building #3 CADs-1", x: .74, y: .90 },
     { text: "A", x: .09, y: .10 },
     { text: "A (spandrel)", x: .51, y: .10 },
   ]),
-  ...building3CadDrafts(8, [
+  ...cadSheetDrafts(8, [
     { text: "Tech Ridge Building #3 CADs-8", x: .74, y: .90 },
     { text: "A-1", x: .09, y: .10 },
   ]),

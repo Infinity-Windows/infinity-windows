@@ -28,7 +28,7 @@ import { JobScopes } from "../../components/work/JobScopes";
 import { UnitFlagMark } from "../../components/work/UnitFlag";
 import { useFlaggedUnits } from "../../lib/jobScopes";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { building3CadDrafts, type CadUnitDraft } from "../../lib/install/cadUnitPreview";
+import { cadSheetDrafts, type CadUnitDraft } from "../../lib/install/cadUnitPreview";
 import { loadPdfTask } from "../../lib/install/pdf";
 import { drawSharpCrop } from "./drawingCrop";
 import "./cadImportPreview.css";
@@ -41,7 +41,7 @@ async function readDrafts(pdf: PDFDocumentProxy) {
       const page = await pdf.getPage(sheet);
       const viewport = page.getViewport({ scale: 1 });
       const content = await page.getTextContent();
-      drafts.push(...building3CadDrafts(sheet, content.items.flatMap(item => {
+      drafts.push(...cadSheetDrafts(sheet, content.items.flatMap(item => {
         if (!("str" in item) || !item.str.trim()) return [];
         const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
         return [{ text: item.str.trim(), x: x / viewport.width, y: y / viewport.height }];
@@ -51,6 +51,24 @@ async function readDrafts(pdf: PDFDocumentProxy) {
   return { drafts, failed };
 }
 
+
+/**
+ * Several shop CAD files as one document, in the order they were added. A
+ * job's CAD can arrive in parts (the units, then an addendum); joined, every
+ * later step still sees one file with running sheet numbers.
+ */
+async function joinPdfs(files: readonly File[]) {
+  const { PDFDocument } = await import("pdf-lib");
+  const joined = await PDFDocument.create();
+  const parts: { name: string; first: number; last: number }[] = [];
+  for (const file of files) {
+    const part = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+    for (const page of await joined.copyPages(part, part.getPageIndices())) joined.addPage(page);
+    parts.push({ name: file.name, first: joined.getPageCount() - part.getPageCount() + 1, last: joined.getPageCount() });
+  }
+  const saved = await joined.save();
+  return { bytes: saved.buffer.slice(saved.byteOffset, saved.byteOffset + saved.byteLength) as ArrayBuffer, parts };
+}
 
 type Stage = "cad" | "plan" | "match" | "review";
 
@@ -64,8 +82,10 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const [stage, setStage] = useState<Stage>("cad");
   const [previewVersion, setPreviewVersion] = useState(0);
   const [plan, setPlan] = useState<PlanSummary>({ loaded: false, openings: 0, attention: 0, added: 0 });
-  const [file, setFile] = useState<File | null>(null);
-  const [loaded, setLoaded] = useState<{ pdf: PDFDocumentProxy; drafts: CadUnitDraft[]; failed: number[]; sourceUrl: string } | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const file = files[0] ?? null;
+  const [loaded, setLoaded] = useState<{ pdf: PDFDocumentProxy; drafts: CadUnitDraft[]; failed: number[]; sourceUrl: string;
+    parts: { name: string; first: number; last: number }[] } | null>(null);
   const [selected, setSelected] = useState("");
   const [edits, setEdits] = useState<Record<string, Partial<CadUnitDraft>>>({});
   const [invalidDimension, setInvalidDimension] = useState(false);
@@ -183,7 +203,9 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   useEffect(() => {
     if (!loaded || autoRead.current === loaded) return;
     autoRead.current = loaded;
-    void readDrawings(loaded.drafts.filter(canReadMore));
+    // What an earlier read or a person already filled in stays: adding a second
+    // file reads only the drawings that still lack something.
+    void readDrawings(loaded.drafts.filter(row => canReadMore({ ...row, ...edits[row.key] })));
     // readDrawings is recreated every render; this runs once per loaded file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
@@ -191,7 +213,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const resetCad = () => {
     stopReading.current = true;
     setReadNotes({});
-    setFile(null);
+    setFiles([]);
     setLoaded(null);
     setEvidence(null);
     setSelected("");
@@ -257,24 +279,27 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
 
 
   useEffect(() => {
-    if (!file) return;
+    if (!files.length) return;
     let cancelled = false;
     let task: ReturnType<typeof loadPdfTask> | undefined;
     let sourceUrl: string | undefined;
     void (async () => {
       try {
-        const data = await file.arrayBuffer();
+        const joined = files.length > 1 ? await joinPdfs(files) : undefined;
+        // pdf.js takes the bytes it is given, so the link to the original gets its own copy.
+        const source = joined ? new Blob([joined.bytes.slice(0)], { type: "application/pdf" }) : files[0];
+        const data = joined ? joined.bytes : await files[0].arrayBuffer();
         if (cancelled) return;
         task = loadPdfTask(data);
         const pdf = await task.promise;
         if (cancelled) return;
         const { drafts, failed } = await readDrafts(pdf);
         if (cancelled) return;
-        sourceUrl = URL.createObjectURL(file);
-        setLoaded({ pdf, drafts, failed, sourceUrl });
-        setSelected(drafts[0]?.key ?? "");
+        sourceUrl = URL.createObjectURL(source);
+        setLoaded({ pdf, drafts, failed, sourceUrl, parts: joined?.parts ?? [{ name: files[0].name, first: 1, last: pdf.numPages }] });
+        setSelected(current => drafts.some(row => row.key === current) ? current : drafts[0]?.key ?? "");
       } catch {
-        if (!cancelled) setError("Forge couldn't read this PDF. Try selecting the original Building 3 CAD export again.");
+        if (!cancelled) setError("Forge couldn't read this PDF. Try choosing the file again, or the manufacturer's original export.");
       }
     })();
     return () => {
@@ -282,7 +307,13 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
       if (sourceUrl) URL.revokeObjectURL(sourceUrl);
       void task?.destroy();
     };
-  }, [file]);
+  }, [files]);
+
+  // With more than one file, a sheet is named by its file and its page there.
+  const sheetName = (sheet: number) => {
+    const part = loaded && loaded.parts.length > 1 ? loaded.parts.find(row => sheet >= row.first && sheet <= row.last) : undefined;
+    return part ? `${part.name} · sheet ${sheet - part.first + 1}` : `Sheet ${sheet}`;
+  };
 
   const original = openDrafts.find(draft => draft.key === selected);
   const draft = original && { ...original, ...edits[selected] };
@@ -492,15 +523,17 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
             <p>The manufacturer’s drawings say what each unit is: its type, size, configuration and material.</p>
           </div>
           <UnitBuilderFile label="Shop CAD PDF" hint="Drop the shop CAD export here, or choose it." file={file} inputRef={fileInput} projectId={projectId}
-            disabled={!!form}
+            disabled={!!form} name={files.map(row => row.name).join(" + ")}
             status={error ? "Could not be read" : !loaded ? "Reading drawing labels and dimensions…"
               : `${loaded.pdf.numPages} sheets · ${loaded.drafts.length} drawing definitions`}
-            onPick={next => { if (form) return; resetCad(); setFile(next); }}
+            onPick={next => { if (form) return; resetCad(); setFiles([next]); }}
+            // A second file joins the first; what is already read is kept.
+            onAdd={next => { if (form) return; setLoaded(null); setError(""); setFiles(current => [...current, next]); }}
             onRemove={() => { if (fileInput.current) fileInput.current.value = ""; resetCad(); }}/>
           {error && <p role="alert" className="ub-alert">{error}</p>}
           {loaded && !loaded.drafts.length && <p role="status" className="ub-alert" data-tone="warn">
-            No matching drawing definitions found. This preview reads the Building 3 CAD export labeled CADs-1 through CADs-8.</p>}
-          {loaded?.failed.map(sheet => <p key={sheet} role="alert" className="ub-alert">Sheet {sheet} could not be read.{" "}
+            No drawings found in this file: none of its sheets carries a dimensioned drawing. Check it is the manufacturer’s shop CAD.</p>}
+          {loaded?.failed.map(sheet => <p key={sheet} role="alert" className="ub-alert">{sheetName(sheet)} could not be read.{" "}
             <a href={`${loaded.sourceUrl}#page=${sheet}`} target="_blank" rel="noreferrer">Open original sheet</a></p>)}
 
           {loaded && loaded.drafts.length > 0 && <div className="ub-definitions">
@@ -522,8 +555,8 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                     <button type="button" disabled={!!form} aria-current={selected === row.key ? "true" : undefined}
                       data-ai={reading?.working.includes(row.key) ? "working" : reading?.queued.includes(row.key) ? "queued" : undefined}
                       onClick={() => { setSelected(row.key); setTarget(""); setInvalidDimension(false); }}>
-                      <strong>{current.label}</strong>
-                      <small>Sheet {row.sheet} · {current.kind ? unitKindLabel(current.kind) : "Type unclear"} · {inches(current.widthMm)} × {inches(current.heightMm)}</small>
+                      <strong>{current.label}{row.room && row.room !== current.label ? ` · ${row.room}` : ""}</strong>
+                      <small>{sheetName(row.sheet)} · {current.kind ? unitKindLabel(current.kind) : "Type unclear"} · {inches(current.widthMm)} × {inches(current.heightMm)}</small>
                     </button>
                   </li>;
                 })}</ul>
@@ -589,7 +622,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                 </div>
               </div>
               <figure className="cad-import-source">
-                <figcaption><span>Sheet {original.sheet} · {original.label}</span>
+                <figcaption><span>{sheetName(original.sheet)} · {original.label}{original.room && original.room !== original.label ? ` · ${original.room}` : ""}</span>
                   <a href={`${loaded?.sourceUrl}#page=${original.sheet}`} target="_blank" rel="noreferrer">Open original sheet</a>
                   {loaded && <button type="button" className="ub-expand" data-variant="ghost" aria-label={`View ${draft.label} full screen`} title="Full screen"
                     onClick={() => setViewing({ title: `Shop CAD ${draft.label}`, cad: { pdf: loaded.pdf, draft } })}><Maximize2 size={16} aria-hidden="true"/></button>}

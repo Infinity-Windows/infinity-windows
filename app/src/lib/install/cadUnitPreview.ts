@@ -14,6 +14,8 @@ export interface CadUnitDraft {
   configuration: string;
   quantity: number | null;
   itemNumber?: string;
+  /** The room printed over the drawing ("Entry"), on exports that name one. */
+  room?: string;
   material: string;
   crop: { left: number; top: number; right: number; bottom: number };
   dimensions: number[];
@@ -33,19 +35,41 @@ const building3ItemTable: Record<string, { number: string; quantity?: number }> 
   "7:CW3 & CW4": { number: "25" },
 };
 
-// The manufacturer's Building 3 export uses a two-column, two-row drawing
-// template. Gate these layout rules on its sheet title and heading positions.
-export function building3CadDrafts(sheet: number, items: readonly CadText[]): CadUnitDraft[] {
+const DESIGNATION = /^(?:[A-Z](?:-\d+| \(spandrel\))?|Dr\s+\d+[a-z]?|CW\d+(?:\s*&\s*CW\d+)*)$/i;
+const CALLOUT = /^(\d{2,5})\s*\(\s*\d/;
+const inColumn = (x: number) => (x >= .07 && x <= .13) || (x >= .49 && x <= .55);
+
+/**
+ * The drawings on one sheet of a manufacturer's shop CAD.
+ *
+ * The manufacturer's export is a two-column, two-row drawing template, and
+ * the layout is what this reads: a heading at the top left of each cell and
+ * the dimension callouts under it. It used to refuse any sheet not titled
+ * "Tech Ridge Building #3 CADs-N", so every other job's CAD came back empty
+ * (Matt, 2026-12-01). The title now only decides which heading the export
+ * prints: Building 3 heads a cell with the unit's designation ("A", "Dr
+ * 110A"); another job's export heads it with the room ("Entry") and
+ * prints the designation at the cell's lower left.
+ *
+ * A sheet that does not fit the template but carries dimension callouts, or
+ * has no text at all (a scan), becomes one whole-sheet drawing for a person
+ * or the AI to read, instead of being dropped. New layouts get their own
+ * rules here as examples of them arrive.
+ */
+export function cadSheetDrafts(sheet: number, items: readonly CadText[]): CadUnitDraft[] {
   const title = items.map(item => /^Tech Ridge Building #3 CADs-(\d+)$/i.exec(item.text)).find(Boolean);
-  if (!title) return [];
+  const cellOf = ({ x, y }: { x: number; y: number }) => `${Number(y > .4)}${Number(x > .4)}`;
+  const seen = new Set<string>();
+  const headings = items.filter(item =>
+    inColumn(item.x) && ((item.y >= .08 && item.y <= .12) || (item.y >= .44 && item.y <= .50)) &&
+    // Building 3's verified sheets keep their exact rule; elsewhere a heading
+    // is any words there, which leaves out a stray fragment of a dimension.
+    (title ? DESIGNATION.test(item.text) : /[a-z]{2}/i.test(item.text) && item.text.length <= 40),
+  ).sort((a, b) => Number(a.y > .4) - Number(b.y > .4) || a.x - b.x)
+    .filter(item => !seen.has(cellOf(item)) && !!seen.add(cellOf(item)));
 
-  const headings = items.filter(({ x, y, text }) =>
-    ((x >= .07 && x <= .12) || (x >= .49 && x <= .54)) &&
-    ((y >= .08 && y <= .12) || (y >= .44 && y <= .50)) &&
-    /^(?:[A-Z](?:-\d+| \(spandrel\))?|Dr\s+\d+[a-z]?|CW\d+(?:\s*&\s*CW\d+)*)$/i.test(text),
-  ).sort((a, b) => Number(a.y > .4) - Number(b.y > .4) || a.x - b.x);
-
-  return headings.map(heading => {
+  const labels = new Set<string>();
+  const drafts = headings.flatMap(heading => {
     const rightColumn = heading.x > .4;
     const lowerRow = heading.y > .4;
     const crop = {
@@ -58,9 +82,19 @@ export function building3CadDrafts(sheet: number, items: readonly CadText[]): Ca
     const dimensions = region.flatMap(item => {
       // A CAD dimension begins with native millimeters before its inch equivalent.
       // Fraction numerators and denominators arrive in separate PDF fragments.
-      const match = /^(\d{2,5})\s*\(\s*\d/.exec(item.text);
+      const match = CALLOUT.exec(item.text);
       return match ? [{ mm: Number(match[1]), x: item.x, y: item.y }] : [];
     });
+    // Words in a heading's place with no drawing under them are not a unit:
+    // a signature page prints its title there.
+    if (!title && !dimensions.length) return [];
+    // Where the room heads the cell, the designation is the short capital tag
+    // at the cell's lower left, and it is what the floor plan's callouts use.
+    const tag = title ? undefined : items.find(item => (item.x > .4) === rightColumn && inColumn(item.x) &&
+      (lowerRow ? item.y >= .70 && item.y <= .76 : item.y >= .33 && item.y <= .39) && /^[A-Z]{1,4}(?:-\d+)?$/.test(item.text))?.text;
+    let label = tag ?? heading.text;
+    for (let copy = 2; labels.has(label.toUpperCase()); copy++) label = `${tag ?? heading.text} (${copy})`;
+    labels.add(label.toUpperCase());
     const door = /^Dr\s/i.test(heading.text);
     const curtainWall = /^CW/i.test(heading.text);
     const rows = [...dimensions].sort((a, b) => b.y - a.y);
@@ -77,10 +111,11 @@ export function building3CadDrafts(sheet: number, items: readonly CadText[]): Ca
       fixedLabels === 2 && panelWidths.length === 2 && sideDimensions.length === 1 &&
       Math.abs(panelWidths.reduce((sum, part) => sum + part.mm, 0) - overall.mm) <= 2;
 
-    const item = building3ItemTable[`${title[1]}:${heading.text.toUpperCase()}`];
-    return {
+    const item = title ? building3ItemTable[`${title[1]}:${heading.text.toUpperCase()}`] : undefined;
+    return [{
       itemNumber: item?.number,
-      key: `${sheet}:${heading.text}`, sheet, label: heading.text,
+      ...(title ? {} : { room: heading.text }),
+      key: `${sheet}:${label}`, sheet, label,
       // The designation alone says what kind of unit this is: this export
       // letters its windows (A, C, A-1), prefixes doors "Dr" and curtain
       // walls "CW". Size and configuration are a separate question and stay
@@ -88,7 +123,9 @@ export function building3CadDrafts(sheet: number, items: readonly CadText[]): Ca
       // unit is a window that still needs its size checked. Tying the type to
       // the size reading left 17 of 27 definitions typeless, and every opening
       // matched to one could not become a unit.
-      kind: curtainWall ? "curtain_wall" : door ? "door" : "window",
+      // Where the heading is a room it says nothing about the type, so that
+      // stays empty for the AI or a person to read off the drawing.
+      kind: !title ? "" as const : curtainWall ? "curtain_wall" as const : door ? "door" as const : "window" as const,
       widthMm: simpleWindow ? overall.mm : null,
       heightMm: simpleWindow ? sideDimensions[0].mm : null,
       configuration: simpleWindow ? "Two fixed panels" : "",
@@ -96,6 +133,13 @@ export function building3CadDrafts(sheet: number, items: readonly CadText[]): Ca
       material: "",
       crop,
       dimensions: [...new Set(dimensions.map(item => item.mm))],
-    };
+    }];
   });
+  if (drafts.length) return drafts;
+  const callouts = [...new Set(items.flatMap(item => { const match = CALLOUT.exec(item.text); return match ? [Number(match[1])] : []; }))];
+  if (items.length && !callouts.length) return [];
+  return [{
+    key: `${sheet}:sheet`, sheet, label: `Sheet ${sheet}`, kind: "", widthMm: null, heightMm: null, configuration: "",
+    quantity: null, material: "", crop: { left: 0, top: 0, right: 1, bottom: 1 }, dimensions: callouts,
+  }];
 }

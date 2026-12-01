@@ -192,6 +192,10 @@
 .ub-file-job button span { overflow-wrap: anywhere; }
 .ub-file-job button small { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .ub-file-job [role=alert] { margin: 0; color: var(--danger); font-size: 13px; }
+.ub-file-more { flex-basis: 100%; }
+.ub-file-more summary { cursor: pointer; color: var(--text-secondary); font-size: 14px; min-height: 32px; }
+.ub-file-more[open] { display: grid; gap: 10px; justify-items: start; }
+.ub-file-more .ub-file-job { width: 100%; }
 @media (max-width: 520px) {
   .cad-import .ub-file-job button { grid-template-columns: auto minmax(0, 1fr); }
   .ub-file-job button small { grid-column: 2; white-space: normal; }
