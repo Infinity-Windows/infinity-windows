@@ -1,5 +1,4 @@
--- Probe for 20261201010000_uncomplete_unit_activity.sql, on the designated
--- training job only: a foreman marks a unit activity done in the Plan and
+-- Probe for 20261201010000_uncomplete_unit_activity.sql, on the sandbox job: a foreman marks a unit activity done in the Plan and
 -- then not done; an installer who did not finish it is refused the undo; and
 -- a second "done" after the undo stands. Everything is rolled back.
 do $$
@@ -16,11 +15,7 @@ declare
   latest jsonb;
 begin
   perform pg_temp.dry_run_as_system();
-  job := pg_temp.dry_run_job('FORGE-TRAIN-1103');
-  if not public.is_sandbox_project(job)
-      or not exists (select 1 from public.projects where id = job and is_test) then
-    raise exception 'dry run: FORGE-TRAIN-1103 must be a testing project on the sandbox allowlist';
-  end if;
+  job := pg_temp.dry_run_sandbox_job();
   installer := pg_temp.dry_run_pick('installer');
   foreman := pg_temp.dry_run_pick('foreman');
   insert into public.project_openings (id, project_id, opening_code)
