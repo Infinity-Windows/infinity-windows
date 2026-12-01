@@ -907,11 +907,6 @@ function Planner({ project, account, latestSharedPlan }: {
                 status={done ? "Complete" : booking && booking.end < today ? "Pending" : booking ? "Planned" : undefined}
                 statusTitle={unitComplete ? "Unit complete" : done ? "Activity complete" : bookingLabel}
                 card={{ "data-active-unit": expanded, "data-selected-unit": selected, "data-assigned": !!assigned }}
-                // What the picture cannot say, as on the Unit Builder's tiles: the
-                // type and configuration are the diagram; material and size are not.
-                children={<>{opening.unit_details?.material && <small className="jp-unit-spec">{opening.unit_details.material}</small>}
-                  {unitSizeLabel(opening) && <small className="jp-unit-spec" data-size>{unitSizeLabel(opening)!.split(" × ").map((part, index) =>
-                    <span key={index}>{index ? "× " : ""}{part} </span>)}</small>}</>}
                 pick={{ disabled: !selected && !canPick(opening.id), "aria-pressed": selected, "data-included": selected,
                   "aria-expanded": expanded, "aria-controls": expanded ? popoverId + "-assignment" : undefined,
                   "aria-label": `${opening.opening_code}${selected ? " · in activity" : ""}${done ? " · Complete" : booking ? " · Planned" : ""}`,
@@ -930,7 +925,13 @@ function Planner({ project, account, latestSharedPlan }: {
                   id: opening.id, label: opening.opening_code, projectId: project,
                   activity: config.activity.startsWith("unit:") ? config.activity.slice(5) : undefined,
                   leadId: assigned?.leadId, crewIds: assigned?.crewIds ?? [],
-                }) }} />;
+                }) }}>
+                {/* What the picture cannot say, as on the Unit Builder's tiles: the
+                    type and configuration are the diagram; material and size are not. */}
+                {opening.unit_details?.material && <small className="jp-unit-spec">{opening.unit_details.material}</small>}
+                {unitSizeLabel(opening) && <small className="jp-unit-spec" data-size>{unitSizeLabel(opening)!.split(" × ").map((part, index) =>
+                  <span key={index}>{index ? "× " : ""}{part} </span>)}</small>}
+              </UnitTile>;
             })}</div>
           </section>)}
       </FloorIndex>

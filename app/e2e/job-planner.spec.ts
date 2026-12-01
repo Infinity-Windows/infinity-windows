@@ -188,7 +188,8 @@ test("planner unit cards retain their text space on touch screens", async ({ bro
     await expect(selected).toBeVisible();
     expect(await selected.evaluate(element => {
       const caption = element.querySelector(".jp-unit-caption")!;
-      const status = element.querySelector(".jp-unit-status")!;
+      // An unplanned unit has no status line now; what must fit is its last line of text.
+      const status = element.querySelector(".jp-unit-status") ?? caption.lastElementChild!;
       const icon = element.querySelector(".jp-unit-visual")!;
       return {
         touch: matchMedia("(pointer: coarse)").matches,
