@@ -21,7 +21,7 @@ import { useWorkdayPreview } from "../installerPilot/workdayPreview";
 // chunk has a budget and this file's strings register themselves from its
 // own chunk (lib/i18n/workCatalog.ts).
 
-import { ArrowLeft, CalendarDays } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -381,9 +381,7 @@ export function WorkScreen() {
       </header> : !installer && <h1 className="ws-sr-only">{t("work.title")}</h1>}
       {installer && <header className="ws-installer-heading">
         <div>
-          {selectedJob && <button type="button" className="ws-work-back" onClick={() => setSelection({ profileId, project: null })}>
-            <ArrowLeft size={16} aria-hidden="true" />{es ? "Elegir obra" : "Choose a job"}
-          </button>}
+          {/* No "Choose a job" link back: the job's name is the switch (Matt, 2026-12-01). */}
           <h1>{es ? "Mi jornada" : "My workday"}</h1>
         </div>
         {/* The chosen job's plans and scopes sit up here with Upcoming work,

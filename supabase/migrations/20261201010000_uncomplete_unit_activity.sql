@@ -89,6 +89,8 @@ begin
   end if;
 
   if not is_done then
+    -- `stage` is also a column of the timers read below, so the variable is
+    -- named in full there (the first practice run stopped on the ambiguity).
     if not exists (select 1 from public.project_openings
         where id = opening and project_id = job and removed_at is null) then
       raise exception 'This unit is no longer on the job.' using errcode = '22023';
@@ -96,7 +98,7 @@ begin
     if not coalesce(public._installer_plan_access(job, true), false) and not exists (
         select 1 from public.custom_work_units u
         join public.custom_work_sessions s on s.unit_id = u.id and s.project_id = job
-        where u.project_id = job and u.opening_id = opening and s.stage = stage and s.profile_id = actor
+        where u.project_id = job and u.opening_id = opening and s.stage = mark_plan_activity_done.stage and s.profile_id = actor
           and (s.workday_done_at is not null or s.outcome = 'finished')) then
       raise exception 'Only the person who finished this activity or a foreman can mark it not done.' using errcode = '42501';
     end if;
@@ -105,7 +107,7 @@ begin
     update public.custom_work_sessions s set workday_done_at = null
       from public.custom_work_units u
       where s.unit_id = u.id and u.project_id = job and u.opening_id = opening
-        and s.project_id = job and s.stage = stage and s.ended_at is null and s.workday_done_at is not null;
+        and s.project_id = job and s.stage = mark_plan_activity_done.stage and s.ended_at is null and s.workday_done_at is not null;
     -- Timers carry the phone's clock, and a phone running ahead ends a timer
     -- "after" now. The undo has to be the latest word whatever the clocks say.
     select max(happened) into latest from (
@@ -114,7 +116,7 @@ begin
       union all
       select coalesce(s.ended_at, s.workday_done_at) from public.custom_work_units u
         join public.custom_work_sessions s on s.unit_id = u.id and s.project_id = job
-        where u.project_id = job and u.opening_id = opening and s.stage = stage
+        where u.project_id = job and u.opening_id = opening and s.stage = mark_plan_activity_done.stage
     ) events;
     insert into public.plan_activity_done_marks (id, project_id, opening_id, activity, marked_by, done, done_at)
     values (p_id, job, opening, stage, actor, false,

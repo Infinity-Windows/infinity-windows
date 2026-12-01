@@ -484,8 +484,7 @@ html[data-design="new"] .ws-workday-job-picker .ws-saved-unit { padding: 10px 14
 .ws-installer { width:min(100%, 960px); margin-inline:auto; display:grid; grid-template-columns:minmax(0, 1fr); gap:16px; }
 .ws-installer-heading { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:10px; padding-block:8px 4px; }
 .ws-installer-heading h1 { margin:0; font-size:clamp(25px, 5vw, 34px); letter-spacing:-.025em; }
-.ws-installer :is(.ws-work-back, .ws-work-upcoming) { display:inline-flex; align-items:center; gap:7px; min-height:36px; padding:4px 8px; font-size:16px; }
-.ws-installer .ws-work-back { padding-inline-start:0; border:0; background:transparent; color:var(--muted); }
+.ws-installer .ws-work-upcoming { display:inline-flex; align-items:center; gap:7px; min-height:36px; padding:4px 8px; font-size:16px; }
 .ws-installer .ws-clock { margin:0; }
 .ws-installer .ws-today-job {
   display:grid;

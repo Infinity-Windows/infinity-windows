@@ -74,6 +74,8 @@ export const INCLUDED_UPDATE_IDS = [
   // The Workday release (20261130230000): one note for everyone, one for foremen and above.
   '2026-11-22-new-look-workday', '2026-11-22-plan-and-activities',
   '2026-11-22-workday-tidy', '2026-11-23-job-search-upcoming',
+  // Plans, company work, job scopes, unit flags and undo (20261201030000): everyone, then foremen and above.
+  '2026-12-01-workday-plans-company-work', '2026-12-01-foreman-scopes-and-flags',
 ] as const;
 export interface AppUpdate {
   id: string; published_on: string; audience: number[]; kind: 'fix' | 'improvement';
