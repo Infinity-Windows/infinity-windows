@@ -2,7 +2,7 @@ import { FloorIndex } from "../../components/install/FloorIndex";
 import "../installerPilot/jobPlanner.css";
 import { UnitTile } from "../../components/install/UnitTile";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Copy, Flag, Maximize2, Pencil, Plus, RotateCcw, Search, Sparkles, SquareDashed, TriangleAlert } from "lucide-react";
+import { ArrowRight, Check, Copy, Maximize2, Pencil, Plus, RotateCcw, Search, Sparkles, SquareDashed, TriangleAlert } from "lucide-react";
 import { AI_POOL, aiCrop, askCadAi, runPool } from "./aiCadReview";
 import { DrawingCompare, type CompareTarget } from "./DrawingCompare";
 import { Link } from "react-router-dom";
@@ -15,7 +15,7 @@ import { formatInchesMm, MM_PER_INCH } from "../../lib/install/dimensionEntry";
 import { PickOrAdd } from "../../components/install/PickOrAdd";
 import { matchOption, optionsWith, UNIT_MATERIALS, unitConfigurations } from "../../lib/install/unitVocabulary";
 import { formatApiError } from "../../lib/errors";
-import { isForemanPlus, type ProjectOpening } from "../../lib/install/types";
+import type { ProjectOpening } from "../../lib/install/types";
 import { UNIT_KINDS, unitFloor, unitKindLabel, unitSourceMark, type UnitDetailsWrite } from "../../lib/install/unitDetails";
 import { indexSpecsByMark } from "../../lib/install/specs";
 import { unitDefinitionDiagram } from "../../lib/install/unitDefinitionDiagram";
@@ -25,10 +25,8 @@ import { MarkedPlanPreview, type PlanSummary } from "./MarkedPlanPreview";
 import { UnitBuilderFile } from "./UnitBuilderFile";
 import { JobUnitBuilderForm } from "./JobUnitBuilderForm";
 import { JobScopes } from "../../components/work/JobScopes";
-import { UnitFlagMark, UnitFlagPanel } from "../../components/work/UnitFlag";
+import { UnitFlagMark } from "../../components/work/UnitFlag";
 import { useFlaggedUnits } from "../../lib/jobScopes";
-import { UnitDetailsDialog } from "../../components/install/UnitDetails";
-import { useEffectiveRole } from "../../lib/useEffectiveRole";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { building3CadDrafts, type CadUnitDraft } from "../../lib/install/cadUnitPreview";
 import { loadPdfTask } from "../../lib/install/pdf";
@@ -78,8 +76,6 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const project = projects.data?.find(row => row.id === projectId);
   const openings = useQuery({ queryKey: ["openings", projectId], queryFn: () => listOpenings(projectId) });
   const flaggedUnits = useFlaggedUnits(projectId);
-  const canFlag = isForemanPlus(useEffectiveRole().effectiveRole);
-  const [flagging, setFlagging] = useState<{ id: string; opening_code: string }>();
   const [form, setForm] = useState<{ opening?: ProjectOpening; copy?: ProjectOpening; cad?: CadUnitDraft }>();
   const [target, setTarget] = useState("");
   const [resolved, setResolved] = useState<string[]>([]);
@@ -354,9 +350,6 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
 
     {notice && <p role="status" className="ub-notice">{notice}</p>}
 
-    {flagging && <UnitDetailsDialog title={`Flag ${flagging.opening_code}`} onClose={() => setFlagging(undefined)}>
-      <UnitFlagPanel projectId={projectId} openingId={flagging.id} es={false} onClose={() => setFlagging(undefined)} />
-    </UnitDetailsDialog>}
     {form && <JobUnitBuilderForm key={form.opening?.id ?? form.cad?.key ?? "new"} projectId={projectId}
       opening={form.opening} copy={form.copy} cad={form.cad} onCancel={() => setForm(undefined)} onDone={() => {
         if (form.cad && !resolved.includes(form.cad.key)) setResolved(current => [...current, form.cad!.key]);
@@ -464,8 +457,6 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                           onClick={() => setForm({ opening: row })}><Pencil size={13} aria-hidden="true"/>Edit</button>
                         <button type="button" disabled={locked} aria-label={`Copy ${row.opening_code}`}
                           onClick={() => setForm({ copy: row })}><Copy size={13} aria-hidden="true"/>Copy</button>
-                        {canFlag && <button type="button" disabled={locked} aria-label={`Flag ${row.opening_code}`}
-                          onClick={() => setFlagging(row)}><Flag size={13} aria-hidden="true"/>Flag</button>}
                       </div>}>
                       <small>{details?.configuration || row.window_types?.name || (details?.kind ? unitKindLabel(details.kind) : "Type unspecified")}</small>
                     </UnitTile>;

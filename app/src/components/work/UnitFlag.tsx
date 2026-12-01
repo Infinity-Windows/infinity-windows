@@ -1,5 +1,5 @@
 // Flag unit (foreman and above): beside the edit icon in a unit's details on
-// the Workday and the Plan, and from a unit's tile in the Unit Builder. A flag
+// the Workday and the Plan, and in a unit's edit details in the Unit Builder. A flag
 // is a job scope that names the unit: the reason is written once, in Job
 // scopes, where the whole crew reads it, and the unit's tile only shows the
 // flag. The same problem on another unit joins the flag that is already there
@@ -54,14 +54,15 @@ export function UnitFlagPanel({ projectId, openingId, es, onClose }: Props & { o
         <b><Flag size={16} aria-hidden="true" />{codes(flag) || "…"}</b><span>{flag.body}</span>
       </button>)}
     </>}
-    <form onSubmit={event => { event.preventDefault(); if (note.trim() && !busy) create.mutate(); }}>
+    {/* Not a <form>: in the Unit Builder this sits inside the unit's own edit form. */}
+    <div className="ws-unit-flag-new">
       <h4>{text("New flag", "Marca nueva")}</h4>
       <VoiceTextarea rows={2} value={note} maxLength={4000} onChange={event => setNote(event.target.value)}
         aria-label={text("Why is this unit flagged?", "¿Por qué está marcada esta unidad?")}
         placeholder={text("What should the crew know? It shows in Job scopes.", "¿Qué debe saber la cuadrilla? Se muestra en Alcances de la obra.")} />
-      <div><button type="submit" disabled={!note.trim() || busy}>{text("Flag unit", "Marcar unidad")}</button>
+      <div><button type="button" disabled={!note.trim() || busy} onClick={() => create.mutate()}>{text("Flag unit", "Marcar unidad")}</button>
         <button type="button" onClick={onClose}>{text("Close", "Cerrar")}</button></div>
-    </form>
+    </div>
     {(create.isError || join.isError || lift.isError) && <p role="alert">{formatApiError(create.error ?? join.error ?? lift.error)}</p>}
   </section>;
 }

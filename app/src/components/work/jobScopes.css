@@ -39,8 +39,8 @@
 .ws-unit-flag-card { display:grid; gap:4px; width:100%; min-height:48px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:transparent; color:var(--text); font:inherit; text-align:start; overflow-wrap:anywhere; }
 .ws-unit-flag-card:hover { border-color:#ff6b5e; }
 .ws-unit-flag-card b { display:flex; gap:6px; align-items:center; color:#ff6b5e; }
-.ws-unit-flag-panel form { display:grid; gap:8px; }
-.ws-unit-flag-panel form div { display:flex; flex-wrap:wrap; gap:8px; }
-.ws-unit-flag-panel form button { min-height:44px; padding:4px 14px; }
+.ws-unit-flag-new { display:grid; gap:8px; }
+.ws-unit-flag-new div { display:flex; flex-wrap:wrap; gap:8px; }
+.ws-unit-flag-new button { min-height:44px; padding:4px 14px; }
 .ws-unit-flag-panel textarea { width:100%; font:inherit; font-size:16px; }
 .ws-scope-units { display:flex; gap:6px; align-items:center; color:#ff6b5e; }
