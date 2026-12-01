@@ -107,5 +107,10 @@ export async function runPool<T>(items: readonly T[], width: number, job: (item:
   }));
 }
 
-/** How many AI questions are in flight at once. */
-export const AI_POOL = 4;
+/**
+ * How many AI questions are in flight at once. Each is its own live request,
+ * so a job's fifty drawings are read eight at a time instead of four (Matt,
+ * 2026-12-01). A dev server stays at four: there each question starts Codex
+ * on this computer.
+ */
+export const AI_POOL = import.meta.env.DEV ? 4 : 8;

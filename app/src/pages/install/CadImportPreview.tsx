@@ -548,7 +548,16 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
               </div> : unclearDrafts > 0 && ( <button type="button" disabled={!!form} onClick={() => void readDrawings(waitingDrafts.filter(needsReview))}>
                 <Sparkles size={16} aria-hidden="true"/>Read {unclearDrafts} unclear with AI</button>)}
               {draftGroups.map(group => <div key={group.title}>
-                <h3>{group.title} <span className="ub-count" data-tone={group.tone}>{group.rows.length}</span></h3>
+                <h3>{group.title} <span className="ub-count" data-tone={group.tone}>{group.rows.length}</span>
+                  {/* A CAD carries sheets that are not units (track details, notes).
+                      They land here unread, and one at a time was the only way out.
+                      "Return disregarded" below brings them back. */}
+                  {group.tone === "warn" && !reading && <button type="button" data-variant="ghost" disabled={locked} onClick={() => {
+                    setDeferred(current => [...current, ...group.rows.map(row => row.key)]);
+                    setSelected("");
+                    setTarget("");
+                    setInvalidDimension(false);
+                  }}>Disregard all</button>}</h3>
                 <ul>{group.rows.map(row => {
                   const current = { ...row, ...edits[row.key] };
                   return <li key={row.key}>
