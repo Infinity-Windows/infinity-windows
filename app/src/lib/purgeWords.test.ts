@@ -224,6 +224,9 @@ describe("the probe list covers the schema", () => {
     "notification_dismissals.profile_id",
     // Read receipts on job chat. The messages themselves ARE counted.
     "project_message_reads.profile_id",
+    // When a person last opened a job's scopes (20261201020000). The same
+    // kind of read receipt; the scopes themselves stay, with the author's name.
+    "job_scope_reads.profile_id",
     // Partner-only, and a builder login is refused by this door outright
     // (purgeRefusal's is_partner check), so neither can ever be reached here.
     "calendar_feed_tokens.partner_profile_id",

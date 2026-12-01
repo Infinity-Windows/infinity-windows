@@ -6,7 +6,7 @@ import { supabase } from "./supabase";
 export interface JobScope {
   id: string;
   body: string;
-  created_by: string;
+  created_by: string | null;
   author_name: string | null;
   created_at: string;
 }

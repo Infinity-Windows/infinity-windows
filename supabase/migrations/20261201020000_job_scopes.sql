@@ -14,13 +14,15 @@ create table public.job_scopes (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects(id) on delete cascade,
   body text not null check (char_length(btrim(body)) between 1 and 4000),
-  created_by uuid not null references public.profiles(id),
+  -- Unlinked, not blocked, if the author's account is ever deleted, as
+  -- job_notes.author_id is; the name below stays on the row.
+  created_by uuid references public.profiles(id) on delete set null,
   -- Kept on the row, as job_notes does: the crew may not read each other's profiles.
   author_name text,
   created_at timestamptz not null default now(),
   -- Removed scopes are kept, not deleted: what the crew was told is a record.
   removed_at timestamptz,
-  removed_by uuid references public.profiles(id)
+  removed_by uuid references public.profiles(id) on delete set null
 );
 create index job_scopes_job on public.job_scopes (project_id, created_at desc) where removed_at is null;
 
@@ -34,13 +36,14 @@ create table public.job_scope_reads (
 
 alter table public.job_scopes enable row level security;
 alter table public.job_scope_reads enable row level security;
-revoke all on public.job_scopes, public.job_scope_reads from public, anon, authenticated;
+revoke all on public.job_scopes from public, anon, authenticated;
+revoke all on public.job_scope_reads from public, anon, authenticated;
 -- Reading is direct; every write goes through the functions below.
 grant select on public.job_scopes, public.job_scope_reads to authenticated;
 create policy job_scopes_crew_read on public.job_scopes
   for select to authenticated using (not public.is_partner_user());
 create policy job_scope_reads_own on public.job_scope_reads
-  for select to authenticated using (profile_id = auth.uid());
+  for select to authenticated using (not public.is_partner_user() and profile_id = auth.uid());
 
 -- search_path is public here, not empty: _is_lead() is a plain SQL function
 -- that names `profiles` unqualified, and an empty path under these definers
