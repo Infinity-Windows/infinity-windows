@@ -181,6 +181,7 @@ const CASCADE_COVERED: Record<string, string> = {
   // person's read stamp for them. Neither means anything without the job.
   job_scopes: "ON DELETE CASCADE from projects (20261201020000)",
   job_scope_reads: "ON DELETE CASCADE from projects (20261201020000)",
+  job_scope_units: "ON DELETE CASCADE from projects, job_scopes and project_openings (20261201020000)",
 };
 
 /** Original identity evidence intentionally survives job purge. These private

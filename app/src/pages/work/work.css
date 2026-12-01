@@ -722,11 +722,17 @@ summary.ws-plan-row::-webkit-details-marker { display:none; }
 .ws-scopes > p { margin:0; }
 /* A flagged unit: the mark on its tile, and the reason in its details. */
 .wd-unit-flag { display:inline-flex; margin-inline-start:4px; color:#ff6b5e; vertical-align:middle; }
-.ws-unit-flag { display:grid; gap:8px; margin:8px 0; }
-.ws-unit-flag[data-flagged=true] { padding:10px; border:1px solid #ff6b5e; border-radius:10px; }
-.ws-unit-flag p { display:flex; gap:8px; margin:0; overflow-wrap:anywhere; }
-.ws-unit-flag p svg { flex:none; margin-top:2px; color:#ff6b5e; }
-.ws-unit-flag div { display:flex; flex-wrap:wrap; gap:8px; }
-.ws-unit-flag button { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:4px 12px; }
-.ws-unit-flag textarea { width:100%; font:inherit; font-size:16px; }
+.ws-unit-flag { position:relative; display:inline-flex; }
+.ws-unit-flag > button[data-flagged=true] { color:#ff6b5e; }
+/* Floats over the details, like the scopes list: the panel must not stretch. */
+.ws-unit-flag > section { position:absolute; top:calc(100% + 6px); inset-inline-end:0; z-index:30; display:grid; gap:10px; width:min(360px, calc(100vw - 48px)); max-height:60vh; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 12px 32px rgb(0 0 0 / .35); text-align:start; }
+.ws-unit-flag h4 { margin:0; font-size:16px; }
+.ws-unit-flag ul { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
+.ws-unit-flag label { display:flex; gap:10px; align-items:flex-start; min-height:44px; overflow-wrap:anywhere; }
+.ws-unit-flag label input { flex:none; width:22px; height:22px; margin-top:2px; }
+.ws-unit-flag label small { color:var(--muted); }
 .ws-unit-flag form { display:grid; gap:8px; }
+.ws-unit-flag form div { display:flex; flex-wrap:wrap; gap:8px; }
+.ws-unit-flag form button { min-height:44px; padding:4px 14px; }
+.ws-unit-flag textarea { width:100%; font:inherit; font-size:16px; }
+.ws-scope-units { display:flex; gap:6px; align-items:center; color:#ff6b5e; }

@@ -9,17 +9,19 @@ export interface JobScope {
   created_by: string | null;
   author_name: string | null;
   created_at: string;
+  /** The units this scope flags. Empty for an ordinary scope. */
+  unit_ids: string[];
 }
 
 /** The job's scopes, newest first. Empty while the table has not reached this database. */
 export async function listJobScopes(projectId: string): Promise<JobScope[]> {
   const { data, error } = await supabase.from("job_scopes")
-    .select("id, body, created_by, author_name, created_at")
+    .select("id, body, created_by, author_name, created_at, job_scope_units(opening_id)")
     .eq("project_id", projectId).is("removed_at", null)
     .order("created_at", { ascending: false }).limit(100);
   if (isMissingTable(error, "job_scopes")) return [];
   if (error) throw error;
-  return data as JobScope[];
+  return (data ?? []).map(({ job_scope_units, ...scope }) => ({ ...scope, unit_ids: (job_scope_units ?? []).map(unit => unit.opening_id as string) }));
 }
 
 /** When this person last opened the job's scopes, or null if never. */
@@ -40,6 +42,10 @@ async function call(name: string, args: Record<string, unknown>) {
   if (isMissingFunction(error)) throw new Error("Job scopes are not switched on yet. Try again in a little while.");
   if (error) throw error;
 }
-export const addJobScope = (projectId: string, body: string) => call("add_job_scope", { p_project_id: projectId, p_body: body });
+/** `unitIds` makes the scope a flag on those units. */
+export const addJobScope = (projectId: string, body: string, unitIds: string[] = []) =>
+  call("add_job_scope", { p_project_id: projectId, p_body: body, p_opening_ids: unitIds });
+export const setJobScopeUnit = (scopeId: string, unitId: string, flagged: boolean) =>
+  call("set_job_scope_unit", { p_scope_id: scopeId, p_opening_id: unitId, p_flagged: flagged });
 export const removeJobScope = (id: string) => call("remove_job_scope", { p_id: id });
 export const markJobScopesSeen = (projectId: string) => call("mark_job_scopes_seen", { p_project_id: projectId });

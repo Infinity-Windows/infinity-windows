@@ -905,6 +905,8 @@ DEDUP_KEYS: dict[str, tuple[str, ...] | None] = {
     # person per job, which is its primary key.
     "job_scopes": None,
     "job_scope_reads": ("profile_id", "project_id"),
+    # A unit a scope flags: one row per scope and unit, its primary key.
+    "job_scope_units": ("scope_id", "opening_id"),
 
 }
 

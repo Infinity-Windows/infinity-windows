@@ -4,9 +4,10 @@
 // above add and remove. The badge counts what this person has not opened yet.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Megaphone, X } from "lucide-react";
+import { Flag, Megaphone, X } from "lucide-react";
 import { VoiceTextarea } from "../voice/VoiceTextarea";
 import { formatApiError } from "../../lib/errors";
+import { listOpenings } from "../../lib/install/api";
 import { isForemanPlus } from "../../lib/install/types";
 import { addJobScope, jobScopesSeenAt, listJobScopes, markJobScopesSeen, removeJobScope, unreadJobScopes } from "../../lib/jobScopes";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
@@ -25,6 +26,10 @@ export function JobScopes({ projectId, profileId, es }: { projectId: string; pro
   const remove = useMutation({ mutationFn: removeJobScope, onSuccess: () => { setRemoving(undefined); return refresh(); } });
 
   const list = scopes.data ?? [];
+  // A flag names its units, so the list reads "Units 1-16, 1-17" beside the reason.
+  const openings = useQuery({ queryKey: ["openings", projectId], queryFn: () => listOpenings(projectId), enabled: open && list.some(scope => scope.unit_ids.length > 0) });
+  const unitCodes = (ids: string[]) => ids.flatMap(id => openings.data?.find(opening => opening.id === id)?.opening_code ?? [])
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(", ");
   const unread = seen.isSuccess ? unreadJobScopes(list, seen.data, profileId) : 0;
   // Opening the list is reading it. The count shown inside stays as it was
   // when it opened, so the new ones are still marked while they are read.
@@ -51,6 +56,8 @@ export function JobScopes({ projectId, profileId, es }: { projectId: string; pro
       {!list.length && scopes.isSuccess && <p>{text("No scopes on this job yet.", "Aún no hay alcances en esta obra.")}</p>}
       <ul>{list.map(scope => <li key={scope.id} data-new={isNew(scope) || undefined}>
         <p>{scope.body}</p>
+        {scope.unit_ids.length > 0 && <p className="ws-scope-units"><Flag size={16} aria-hidden="true" />
+          {text(scope.unit_ids.length === 1 ? "Unit" : "Units", scope.unit_ids.length === 1 ? "Unidad" : "Unidades")} {unitCodes(scope.unit_ids) || "…"}</p>}
         <small>{isNew(scope) && <b>{text("New", "Nuevo")} · </b>}{scope.author_name ?? text("Someone", "Alguien")} · {when.format(new Date(scope.created_at))}
           {canWrite && (removing === scope.id
             ? <> · <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(scope.id)}>{text("Confirm remove", "Confirmar")}</button>

@@ -3,6 +3,7 @@ import { WorkdayJobs } from "../work/WorkdayJobs";
 import { JobPlansButton } from "../../components/work/JobPlansButton";
 import { JobScopes } from "../../components/work/JobScopes";
 import { UnitFlag } from "../../components/work/UnitFlag";
+import { listJobScopes } from "../../lib/jobScopes";
 import "../work/work.css";
 import { readActivityDone, readPublishedPlan, readPublishedUnitSchedule } from "../../lib/installerWorkflow/sharedPlan";
 import { PilotActivityOptions, type PilotOptions } from "./PilotActivityOptions";
@@ -437,6 +438,8 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         select: rows => withQueuedUnits(progressDemo ? reviewedBuilding3Openings(rows) : rows,
             preview ? [] : readWorkQueue(person), sandbox.id),
     }), specs = useQuery({ queryKey: ["markSpecs", sandbox.id], queryFn: () => listMarkSpecs(sandbox.id) }), catalog = useQuery({ queryKey: ["studioUnits"], queryFn: listStudioUnits });
+    // Shared with the Job scopes button: a scope that names units is their flag.
+    const jobScopes = useQuery({ queryKey: ["jobScopes", sandbox.id], queryFn: () => listJobScopes(sandbox.id), refetchInterval: 60_000 });
     const records = useQuery({ queryKey: ["crewWorkRecords", sandbox.actorId, sandbox.id], queryFn: () => listCrewWorkRecords(sandbox.id), enabled: !embedded }), previewUnits = useQuery({ queryKey: ["installerDayPreviewUnits", sandbox.id], queryFn: () => listWorkUnits(sandbox.id), enabled: !!preview });
     const projectSessions = useQuery({
         queryKey: ["customWorkSessions", sandbox.actorId, sandbox.id],
@@ -536,6 +539,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         const roles = block.openingCrew?.[id];
         return roles?.leadId === person || !!roles?.crewIds.includes(person);
     }) || assigned.some(r => r.stage === picked.activity && allUnits.some(u => u.id === r.unit_id && u.opening_id === id));
+    const flaggedUnits = new Set((jobScopes.data ?? []).flatMap(scope => scope.unit_ids));
     const isDone = (opening: { id: string; opening_code: string }) =>
         unitState.done(opening.id, picked.activity)
         || (progressDemo && building3PreviewDone(sandbox.id, picked.activity, opening.opening_code));
@@ -939,8 +943,8 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         return <UnitTile key={o.id} code={o.opening_code} picture={unitVisual(o)} lead={tileLead(o.id)}
           crewCount={unitState.crew(o.id, picked.activity).crewIds.length} done={complete} status={tileStatus(o.id, !!complete, continues(o))}
           codeExtra={<>{wholeUnitComplete(o.id) && <span className="wd-unit-complete" title={text("Unit complete", "Unidad completa")}><Check size={13} aria-hidden="true" /></span>}
-            {/* A flagged unit says so on its tile, to everyone; the reason is in its details. */}
-            {o.flag_note && <span className="wd-unit-flag" role="img" title={o.flag_note} aria-label={`${text("Flagged", "Marcada")}: ${o.flag_note}`}><Flag size={13} aria-hidden="true" /></span>}</>}
+            {/* A flagged unit says so on its tile, to everyone; the reason is in Job scopes. */}
+            {flaggedUnits.has(o.id) && <span className="wd-unit-flag" role="img" title={text("Flagged: see Job scopes", "Marcada: ver Alcances de la obra")} aria-label={text("Flagged", "Marcada")}><Flag size={13} aria-hidden="true" /></span>}</>}
           card={{ className: "wd-unit", "data-running": running(o.id), "data-continue": continues(o) }}
           pick={{ disabled: running(o.id) ? actions.finishBlocked : disabled, "aria-pressed": running(o.id), onClick: () => start(o.id),
             "aria-label": `${running(o.id) ? text("Running", "En curso") : text("Start", "Iniciar")} ${text("unit", "unidad")} ${o.opening_code} ${activityLabel(picked.activity, es)}` }}
@@ -962,8 +966,8 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         {/* The same order as the unit dialog in the Plan: the unit, then who is
             on this activity and how far along it is. */}
         <UnitCompletion complete={Boolean(detailComplete)} />
-        <UnitFlag opening={detailOpening} es={es} />
-        <UnitDetailsPanel key={detailOpening.id} projectId={sandbox.id} opening={detailOpening} />
+        <UnitDetailsPanel key={detailOpening.id} projectId={sandbox.id} opening={detailOpening}
+          tools={<UnitFlag projectId={sandbox.id} openingId={detailOpening.id} es={es} />} />
         <UnitActivityFacts status={isDone(detailOpening) ? "complete" : unitState.status(detailOpening.id, picked.activity)}
           lastDone={unitState.lastDone(detailOpening.id)}
           leadId={leadFor(detailOpening.id)} crewIds={unitState.crew(detailOpening.id, picked.activity).crewIds} profileId={person}>

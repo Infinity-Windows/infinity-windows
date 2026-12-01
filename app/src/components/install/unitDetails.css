@@ -52,3 +52,5 @@
 .ws-agenda-unit-lead { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
 .ws-agenda-unit-lead button { min-height:36px; padding:4px 10px; font-size:13px; }
 .ws-agenda-unit-lead small { flex-basis:100%; }
+/* Edit and whatever sits beside it (Flag unit) stay together at the far end. */
+.ws-agenda-unit-top > .ws-agenda-unit-edit { margin-inline-start:auto; }

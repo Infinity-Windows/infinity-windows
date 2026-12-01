@@ -211,8 +211,8 @@ class TestSchemaParsing(unittest.TestCase):
         # +10 monthly-values tables: private policy, immutable reviews and
         # frozen accounting/provenance, plus reserved reminder claims.
         # +4: the job plan, its done marks and lead changes, and unit edit history.
-        # +2: job scopes and each person's read stamp for them.
-        self.assertEqual(len(SCHEMA.tables), 219)
+        # +3: job scopes, each person's read stamp, and the units a scope flags.
+        self.assertEqual(len(SCHEMA.tables), 220)
         for expected in ("window_types", "windows", "profiles", "project_openings"):
             self.assertIn(expected, SCHEMA)
 
