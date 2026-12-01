@@ -184,6 +184,18 @@
 .ub-file-text strong { font-size: 15px; overflow-wrap: anywhere; }
 .ub-file-text small { color: var(--muted); font-size: 13px; }
 .cad-import .ub-file-pick { position: relative; color: var(--text); }
+/* The job's own uploaded plans, under the drop target: one tappable row each. */
+.ub-file-job { flex-basis: 100%; display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.ub-file-job > small { color: var(--muted); font-size: 13px; }
+.ub-file-job ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cad-import .ub-file-job button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; text-align: start; }
+.ub-file-job button span { overflow-wrap: anywhere; }
+.ub-file-job button small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ub-file-job [role=alert] { margin: 0; color: var(--danger); font-size: 13px; }
+@media (max-width: 520px) {
+  .cad-import .ub-file-job button { grid-template-columns: auto minmax(0, 1fr); }
+  .ub-file-job button small { grid-column: 2; white-space: normal; }
+}
 
 /* CAD definitions: list on the left, the chosen one and its drawing beside it */
 .ub-definitions { display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); gap: 14px; align-items: start; }

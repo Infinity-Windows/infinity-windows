@@ -491,7 +491,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
             <h2>Shop CAD</h2>
             <p>The manufacturer’s drawings say what each unit is: its type, size, configuration and material.</p>
           </div>
-          <UnitBuilderFile label="Shop CAD PDF" hint="Drop the shop CAD export here, or choose it." file={file} inputRef={fileInput}
+          <UnitBuilderFile label="Shop CAD PDF" hint="Drop the shop CAD export here, or choose it." file={file} inputRef={fileInput} projectId={projectId}
             disabled={!!form}
             status={error ? "Could not be read" : !loaded ? "Reading drawing labels and dimensions…"
               : `${loaded.pdf.numPages} sheets · ${loaded.drafts.length} drawing definitions`}

@@ -422,7 +422,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
         <h2>Floor plan</h2>
         <p>The marked plan says where each unit goes: one opening for every mark, floor by floor.</p>
       </div>
-      <UnitBuilderFile label="Marked floor plan PDF" hint="Drop the marked floor plan here, or choose it." file={file} inputRef={input}
+      <UnitBuilderFile label="Marked floor plan PDF" hint="Drop the marked floor plan here, or choose it." file={file} inputRef={input} projectId={projectId}
         status={error ? "Could not be read" : !result ? "Reading plan callouts and floor titles…"
           : `${result.pdf.numPages} sheets · ${result.openings.length} opening callouts`}
         onPick={next => {
