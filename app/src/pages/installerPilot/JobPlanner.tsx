@@ -3,6 +3,9 @@ import { useWork } from "../../lib/customWork/useWork";
 import { readActivityDone, readSharedPlan, saveSharedPlan, type SharedPlan } from "../../lib/installerWorkflow/sharedPlan";
 import { ActivityIcon } from "../../components/projects/ActivityIcon";
 import { PlannerJobContext } from "./PlannerJobContext";
+import { JobScopes } from "../../components/work/JobScopes";
+import { UnitFlagMark } from "../../components/work/UnitFlag";
+import { useFlaggedUnits } from "../../lib/jobScopes";
 import { ArrowLeft, Check, ChevronDown, GripVertical, ListChecks, Pencil, SquareDashed, Trash2, Users, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -28,7 +31,7 @@ import {
 } from "../../lib/installerWorkflow/jobPlan";
 
 import "./jobPlanner.css";
-import { unitFloor, unitSourceMark } from "../../lib/install/unitDetails";
+import { unitFloor, unitSizeLabel, unitSourceMark } from "../../lib/install/unitDetails";
 import { UnitDetailsDialog, UnitDetailsPanel } from "../../components/install/UnitDetails";
 import { AgendaUnitDetails, type AgendaUnit } from "../work/AgendaUnitDetails";
 
@@ -195,6 +198,7 @@ function Planner({ project, account, latestSharedPlan }: {
   }, [assignmentNotice]);
   const [draftUnit, setDraftUnit] = useState("");
   const [unitsCollapsed, setUnitsCollapsed] = useState(false);
+  const flaggedUnits = useFlaggedUnits(project);
   const unitTableId = useId();
   const [detailUnit, setDetailUnit] = useState<AgendaUnit>();
   const [createUnit, setCreateUnit] = useState(false);
@@ -898,8 +902,9 @@ function Planner({ project, account, latestSharedPlan }: {
                 picture={diagram ? <img alt="" src={`data:image/svg+xml,${encodeURIComponent(diagram)}`} />
                   : <UnitKindIcon kind={opening.unit_details?.kind ?? resolved?.kind} size={33} />}
                 lead={leadFirstName} crewCount={crewCount} done={done}
-                // The same words Workday's tiles use; "Open" here was Workday's "Unplanned".
-                status={done ? "Complete" : booking && booking.end < today ? "Pending" : booking ? "Planned" : "Unplanned"}
+                // The same words Workday's tiles use. Unplanned is the understood default and says nothing.
+                codeExtra={flaggedUnits.has(opening.id) && <UnitFlagMark />}
+                status={done ? "Complete" : booking && booking.end < today ? "Pending" : booking ? "Planned" : undefined}
                 statusTitle={unitComplete ? "Unit complete" : done ? "Activity complete" : bookingLabel}
                 card={{ "data-active-unit": expanded, "data-selected-unit": selected, "data-assigned": !!assigned }}
                 pick={{ disabled: !selected && !canPick(opening.id), "aria-pressed": selected, "data-included": selected,
@@ -920,7 +925,13 @@ function Planner({ project, account, latestSharedPlan }: {
                   id: opening.id, label: opening.opening_code, projectId: project,
                   activity: config.activity.startsWith("unit:") ? config.activity.slice(5) : undefined,
                   leadId: assigned?.leadId, crewIds: assigned?.crewIds ?? [],
-                }) }} />;
+                }) }}>
+                {/* What the picture cannot say, as on the Unit Builder's tiles: the
+                    type and configuration are the diagram; material and size are not. */}
+                {opening.unit_details?.material && <small className="jp-unit-spec">{opening.unit_details.material}</small>}
+                {unitSizeLabel(opening) && <small className="jp-unit-spec" data-size>{unitSizeLabel(opening)!.split(" × ").map((part, index) =>
+                  <span key={index}>{index ? "× " : ""}{part} </span>)}</small>}
+              </UnitTile>;
             })}</div>
           </section>)}
       </FloorIndex>
@@ -1052,7 +1063,9 @@ function Planner({ project, account, latestSharedPlan }: {
   return <section className="job-planner" aria-label="Job planner" onPointerDownCapture={() => { suppressClick.current = false; }}
     onClick={event => { if (!(event.target instanceof Element && event.target.closest(".jp-event, .jp-composer"))) setSelectedBlock(""); }}
     onClickCapture={event => { if (event.detail && suppressClick.current) { event.stopPropagation(); suppressClick.current = false; } }}>
-    <PlannerJobContext projectId={project} />
+    {/* The job's stage and its scopes share one line above the calendar. */}
+    <div className="jp-job-bar"><PlannerJobContext projectId={project} />
+      <span className="ws-scopes-anchor"><JobScopes projectId={project} profileId={account} es={false} /></span></div>
     {detailUnit && <AgendaUnitDetails unit={detailUnit} profileId={account ?? ""}
       openingRow={openings.data?.find(opening => opening.id === detailUnit.id)}
       localSessions={workSessions.data?.filter(session => session.unit_id === workUnitByOpening.get(detailUnit.id)) ?? []}

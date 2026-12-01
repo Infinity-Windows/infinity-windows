@@ -295,7 +295,8 @@
 .cad-builder-form { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; margin: 0; }
 .ub-sheet-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding: 16px; border-bottom: 1px solid var(--border); }
 .ub-sheet-head p { margin-top: 4px; color: var(--muted); font-size: 13px; }
-.cad-import .ub-sheet-head button { padding: 0; width: var(--ub-control); flex: none; }
+/* Direct children only: the Flag unit panel in the head has ordinary buttons of its own. */
+.cad-import .ub-sheet-head > button { padding: 0; width: var(--ub-control); flex: none; }
 .cad-import .ub-sheet-body { align-content: start; overflow-y: auto; padding: 16px; }
 .ub-sheet-body > h3 { margin-top: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); color: var(--text-secondary); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
 .ub-sheet-body > h3:first-child { margin-top: 0; }

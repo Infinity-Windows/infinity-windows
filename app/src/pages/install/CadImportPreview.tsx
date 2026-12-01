@@ -11,12 +11,12 @@ import { listProjects } from "../../lib/api";
 import { listMarkSpecs, listOpenings } from "../../lib/install/api";
 import { refreshUnitDetails, saveUnitDetails } from "../../lib/install/unitDetailsApi";
 import { DimensionFields } from "../../components/install/DimensionFields";
-import { formatInchesMm, MM_PER_INCH } from "../../lib/install/dimensionEntry";
+import { formatInchesMm } from "../../lib/install/dimensionEntry";
 import { PickOrAdd } from "../../components/install/PickOrAdd";
 import { matchOption, optionsWith, UNIT_MATERIALS, unitConfigurations } from "../../lib/install/unitVocabulary";
 import { formatApiError } from "../../lib/errors";
 import type { ProjectOpening } from "../../lib/install/types";
-import { UNIT_KINDS, unitFloor, unitKindLabel, unitSourceMark, type UnitDetailsWrite } from "../../lib/install/unitDetails";
+import { UNIT_KINDS, unitFloor, unitKindLabel, unitSizeLabel, unitSourceMark, type UnitDetailsWrite } from "../../lib/install/unitDetails";
 import { indexSpecsByMark } from "../../lib/install/specs";
 import { unitDefinitionDiagram } from "../../lib/install/unitDefinitionDiagram";
 import { catalogByMarkFrom, resolveMarkConfig } from "../../lib/modelstudio/fromProject";
@@ -24,6 +24,9 @@ import { listStudioUnits, unitSvg } from "../../lib/modelstudio/units";
 import { MarkedPlanPreview, type PlanSummary } from "./MarkedPlanPreview";
 import { UnitBuilderFile } from "./UnitBuilderFile";
 import { JobUnitBuilderForm } from "./JobUnitBuilderForm";
+import { JobScopes } from "../../components/work/JobScopes";
+import { UnitFlagMark } from "../../components/work/UnitFlag";
+import { useFlaggedUnits } from "../../lib/jobScopes";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { building3CadDrafts, type CadUnitDraft } from "../../lib/install/cadUnitPreview";
 import { loadPdfTask } from "../../lib/install/pdf";
@@ -72,6 +75,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const projects = useQuery({ queryKey: ["projects"], queryFn: listProjects });
   const project = projects.data?.find(row => row.id === projectId);
   const openings = useQuery({ queryKey: ["openings", projectId], queryFn: () => listOpenings(projectId) });
+  const flaggedUnits = useFlaggedUnits(projectId);
   const [form, setForm] = useState<{ opening?: ProjectOpening; copy?: ProjectOpening; cad?: CadUnitDraft }>();
   const [target, setTarget] = useState("");
   const [resolved, setResolved] = useState<string[]>([]);
@@ -326,6 +330,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
         <p className="ub-lede">Establish the windows and doors on this job. Read them from the drawings, or define them by hand.</p>
       </div>
       <div className="ub-head-actions">
+        <span className="ws-scopes-anchor"><JobScopes projectId={projectId} es={false} /></span>
         <Link className="ub-btn" data-variant="ghost" to={`/projects/${projectId}/upload`}>Plansets</Link>
         <button type="button" data-variant="primary" disabled={locked} onClick={() => setForm({})}>
           <Plus size={16} aria-hidden="true"/>New unit
@@ -432,18 +437,14 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                     const resolved = mark ? resolveMarkConfig(mark, specIndex, byMark) : null;
                     const diagram = unitDefinitionDiagram(details, 100, 65) ?? (resolved &&
                       (!details?.kind || details.kind === resolved.kind) ? unitSvg(resolved, 100, 65) : null);
-                    const recordedSize = details?.width !== undefined || details?.height !== undefined;
-                    const format = (value: number | null | undefined) => value == null ? "" : formatInchesMm(value * MM_PER_INCH);
-                    const width = format(recordedSize ? details?.width : row.window_types?.width_in);
-                    const height = format(recordedSize ? details?.height : row.window_types?.height_in);
-                    const basis = !recordedSize ? "Catalog size" : details?.basis === "drawing" ? "Drawing size"
+                    const basis = details?.width === undefined && details?.height === undefined ? "Catalog size" : details?.basis === "drawing" ? "Drawing size"
                       : details?.basis === "rough" ? "Rough opening" : details?.basis === "unit" ? "Outside frame" : "";
                     const isChecked = checked.includes(row.id);
                     // The same tile the Plan and Workday draw, with this screen's own
                     // lines: what the unit is, and its size where the others show status.
-                    return <UnitTile key={row.id} code={row.opening_code}
+                    return <UnitTile key={row.id} code={row.opening_code} codeExtra={flaggedUnits.has(row.id) && <UnitFlagMark />}
                       picture={diagram ? <img alt="" src={`data:image/svg+xml,${encodeURIComponent(diagram)}`}/> : <SquareDashed size={26}/>}
-                      status={(width || height) ? `${width || "—"} × ${height || "—"}` : undefined} statusTitle={basis}
+                      status={unitSizeLabel(row) ?? undefined} statusTitle={basis}
                       card={{ role: "article", "aria-label": `Unit ${row.opening_code}`, "data-selected-unit": isChecked }}
                       pick={{ "data-included": isChecked, "aria-pressed": isChecked, "aria-label": `Select unit ${row.opening_code}`,
                         disabled: locked, onClick: () => setChecked(old => isChecked ? old.filter(id => id !== row.id) : [...old, row.id]) }}

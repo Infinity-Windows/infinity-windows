@@ -12,6 +12,7 @@ import { UNIT_MATERIALS } from "../../lib/install/unitVocabulary";
 import { MM_PER_INCH } from "../../lib/install/dimensionEntry";
 import { unitDefinitionDiagram, unitDefinitionPresets } from "../../lib/install/unitDefinitionDiagram";
 import type { CadUnitDraft } from "../../lib/install/cadUnitPreview";
+import { UnitFlag } from "../../components/work/UnitFlag";
 
 export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCancel }: {
   projectId: string;
@@ -113,6 +114,8 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
           {placeholder && <p>This keeps the original unit and its assignments and recorded work.</p>}
           {!opening && !cad && !copy && <p>Separate several numbers with commas to create matching units at once.</p>}
         </div>
+        {/* Flag this unit from its own details; the reason is kept in Job scopes. */}
+        {opening && <UnitFlag projectId={projectId} openingId={opening.id} es={false} />}
         <button type="button" data-variant="ghost" aria-label="Close" onClick={onCancel} disabled={busy}><X size={18} aria-hidden="true"/></button>
       </header>
       <fieldset className="cad-import-fields ub-sheet-body" disabled={busy}>

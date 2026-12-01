@@ -348,7 +348,8 @@ test("a scheduled installer sees a job with no Plan and can pick unplanned work"
   await page.getByRole("button", { name: "+ Add unit", exact: true }).click();
   await page.getByRole("button", { name: "Add unit 1-18", exact: true }).click();
   await page.getByRole("button", { name: "Add 1 unit", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Start unit 1-18 Flashing" })).toContainText("Unplanned");
+  // An unplanned unit says nothing about planning: it is the understood default.
+  await expect(page.getByRole("button", { name: "Start unit 1-18 Flashing" })).not.toContainText("Planned");
   await pickWorkdayActivity(page, "job:Setup");
   await expect(page.locator(".clock-sheet").getByText("Setup", { exact: true })).toBeVisible();
   await page.locator(".clock-sheet").getByRole("button", { name: "Close", exact: true }).click();
