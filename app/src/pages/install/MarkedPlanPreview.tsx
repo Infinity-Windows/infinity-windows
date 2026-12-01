@@ -111,7 +111,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
         if (cancelled) return;
         task = loadPdfTask(bytes);
         const pdf = await task.promise;
-        const [pages, callouts] = await Promise.all([extractAllText(pdf), extractPlanMarkCallouts(pdf, parsePreviewOpeningMarks)]);
+        const [pages, callouts] = await Promise.all([extractAllText(pdf), extractPlanMarkCallouts(pdf, parsePreviewOpeningMarks, { flattened: true })]);
         if (cancelled) return;
         const { planCallouts, repeatViewCallouts } = splitCalloutsByFloorPlan(callouts, pages);
         const floors = new Map(pages.map(page => [page.pageNumber, markedPlanFloor(page.text)]));
@@ -374,10 +374,10 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
     return () => cancelAnimationFrame(frame);
   }, [reviewingKey]);
   const needPlan = <div className="ub-empty">
-    <h2>Add the floor plan first</h2>
-    <p>Openings come from the marked floor plan. Once it is read, they appear here to match and verify.</p>
+    <h2>Add the marked plans first</h2>
+    <p>Openings come from the marked plans. Once they are read, they appear here to match and verify.</p>
     <div className="ub-actions">
-      <button type="button" data-variant="primary" onClick={() => onStep("plan")}>Go to floor plan</button>
+      <button type="button" data-variant="primary" onClick={() => onStep("plan")}>Go to marked plans</button>
     </div>
   </div>;
 
@@ -419,10 +419,10 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
     {viewing && <DrawingCompare target={viewing} onClose={() => setViewing(undefined)}/>}
     <div className="ub-step-body" hidden={step !== "plan"}>
       <div className="ub-step-title">
-        <h2>Floor plan</h2>
+        <h2>Marked plans</h2>
         <p>The marked plan says where each unit goes: one opening for every mark, floor by floor.</p>
       </div>
-      <UnitBuilderFile label="Marked floor plan PDF" hint="Drop the marked floor plan here, or choose it." file={file} inputRef={input} projectId={projectId}
+      <UnitBuilderFile label="Marked plans PDF" hint="Drop the marked plans here, or choose them." file={file} inputRef={input} projectId={projectId}
         status={error ? "Could not be read" : !result ? "Reading plan callouts and floor titles…"
           : `${result.pdf.numPages} sheets · ${result.openings.length} opening callouts`}
         onPick={next => {
@@ -624,7 +624,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
         </ul></details>}
       </>}
       <footer className="ub-step-foot">
-        <button type="button" data-variant="ghost" onClick={() => onStep("plan")}><ArrowLeft size={16} aria-hidden="true"/>Floor plan</button>
+        <button type="button" data-variant="ghost" onClick={() => onStep("plan")}><ArrowLeft size={16} aria-hidden="true"/>Marked plans</button>
         <button type="button" data-variant={result ? "primary" : undefined} disabled={!result || needsAttention > 0} onClick={() => onStep("review")}>
           Continue to finish<ArrowRight size={16} aria-hidden="true"/>
         </button>

@@ -96,3 +96,27 @@ describe("calloutsToDraftOpenings", () => {
     expect(drafts[11].pin_y).toBe(0.4);
   });
 });
+
+describe("marks flattened into the page", () => {
+  it("finds the large one-off-font marks and leaves the architect's text alone", async () => {
+    const { flattenedPlanMarks } = await import("./planMarks");
+    const body = (text: string, x: number) => ({ text, font: "plan", height: 10, x, y: 100, width: 20 });
+    const runs = [
+      ...["14", "27", "AA", "KITCHEN", "6'-9 1/2\"", "A-9.2", "2", "4", "PANTRY", "ENTRY"].map((text, index) => body(text, index * 30)),
+      { text: "5", font: "note1", height: 54, x: 400, y: 300, width: 30 },
+      { text: "21 21", font: "note2", height: 54, x: 600, y: 500, width: 120 },
+      { text: "IRON", font: "note3", height: 54, x: 700, y: 600, width: 90 },
+    ];
+    expect(flattenedPlanMarks(runs).map(found => found.mark)).toEqual(["5", "21", "21"]);
+  });
+});
+
+describe("house plan sheets", () => {
+  it("names a floor by its title and knows an elevation sheet", async () => {
+    const { markedPlanElevation, markedPlanFloor } = await import("./markedPlanFloor");
+    expect(markedPlanFloor("Main Level 3,961 MAIN LEVEL DIMENSION PLAN")).toBe("Main level");
+    expect(markedPlanFloor("LEVEL 2 FLOOR PLAN")).toBe("Level 2");
+    expect(markedPlanElevation("MAIN LEVEL 100' - 0\" EAST ELEVATION SOUTHWEST ELEVATION")).toBe(true);
+    expect(markedPlanElevation("MAIN LEVEL DIMENSION PLAN")).toBe(false);
+  });
+});

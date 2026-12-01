@@ -343,7 +343,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const steps: { id: Stage; title: string; sub: string; done: boolean }[] = [
     { id: "cad", title: "Shop CAD", done: !!loaded && unclearDrafts === 0,
       sub: !loaded ? "What each unit is" : `${openDrafts.length} definitions${unclearDrafts ? ` · ${unclearDrafts} unclear` : ""}` },
-    { id: "plan", title: "Floor plan", done: plan.loaded,
+    { id: "plan", title: "Marked plans", done: plan.loaded,
       sub: plan.loaded ? `${plan.openings} openings` : "Where each unit goes" },
     { id: "match", title: "Match", done: plan.loaded && plan.attention === 0,
       sub: !plan.loaded ? "Link openings to CAD" : plan.attention ? `${plan.attention} need attention` : "All openings resolved" },
@@ -423,7 +423,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
           : !defined.length ? <div className="ub-empty">
             <SquareDashed size={28} aria-hidden="true"/>
             <h2>No units on this job yet</h2>
-            <p>Start from the shop CAD and floor plan, or define the first unit by hand.</p>
+            <p>Start from the shop CAD and marked plans, or define the first unit by hand.</p>
             <div className="ub-actions">
               <button type="button" data-variant="primary" onClick={() => setView("import")}>Import from drawings</button>
               <button type="button" disabled={locked} onClick={() => setForm({})}>Define a unit by hand</button>
@@ -650,7 +650,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
           <footer className="ub-step-foot">
             <span/>
             <button type="button" data-variant={loaded ? "primary" : undefined} onClick={() => setStage("plan")}>
-              {loaded ? "Continue to floor plan" : "Skip to floor plan"}<ArrowRight size={16} aria-hidden="true"/>
+              {loaded ? "Continue to marked plans" : "Skip to marked plans"}<ArrowRight size={16} aria-hidden="true"/>
             </button>
           </footer>
         </div>
