@@ -8277,6 +8277,30 @@ button.menu-fold .menu-pill-chevron { color: var(--accent); }
   background: var(--accent-soft);
   color: var(--primary);
 }
+/* While queued work is sending, the button reads "Sending… one moment" and
+   is as wide as the banner's words need to be: beside them it crushed the
+   words to one a line. It is the only disabled state of this button, so that
+   is what puts it on its own row, under the words and the close button. */
+.pwa-banner-update:has(> .pwa-banner-action:disabled) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.pwa-banner-update:has(> .pwa-banner-action:disabled) > .pwa-banner-action {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+/* On a phone even "Refresh" leaves the words a column five lines tall, so
+   there the button always takes the second row. */
+@media (max-width: 480px) {
+  .pwa-banner-update:has(> .pwa-banner-action) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .pwa-banner-update > .pwa-banner-action {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
 .pwa-banner-text {
   display: flex;
   flex-direction: column;
