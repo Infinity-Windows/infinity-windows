@@ -727,10 +727,13 @@ summary.ws-plan-row::-webkit-details-marker { display:none; }
 /* Floats over the details, like the scopes list: the panel must not stretch. */
 .ws-unit-flag > section { position:absolute; top:calc(100% + 6px); inset-inline-end:0; z-index:30; display:grid; gap:10px; width:min(360px, calc(100vw - 48px)); max-height:60vh; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 12px 32px rgb(0 0 0 / .35); text-align:start; }
 .ws-unit-flag h4 { margin:0; font-size:16px; }
-.ws-unit-flag ul { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
-.ws-unit-flag label { display:flex; gap:10px; align-items:flex-start; min-height:44px; overflow-wrap:anywhere; }
-.ws-unit-flag label input { flex:none; width:22px; height:22px; margin-top:2px; }
-.ws-unit-flag label small { color:var(--muted); }
+.ws-unit-flag-mine { display:grid; gap:8px; padding:10px; border:1px solid #ff6b5e; border-radius:10px; }
+.ws-unit-flag-mine p { margin:0; overflow-wrap:anywhere; }
+.ws-unit-flag-mine button { justify-self:start; min-height:44px; padding:4px 14px; }
+/* One tap adds the unit to that flag and closes the panel. */
+.ws-unit-flag-card { display:grid; gap:4px; width:100%; min-height:48px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:transparent; color:var(--text); font:inherit; text-align:start; overflow-wrap:anywhere; }
+.ws-unit-flag-card:hover { border-color:#ff6b5e; }
+.ws-unit-flag-card b { display:flex; gap:6px; align-items:center; color:#ff6b5e; }
 .ws-unit-flag form { display:grid; gap:8px; }
 .ws-unit-flag form div { display:flex; flex-wrap:wrap; gap:8px; }
 .ws-unit-flag form button { min-height:44px; padding:4px 14px; }

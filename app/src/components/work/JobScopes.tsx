@@ -46,7 +46,7 @@ export function JobScopes({ projectId, profileId, es }: { projectId: string; pro
   const isNew = (scope: (typeof list)[number]) => newSince !== undefined && scope.created_by !== profileId && (!newSince || scope.created_at > newSince);
   return <>
     <button type="button" className="ws-scopes-open" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      <Megaphone size={16} aria-hidden="true" />{text("Job scopes", "Alcances de la obra")}{list.length ? ` · ${list.length}` : ""}
+      <Megaphone size={16} aria-hidden="true" />{text("Job scopes", "Alcances de la obra")}
       {unread > 0 && <b aria-label={text(`${unread} unread`, `${unread} sin leer`)}>{unread}</b>}
     </button>
     {open && <section className="ws-scopes" aria-label={text("Job scopes", "Alcances de la obra")}>

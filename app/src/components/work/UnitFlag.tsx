@@ -8,8 +8,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Flag } from "lucide-react";
 import { VoiceTextarea } from "../voice/VoiceTextarea";
 import { formatApiError } from "../../lib/errors";
+import { listOpenings } from "../../lib/install/api";
 import { isForemanPlus } from "../../lib/install/types";
-import { addJobScope, listJobScopes, setJobScopeUnit } from "../../lib/jobScopes";
+import { addJobScope, listJobScopes, removeJobScope, setJobScopeUnit, type JobScope } from "../../lib/jobScopes";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
 
 export function UnitFlag({ projectId, openingId, es }: { projectId: string; openingId: string; es: boolean }) {
@@ -19,36 +20,47 @@ export function UnitFlag({ projectId, openingId, es }: { projectId: string; open
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const scopes = useQuery({ queryKey: ["jobScopes", projectId], queryFn: () => listJobScopes(projectId) });
-  const refresh = () => client.invalidateQueries({ queryKey: ["jobScopes", projectId] });
-  const create = useMutation({ mutationFn: () => addJobScope(projectId, note, [openingId]), onSuccess: () => { setNote(""); setOpen(false); return refresh(); } });
-  const toggle = useMutation({ mutationFn: (flag: { id: string; on: boolean }) => setJobScopeUnit(flag.id, openingId, flag.on), onSuccess: refresh });
+  const openings = useQuery({ queryKey: ["openings", projectId], queryFn: () => listOpenings(projectId), enabled: open });
+  const done = () => { setNote(""); setOpen(false); return client.invalidateQueries({ queryKey: ["jobScopes", projectId] }); };
+  const create = useMutation({ mutationFn: () => addJobScope(projectId, note, [openingId]), onSuccess: done });
+  const join = useMutation({ mutationFn: (flag: JobScope) => setJobScopeUnit(flag.id, openingId, true), onSuccess: done });
+  // A flag and its scope are one thing: taking the last unit off removes the
+  // scope too, as removing the scope lifts the flag from every unit.
+  const lift = useMutation({
+    mutationFn: (flag: JobScope) => flag.unit_ids.length > 1 ? setJobScopeUnit(flag.id, openingId, false) : removeJobScope(flag.id),
+    onSuccess: done,
+  });
   if (!canFlag) return null;
   const flags = (scopes.data ?? []).filter(scope => scope.unit_ids.length > 0);
-  const flagged = flags.some(flag => flag.unit_ids.includes(openingId));
-  const label = flagged ? text("Unit flagged", "Unidad marcada") : text("Flag unit", "Marcar unidad");
+  const mine = flags.filter(flag => flag.unit_ids.includes(openingId));
+  const others = flags.filter(flag => !flag.unit_ids.includes(openingId));
+  const codes = (flag: JobScope) => flag.unit_ids.flatMap(id => openings.data?.find(opening => opening.id === id)?.opening_code ?? [])
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(", ");
+  const busy = create.isPending || join.isPending || lift.isPending;
+  const label = mine.length ? text("Unit flagged", "Unidad marcada") : text("Flag unit", "Marcar unidad");
   return <span className="ws-unit-flag">
-    <button type="button" className="ws-agenda-unit-edit" data-flagged={flagged} aria-label={label} title={label} aria-expanded={open}
+    <button type="button" className="ws-agenda-unit-edit" data-flagged={mine.length > 0} aria-label={label} title={label} aria-expanded={open}
       onClick={() => setOpen(value => !value)}><Flag size={16} aria-hidden="true" /></button>
     {open && <section aria-label={text("Flag unit", "Marcar unidad")}>
-      {flags.length > 0 && <>
-        <h4>{text("Add to a job scope flag", "Agregar a una marca de la obra")}</h4>
-        <ul>{flags.map(flag => {
-          const on = flag.unit_ids.includes(openingId);
-          return <li key={flag.id}><label>
-            <input type="checkbox" checked={on} disabled={toggle.isPending} onChange={() => toggle.mutate({ id: flag.id, on: !on })} />
-            <span>{flag.body}<small> · {flag.unit_ids.length} {text(flag.unit_ids.length === 1 ? "unit" : "units", flag.unit_ids.length === 1 ? "unidad" : "unidades")}</small></span>
-          </label></li>;
-        })}</ul>
+      {mine.map(flag => <div key={flag.id} className="ws-unit-flag-mine">
+        <p>{flag.body}</p>
+        <button type="button" disabled={busy} onClick={() => lift.mutate(flag)}>{text("Remove flag", "Quitar marca")}</button>
+      </div>)}
+      {others.length > 0 && <>
+        <h4>{text("Add to existing flagged unit(s)", "Agregar a unidad(es) ya marcada(s)")}</h4>
+        {others.map(flag => <button key={flag.id} type="button" className="ws-unit-flag-card" disabled={busy} onClick={() => join.mutate(flag)}>
+          <b><Flag size={16} aria-hidden="true" />{codes(flag) || "…"}</b><span>{flag.body}</span>
+        </button>)}
       </>}
-      <form onSubmit={event => { event.preventDefault(); if (note.trim() && !create.isPending) create.mutate(); }}>
+      <form onSubmit={event => { event.preventDefault(); if (note.trim() && !busy) create.mutate(); }}>
         <h4>{text("New flag", "Marca nueva")}</h4>
         <VoiceTextarea rows={2} value={note} maxLength={4000} onChange={event => setNote(event.target.value)}
           aria-label={text("Why is this unit flagged?", "¿Por qué está marcada esta unidad?")}
           placeholder={text("What should the crew know? It shows in Job scopes.", "¿Qué debe saber la cuadrilla? Se muestra en Alcances de la obra.")} />
-        <div><button type="submit" disabled={!note.trim() || create.isPending}>{text("Flag unit", "Marcar unidad")}</button>
+        <div><button type="submit" disabled={!note.trim() || busy}>{text("Flag unit", "Marcar unidad")}</button>
           <button type="button" onClick={() => setOpen(false)}>{text("Close", "Cerrar")}</button></div>
       </form>
-      {(create.isError || toggle.isError) && <p role="alert">{formatApiError(create.error ?? toggle.error)}</p>}
+      {(create.isError || join.isError || lift.isError) && <p role="alert">{formatApiError(create.error ?? join.error ?? lift.error)}</p>}
     </section>}
   </span>;
 }
