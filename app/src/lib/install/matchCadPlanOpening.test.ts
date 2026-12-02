@@ -22,6 +22,15 @@ describe("CAD item matching", () => {
     expect(matchPlanOpening(origin, labels, drafts, "2", false)).toBeNull();
   });
 
+  it("matches a plan mark to the drawing whose item number it is, and a long letter tag to its drawing", () => {
+    const sheet = cadSheetDrafts(9, [
+      { text: "Lounge", x: .09, y: .10 }, { text: "914(36", x: .2, y: .3 }, { text: "AAA", x: .09, y: .36 },
+      { text: "Lounge", x: .51, y: .10 }, { text: "610(24", x: .7, y: .3 }, { text: "BBB", x: .51, y: .36 },
+    ]).map((draft, index) => ({ ...draft, itemNumber: String(40 + index) }));
+    expect(matchPlanOpening(origin, [], sheet, "#041", true)?.draft.label).toBe("BBB");
+    expect(matchPlanOpening(origin, [{ ...origin, text: "AAA" }], sheet, "99", true)?.draft.label).toBe("AAA");
+  });
+
   it("leaves the base and suffixed marks open when the exact variant is unresolved", () => {
     expect(drafts[0].quantity).toBe(18);
     expect(matchPlanOpening(origin, [], drafts, "1", true)).toBeNull();

@@ -175,7 +175,11 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
   const overlaps = overlappingOpeningIndexes(openings);
   const preview = openings.map((opening, index) => {
     const review = reviewed[opening.key];
-    const match = matchPlanOpening({ x: 0, y: 0 }, opening.labels, drafts, opening.mark, result?.building3);
+    // A plan mark that is a CAD drawing's item number is that drawing, on
+    // every job. This was only allowed for Building 3, so another job's
+    // openings all came out unmatched however plainly the numbers agreed
+    // (Matt, 2026-12-01).
+    const match = matchPlanOpening({ x: 0, y: 0 }, opening.labels, drafts, opening.mark, true);
     const drawing = review ? drafts.find(draft => draft.key === review.drawing) : match?.draft ?? countMatchByKey.get(opening.key);
     return { opening, key: opening.key, review, match, drawing, mark: review?.mark ?? opening.mark,
       floor: review ? review.floor : opening.floor, overlap: overlaps.has(index) && !review };
