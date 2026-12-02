@@ -30,6 +30,7 @@ import { useFlaggedUnits } from "../../lib/jobScopes";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { cadDraftName, cadSheetDrafts, type CadUnitDraft } from "../../lib/install/cadUnitPreview";
 import { loadPdfTask } from "../../lib/install/pdf";
+import { clearImportDraft, continuesDraft, fileStamp, loadImportDraft, saveImportDraft } from "../../lib/install/importDraft";
 import { drawSharpCrop } from "./drawingCrop";
 import "./cadImportPreview.css";
 
@@ -161,6 +162,9 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const [readNotes, setReadNotes] = useState<Record<string, string>>({});
   const [viewing, setViewing] = useState<CompareTarget>();
   const stopReading = useRef(false);
+  // Drawings the AI has answered for, in this sitting or a saved one. A
+  // drawing it could not fully read is not sent again on every reload.
+  const aiRead = useRef(new Set<string>());
   const readDrawings = async (targets: readonly CadUnitDraft[]) => {
     if (!loaded || reading || !targets.length) return;
     stopReading.current = false;
@@ -190,6 +194,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
             return { ...current, [target.key]: { ...current[target.key], ...patch } };
           });
           note = data.reason;
+          aiRead.current.add(target.key);
         }
       } catch {
         note = "AI reading could not be completed. Fill the fields from the drawing.";
@@ -209,13 +214,22 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
     autoRead.current = loaded;
     // What an earlier read or a person already filled in stays: adding a second
     // file reads only the drawings that still lack something.
-    void readDrawings(loaded.drafts.filter(row => canReadMore({ ...row, ...edits[row.key] })));
+    void readDrawings(loaded.drafts.filter(row => !aiRead.current.has(row.key) && canReadMore({ ...row, ...edits[row.key] })));
     // readDrawings is recreated every render; this runs once per loaded file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
+  // Everything read and decided about the shop CAD is kept in this browser as
+  // it changes. `loaded` is set together with whatever was restored, so this
+  // never writes an empty import over a saved one.
+  useEffect(() => {
+    if (!loaded || !files.length) return;
+    saveImportDraft(projectId, { cad: { files: files.map(fileStamp), edits, deferred, readNotes, read: [...aiRead.current] } });
+  }, [projectId, loaded, files, edits, deferred, readNotes]);
+
   const resetCad = () => {
     stopReading.current = true;
+    aiRead.current.clear();
     setReadNotes({});
     setFiles([]);
     setLoaded(null);
@@ -300,6 +314,17 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
         const { drafts, failed } = await readDrafts(pdf);
         if (cancelled) return;
         sourceUrl = URL.createObjectURL(source);
+        // The same files as the unfinished import saved here: put back what
+        // was read and decided. Any other file is a new import and replaces it.
+        const saved = loadImportDraft(projectId);
+        if (continuesDraft(saved?.cad?.files, files.map(fileStamp))) {
+          if (!aiRead.current.size) {
+            aiRead.current = new Set(saved!.cad!.read);
+            setEdits(current => ({ ...saved!.cad!.edits, ...current }));
+            setDeferred(saved!.cad!.deferred);
+            setReadNotes(saved!.cad!.readNotes);
+          }
+        } else if (files.length === 1) clearImportDraft(projectId);
         setLoaded({ pdf, drafts, failed, sourceUrl, parts: joined?.parts ?? [{ name: files[0].name, first: 1, last: pdf.numPages }] });
         setSelected(current => drafts.some(row => row.key === current) ? current : drafts[0]?.key ?? "");
       } catch {
@@ -311,6 +336,8 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
       if (sourceUrl) URL.revokeObjectURL(sourceUrl);
       void task?.destroy();
     };
+    // projectId never changes under a mounted builder.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [files]);
 
   // With more than one file, a sheet is named by its file and its page there.
@@ -318,6 +345,10 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
     const part = loaded && loaded.parts.length > 1 ? loaded.parts.find(row => sheet >= row.first && sheet <= row.last) : undefined;
     return part ? `${part.name} · sheet ${sheet - part.first + 1}` : `Sheet ${sheet}`;
   };
+
+  // Read when the files change, which is also when Start over empties it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const savedDraft = useMemo(() => loadImportDraft(projectId), [projectId, files, previewVersion]);
 
   const original = openDrafts.find(draft => draft.key === selected);
   const draft = original && { ...original, ...edits[selected] };
@@ -511,15 +542,17 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
               </button>
             </li>)}
           </ol>
-          <button type="button" data-variant="ghost" className="ub-restart" disabled={!!form || (!file && !plan.loaded)} onClick={() => {
+          <button type="button" data-variant="ghost" className="ub-restart" disabled={!!form || (!file && !plan.loaded && !savedDraft)} onClick={() => {
             if (fileInput.current) fileInput.current.value = "";
             resetCad();
+            clearImportDraft(projectId);
             setPreviewVersion(version => version + 1);
             setPlan({ loaded: false, openings: 0, attention: 0, added: 0 });
             setStage("cad");
           }}><RotateCcw size={14} aria-hidden="true"/>Start over</button>
         </div>
-        <p className="ub-note">The import is a draft in this tab. Units are added to the job only when you finish the last step.</p>
+        <p className="ub-note">The import is a draft saved in this browser. Units are added to the job only when you finish the last step.
+          {!file && !plan.loaded && savedDraft && ` An unfinished import is saved here (${[savedDraft.cad?.files.map(row => row.name).join(" + "), savedDraft.plan?.file.name].filter(Boolean).join(", ")}): choose the same files to pick it up without the AI reading them again, or Start over to drop it.`}</p>
 
         <div className="ub-step-body" hidden={stage !== "cad"}>
           <div className="ub-step-title">
@@ -667,6 +700,8 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
           onFinished={(count, filledIn) => {
             setNotice([count ? `Added ${count} units to the job.` : "", filledIn ? `Filled in ${filledIn} units already on it.` : ""].filter(Boolean).join(" "));
             setView("units");
+            // Done: nothing left to match, so nothing left to keep.
+            if (!plan.attention) clearImportDraft(projectId);
           }}/>
       </section>
     </div>

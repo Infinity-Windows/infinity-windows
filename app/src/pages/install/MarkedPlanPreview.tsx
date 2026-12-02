@@ -10,6 +10,7 @@ import { formatApiError } from "../../lib/errors";
 import { planImportUnits, type ExistingUnit, type ManualImportDefinition } from "../../lib/install/unitImportFinish";
 import { isUnitKind, unitKindLabel } from "../../lib/install/unitDetails";
 import { formatInchesMm, MM_PER_INCH } from "../../lib/install/dimensionEntry";
+import { fileStamp, continuesDraft, loadImportDraft, saveImportDraft } from "../../lib/install/importDraft";
 import { refreshUnitDetails, saveUnitDetails } from "../../lib/install/unitDetailsApi";
 import { UnitBuilderFile } from "./UnitBuilderFile";
 import { matchPlanOpening, type PlanDrawingLabel } from "../../lib/install/matchCadPlanOpening";
@@ -24,6 +25,8 @@ import { cadDraftName } from "../../lib/install/cadUnitPreview";
 
 type Review = { mark: string; floor: string | null; drawing: string; manualDefinition?: ManualImportDefinition };
 type ManualOpening = Review & { key: string; source?: { sheet: number; x: number; y: number } };
+type SavedPlan = { reviewed: Record<string, Review>; excluded: string[]; manual: ManualOpening[]; notOnJob: string[];
+  aiAnswers: Record<string, AiMatch>; cadWins: string[]; added: Record<string, string>; filled: Record<string, string> };
 type Opening = { key: string; x: number; y: number; mark: string; sheet: number; floor: string | null; labels: PlanDrawingLabel[] };
 type Result = { openings: Opening[]; repeats: number; source: string; pdf: PDFDocumentProxy; floorSheets: { floor: string; page: number }[]; nativeLabels: Record<number, PlanDrawingLabel[]>; building3: boolean };
 
@@ -151,6 +154,20 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
         }
         if (cancelled) return;
         source = URL.createObjectURL(file);
+        // The plan of the unfinished import saved in this browser: its matches,
+        // AI answers and decisions come back with it. Opening keys are the
+        // callouts' order in the file, so the same file gives the same keys.
+        const saved = loadImportDraft(projectId)?.plan as ({ file: { name: string; size: number } } & Partial<SavedPlan>) | undefined;
+        if (saved && continuesDraft([saved.file], [fileStamp(file)])) {
+          setReviewed(saved.reviewed ?? {});
+          setExcluded(saved.excluded ?? []);
+          setManual(saved.manual ?? []);
+          setNotOnJob(saved.notOnJob ?? []);
+          setAiAnswers(saved.aiAnswers ?? {});
+          setCadWins(saved.cadWins ?? []);
+          setAdded(saved.added ?? {});
+          setFilled(saved.filled ?? {});
+        }
         setResult({
           openings: openings.map((callout, index) => ({
             key: `plan-${index}`, x: callout.x, y: callout.y, mark: callout.mark, sheet: callout.pageNumber, floor: floors.get(callout.pageNumber) ?? null,
@@ -179,7 +196,19 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
       if (source) URL.revokeObjectURL(source);
       void task?.destroy();
     };
+    // projectId never changes under a mounted builder.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file]);
+
+  // Kept as it changes. `result` arrives together with whatever was restored,
+  // so a saved plan is never overwritten by an empty one. An AI answer that
+  // failed is left out, so it is asked again next time.
+  useEffect(() => {
+    if (!result || !file) return;
+    const plan: SavedPlan & { file: { name: string; size: number } } = { file: fileStamp(file), reviewed, excluded, manual, notOnJob, cadWins, added, filled,
+      aiAnswers: Object.fromEntries(Object.entries(aiAnswers).filter(([, answer]) => !answer.failed)) };
+    saveImportDraft(projectId, { plan });
+  }, [projectId, result, file, reviewed, excluded, manual, notOnJob, aiAnswers, cadWins, added, filled]);
 
   const openings = (result?.openings ?? []).filter(opening => !excluded.includes(opening.key));
   const countMatches = result?.building3 ? drafts.flatMap(draft => {
@@ -237,6 +266,15 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
     }]));
   };
   const quantityOff = quantityCheck.filter(row => row.found !== row.expected);
+  // One mark left without a drawing and one drawing left one opening short:
+  // they are probably each other, under numbers that disagree between the plan
+  // and the shop CAD (a plan's 55 against the CAD's 56). Offered, never taken:
+  // the row's evidence opens on it, and the person links it there once they
+  // see the two agree. The row itself says nothing extra (Matt, 2026-12-01).
+  const unmatchedRows = preview.filter(row => !row.drawing && !row.review?.manualDefinition);
+  const shortDrawings = quantityCheck.filter(row => row.found < row.expected);
+  const lastLeft = unmatchedRows.length === 1 && shortDrawings.length === 1 && shortDrawings[0].expected - shortDrawings[0].found === 1
+    ? { key: unmatchedRows[0].key, draft: shortDrawings[0].draft } : undefined;
   const attention = (row: typeof preview[number]) => row.overlap || !row.floor || (!row.review?.manualDefinition && !row.drawing?.kind);
   const manualNeedsAttention = (row: typeof manualRows[number]) =>
     !row.floor || (!row.manualDefinition && !drafts.find(draft => draft.key === row.drawing)?.kind);
@@ -318,7 +356,8 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
         opening={reviewing} plan={result.pdf} cad={cadPdf} drafts={drafts} projectId={projectId}
         // The same drawing the row shows as "Suggested", count matches
         // included, so the evidence opens on it instead of on nothing.
-        suggested={matchPlanOpening({ x: 0, y: 0 }, reviewing.labels, drafts, reviewing.mark, result.building3)?.draft ?? countMatchByKey.get(reviewing.key)}
+        suggested={matchPlanOpening({ x: 0, y: 0 }, reviewing.labels, drafts, reviewing.mark, true)?.draft ?? countMatchByKey.get(reviewing.key)
+          ?? (lastLeft?.key === reviewing.key ? lastLeft.draft : undefined)}
         reviewed={reviewed[reviewing.key]}
         ai={aiAnswers[reviewing.key]} onAi={answer => setAiAnswers(old => ({ ...old, [reviewing.key]: answer }))}
         onFullScreen={(draft, focus) => fullScreen(reviewing, draft, focus)}
