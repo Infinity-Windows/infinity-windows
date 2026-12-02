@@ -20,6 +20,7 @@ import { PlanMatchEvidence } from "./PlanMatchEvidence";
 import { markedPlanElevation, markedPlanFloor } from "../../lib/install/markedPlanFloor";
 import { splitCalloutsByFloorPlan } from "../../lib/install/planDetails";
 import { extractAllText, extractPlanMarkCallouts, loadPdfTask } from "../../lib/install/pdf";
+import { cadDraftName } from "../../lib/install/cadUnitPreview";
 
 type Review = { mark: string; floor: string | null; drawing: string; manualDefinition?: ManualImportDefinition };
 type ManualOpening = Review & { key: string; source?: { sheet: number; x: number; y: number } };
@@ -203,7 +204,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
       floor: review ? review.floor : opening.floor, overlap: overlaps.has(index) && !review };
   });
   const manualRows = manual.map(row => ({
-    ...row, drawingLabel: drafts.find(draft => draft.key === row.drawing)?.label,
+    ...row, drawingLabel: (found => found && cadDraftName(found))(drafts.find(draft => draft.key === row.drawing)),
     sheet: row.source?.sheet ?? result?.floorSheets.find(sheet => sheet.floor === row.floor)?.page,
   }));
   const reference = result?.building3 ? building3Reference : [];
@@ -441,7 +442,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
     <label>CAD drawing <select value={adding.drawing}
       onChange={event => setAdding({ ...adding, drawing: event.target.value, manualDefinition: undefined, validDimensions: true })}>
       <option value="">Choose a drawing</option><option value={NO_CAD}>No CAD</option>
-      {drafts.map(draft => <option key={draft.key} value={draft.key}>{draft.label}</option>)}
+      {drafts.map(draft => <option key={draft.key} value={draft.key}>{cadDraftName(draft)}{draft.itemNumber ? ` · ${draft.label}` : ""}</option>)}
     </select></label>
     {addingWithoutCad && adding.manualDefinition && <ManualImportUnitFields value={adding.manualDefinition}
       onChange={manualDefinition => setAdding(current => current && { ...current, manualDefinition })}
@@ -524,7 +525,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
           </div>}
           {quantityCheck.length > 0 && <div data-tone={quantityOff.length ? "warn" : undefined}
             title={quantityOff.length ? quantityOff.map(({ draft, found, expected }) =>
-              `${draft.label}: ${found} matched / ${expected} expected`).join("\n") : undefined}>
+              `${cadDraftName(draft)}: ${found} matched / ${expected} expected`).join("\n") : undefined}>
             <dt>CAD Quantities:</dt><dd>{quantityCheck.length - quantityOff.length} / {quantityCheck.length}</dd>
           </div>}
         </dl>
@@ -559,7 +560,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
                         that needs attention keeps the pill (Matt, 2026-11-22). */}
                     <span className={tone === "warn" ? "ub-count" : "cad-plan-state"} data-tone={tone}
                       title={row.match?.itemNumber ? `CAD item ${row.match.itemNumber}` : row.match?.linework && !row.review ? "Linework supported" : undefined}>
-                      {row.review?.manualDefinition?.kind ? `${unitKindLabel(row.review.manualDefinition.kind)} · Defined by hand` : row.drawing ? `${row.review ? "Confirmed" : row.byAi ? "AI matched" : "Suggested"} · ${row.drawing.label}`
+                      {row.review?.manualDefinition?.kind ? `${unitKindLabel(row.review.manualDefinition.kind)} · Defined by hand` : row.drawing ? `${row.review ? "Confirmed" : row.byAi ? "AI matched" : "Suggested"} · ${cadDraftName(row.drawing)}`
                         : aiAnswers[row.key] ? "AI found no match" : drafts.length ? "CAD match unclear" : "Plan opening"}</span>
                     {row.match?.itemNumber && !row.review && <small>Item {row.match.itemNumber}</small>}
                     {row.overlap && <small className="cad-plan-duplicate">Possible duplicate</small>}

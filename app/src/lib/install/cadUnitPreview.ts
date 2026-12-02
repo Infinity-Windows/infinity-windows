@@ -143,3 +143,8 @@ export function cadSheetDrafts(sheet: number, items: readonly CadText[]): CadUni
     quantity: null, material: "", crop: { left: 0, top: 0, right: 1, bottom: 1 }, dimensions: callouts,
   }];
 }
+
+/** What a drawing is called on screen: the unit number from its NO cell once
+ * that is known, since it is what the plan's marks and the job's units use;
+ * until then the sheet's own letter or room. */
+export const cadDraftName = (draft: Pick<CadUnitDraft, "label" | "itemNumber">) => draft.itemNumber ? `No. ${draft.itemNumber}` : draft.label;

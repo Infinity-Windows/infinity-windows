@@ -28,7 +28,7 @@ import { JobScopes } from "../../components/work/JobScopes";
 import { UnitFlagMark } from "../../components/work/UnitFlag";
 import { useFlaggedUnits } from "../../lib/jobScopes";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { cadSheetDrafts, type CadUnitDraft } from "../../lib/install/cadUnitPreview";
+import { cadDraftName, cadSheetDrafts, type CadUnitDraft } from "../../lib/install/cadUnitPreview";
 import { loadPdfTask } from "../../lib/install/pdf";
 import { drawSharpCrop } from "./drawingCrop";
 import "./cadImportPreview.css";
@@ -568,7 +568,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                     <button type="button" disabled={!!form} aria-current={selected === row.key ? "true" : undefined}
                       data-ai={reading?.working.includes(row.key) ? "working" : reading?.queued.includes(row.key) ? "queued" : undefined}
                       onClick={() => { setSelected(row.key); setTarget(""); setInvalidDimension(false); }}>
-                      <strong>{current.label}{row.room && row.room !== current.label ? ` · ${row.room}` : ""}</strong>
+                      <strong>{cadDraftName(current)}{current.itemNumber ? ` · ${current.label}` : ""}{row.room && row.room !== current.label ? ` · ${row.room}` : ""}</strong>
                       <small>{sheetName(row.sheet)} · {current.kind ? unitKindLabel(current.kind) : "Type unclear"} · {inches(current.widthMm)} × {inches(current.heightMm)}</small>
                     </button>
                   </li>;
@@ -584,6 +584,8 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
               <div className="cad-import-draft">
                 <fieldset className="cad-import-fields" disabled={!!form || reading?.working.includes(draft.key)}
                   data-ai-filling={reading?.working.includes(draft.key) || undefined}>
+                  {/* The unit number in the drawing's NO cell: what plan marks match on. */}
+                  <label>CAD No.<input value={draft.itemNumber ?? ""} onChange={event => update({ itemNumber: event.target.value.trim().toUpperCase() || undefined })}/></label>
                   <label>Drawing designation<input value={draft.label} onChange={event => update({ label: event.target.value })}/></label>
                   <label>Type<select value={draft.kind} onChange={event => update({ kind: event.target.value as CadUnitDraft["kind"] })}>
                     <option value="">Needs review</option>{UNIT_KINDS.map(value => <option key={value} value={value}>{unitKindLabel(value)}</option>)}
@@ -596,7 +598,6 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                   <label>Quantity<input type="number" min="1" step="1" value={draft.quantity ?? ""} onChange={event => update({ quantity: event.target.value === "" ? null : event.target.valueAsNumber })}/></label>
                   <label className="ub-span">Configuration<PickOrAdd value={draft.configuration} options={configurationOptions(draft.kind)} onChange={configuration => update({ configuration })}/></label>
                 </fieldset>
-                {draft.itemNumber && <p className="ub-note">CAD item {draft.itemNumber}</p>}
                 {readNotes[draft.key] && <p role="status" className="ub-alert" data-tone="info"><Sparkles size={16} aria-hidden="true"/>
                   <span>{readNotes[draft.key]} Check each value against the drawing.</span></p>}
                 {needsReview(original) && !reading && <div className="ub-ai">
@@ -635,17 +636,17 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                 </div>
               </div>
               <figure className="cad-import-source">
-                <figcaption><span>{sheetName(original.sheet)} · {original.label}{original.room && original.room !== original.label ? ` · ${original.room}` : ""}</span>
+                <figcaption><span>{sheetName(original.sheet)} · {cadDraftName(draft)}{draft.itemNumber ? ` · ${original.label}` : ""}{original.room && original.room !== original.label ? ` · ${original.room}` : ""}</span>
                   <a href={`${loaded?.sourceUrl}#page=${original.sheet}`} target="_blank" rel="noreferrer">Open original sheet</a>
-                  {loaded && <button type="button" className="ub-expand" data-variant="ghost" aria-label={`View ${draft.label} full screen`} title="Full screen"
-                    onClick={() => setViewing({ title: `Shop CAD ${draft.label}`, cad: { pdf: loaded.pdf, draft } })}><Maximize2 size={16} aria-hidden="true"/></button>}
+                  {loaded && <button type="button" className="ub-expand" data-variant="ghost" aria-label={`View ${cadDraftName(draft)} full screen`} title="Full screen"
+                    onClick={() => setViewing({ title: `Shop CAD ${cadDraftName(draft)}`, cad: { pdf: loaded.pdf, draft } })}><Maximize2 size={16} aria-hidden="true"/></button>}
                 </figcaption>
                 {evidence?.key !== original.key ? <p role="status" className="ub-progress">Rendering source drawing…</p> : evidence.src
                   // A click opens it full screen. It used to be a download link, so a
                   // click meant to look closer saved a file instead; right-click
                   // (long press on a phone) still saves the picture.
                   ? <img className="ub-zoomable" src={evidence.src} alt={`Shop drawing for ${original.label}`}
-                    onClick={() => loaded && setViewing({ title: `Shop CAD ${draft.label}`, cad: { pdf: loaded.pdf, draft } })}/>
+                    onClick={() => loaded && setViewing({ title: `Shop CAD ${cadDraftName(draft)}`, cad: { pdf: loaded.pdf, draft } })}/>
                   : <p>Forge couldn’t render this drawing crop. Check the original PDF.</p>}
               </figure>
             </div> : <p className="ub-note ub-pick-hint">Choose a definition to check it against its drawing.</p>}
