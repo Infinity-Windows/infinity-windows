@@ -505,7 +505,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
           <ol className="ub-stepper" aria-label="Import stages">
             {steps.map((step, index) => <li key={step.id} data-done={step.done} data-past={index < stageIndex}>
               <button type="button" aria-current={stage === step.id ? "step" : undefined}
-                disabled={step.id === "review" && (!plan.loaded || plan.attention > 0)} onClick={() => setStage(step.id)}>
+                disabled={step.id === "review" && !plan.loaded} onClick={() => setStage(step.id)}>
                 <span className="ub-step-dot" aria-hidden="true">{step.done ? <Check size={14}/> : index + 1}</span>
                 <span className="ub-step-text"><strong>{step.title}</strong><small>{step.sub}</small></span>
               </button>

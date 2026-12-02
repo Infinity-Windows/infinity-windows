@@ -18,6 +18,13 @@ export function matchPlanOpening(
   const item = (value: string | undefined) => value?.trim().replace(/^#/, "").replace(/^0+(?=\d)/, "").toUpperCase();
   const normalizedMark = item(mark);
   if (allowItemMatch && normalizedMark) {
+    // The whole mark first: "41A" is the drawing numbered 41A (or "41-A"),
+    // however many openings carry it. Five 41A's are five of that one unit.
+    const plain = (value: string | undefined) => item(value)?.replace(/[^A-Z0-9]/g, "");
+    const whole = drafts.filter(draft => draft.itemNumber && plain(draft.itemNumber) === plain(normalizedMark));
+    // Lettered marks only: a plain number goes through the family rules
+    // below, which hold a mark back when the CAD has variants of its drawing.
+    if (/[A-Z]/.test(normalizedMark) && whole.length === 1) return { draft: whole[0], tag: whole[0].label, linework: false, itemNumber: normalizedMark };
     const family = normalizedMark.replace(/^(\d+)-[A-Z]$/, "$1");
     const numbered = drafts.filter(draft => item(draft.itemNumber) === family);
     if (numbered.length) {

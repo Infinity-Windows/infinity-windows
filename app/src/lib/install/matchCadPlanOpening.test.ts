@@ -28,6 +28,8 @@ describe("CAD item matching", () => {
       { text: "Lounge", x: .51, y: .10 }, { text: "610(24", x: .7, y: .3 }, { text: "BBB", x: .51, y: .36 },
     ]).map((draft, index) => ({ ...draft, itemNumber: String(40 + index) }));
     expect(matchPlanOpening(origin, [], sheet, "#041", true)?.draft.label).toBe("BBB");
+    const lettered = sheet.map((draft, index) => ({ ...draft, itemNumber: index ? "41-A" : "41" }));
+    expect(matchPlanOpening(origin, [], lettered, "41A", true)?.draft.label).toBe("BBB");
     expect(matchPlanOpening(origin, [{ ...origin, text: "AAA" }], sheet, "99", true)?.draft.label).toBe("AAA");
   });
 

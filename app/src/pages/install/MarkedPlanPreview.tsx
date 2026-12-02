@@ -88,8 +88,11 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
   const [confirming, setConfirming] = useState(false);
   const [finishing, setFinishing] = useState<{ done: number; total: number }>();
   const [finishError, setFinishError] = useState("");
-  // AI answers are suggestions held beside the review, never the review
-  // itself: a person still confirms each one before it counts as a match.
+  // An AI answer that names a drawing is taken as the opening's match, the
+  // same as one the matcher found: it shows as "AI matched", a person can
+  // still open it and change it, and it is never marked as confirmed. They
+  // used to wait as suggestions for a tap each, and nearly all were right
+  // (Matt, 2026-12-01: "let ai just resolve things this clear").
   const [aiAnswers, setAiAnswers] = useState<Record<string, AiMatch>>({});
   const [aiRun, setAiRun] = useState<{ working: string[]; queued: string[]; done: number; total: number }>();
   const stopAi = useRef(false);
@@ -193,8 +196,10 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
     // openings all came out unmatched however plainly the numbers agreed
     // (Matt, 2026-12-01).
     const match = matchPlanOpening({ x: 0, y: 0 }, opening.labels, drafts, opening.mark, true);
-    const drawing = review ? drafts.find(draft => draft.key === review.drawing) : match?.draft ?? countMatchByKey.get(opening.key);
-    return { opening, key: opening.key, review, match, drawing, mark: review?.mark ?? opening.mark,
+    const found = match?.draft ?? countMatchByKey.get(opening.key);
+    const aiDrawing = review || found ? undefined : drafts.find(draft => draft.key === aiAnswers[opening.key]?.key);
+    const drawing = review ? drafts.find(draft => draft.key === review.drawing) : found ?? aiDrawing;
+    return { opening, key: opening.key, review, match, drawing, byAi: !!aiDrawing, mark: review?.mark ?? opening.mark,
       floor: review ? review.floor : opening.floor, overlap: overlaps.has(index) && !review };
   });
   const manualRows = manual.map(row => ({
@@ -337,13 +342,15 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
   const toFinish = planImportUnits([
     ...preview.map(row => ({ key: row.key, mark: row.mark, floor: row.floor, sheet: row.opening.sheet, draft: row.drawing, manualDefinition: row.review?.manualDefinition })),
     ...manualRows.map(row => ({ key: row.key, mark: row.mark, floor: row.floor, sheet: row.sheet, draft: drafts.find(draft => draft.key === row.drawing), manualDefinition: row.manualDefinition })),
-  ].filter(row => !added[row.key] && !filled[row.key]), [...existingCodes, ...Object.values(added)],
+  // A possible duplicate waits with the unmatched ones: saving it would make
+  // a second unit of what may be one callout read twice.
+  ].filter(row => !added[row.key] && !filled[row.key] && !preview.some(open => open.key === row.key && open.overlap)), [...existingCodes, ...Object.values(added)],
   existingUnits.filter(unit => !Object.values(filled).includes(unit.id)), new Set(cadWins));
   const writes = toFinish.units.length + toFinish.fills.length;
   const finishWords = [toFinish.fills.length ? `fill in ${toFinish.fills.length}` : "", toFinish.units.length ? `add ${toFinish.units.length}` : ""].filter(Boolean).join(" and ");
   const possibleDuplicates = preview.filter(row => row.overlap && !added[row.key]).length;
   const finish = async () => {
-    if (finishing || needsAttention) return;
+    if (finishing) return;
     // The numbers are fixed here, before the first write, so the list the
     // person confirmed is the list that gets added even as the job's own unit
     // list refreshes underneath.
@@ -541,10 +548,6 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
             <h3>{floor} <span>{rows.length + addedRows.length + missingRows.length} openings · {attentionCount} need attention</span></h3>
             <div className="cad-plan-review-list">{rows.map(row => {
               const tone = row.overlap ? "warn" : row.review ? "ok" : row.drawing ? undefined : drafts.length ? "warn" : undefined;
-              const aiKey = aiAnswers[row.key]?.key;
-              const quantity = aiKey ? quantitiesByKey.get(aiKey) : undefined;
-              const aiDraft = !row.drawing && (!quantity || quantity.found < quantity.expected)
-                ? drafts.find(draft => draft.key === aiKey) : undefined;
               return <div key={row.key} className="cad-plan-review-item" data-open={reviewing?.key === row.key}>
                 <article className="cad-plan-mark" aria-label={`Plan mark ${row.mark}`}>
                   <button type="button" className="cad-plan-open" aria-label={`Review evidence for ${row.mark}`}
@@ -556,8 +559,8 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
                         that needs attention keeps the pill (Matt, 2026-11-22). */}
                     <span className={tone === "warn" ? "ub-count" : "cad-plan-state"} data-tone={tone}
                       title={row.match?.itemNumber ? `CAD item ${row.match.itemNumber}` : row.match?.linework && !row.review ? "Linework supported" : undefined}>
-                      {row.review?.manualDefinition?.kind ? `${unitKindLabel(row.review.manualDefinition.kind)} · Defined by hand` : row.drawing ? `${row.review ? "Confirmed" : "Suggested"} · ${row.drawing.label}`
-                        : aiDraft ? `AI suggests · ${aiDraft.label}` : aiAnswers[row.key] ? "AI found no match" : drafts.length ? "CAD match unclear" : "Plan opening"}</span>
+                      {row.review?.manualDefinition?.kind ? `${unitKindLabel(row.review.manualDefinition.kind)} · Defined by hand` : row.drawing ? `${row.review ? "Confirmed" : row.byAi ? "AI matched" : "Suggested"} · ${row.drawing.label}`
+                        : aiAnswers[row.key] ? "AI found no match" : drafts.length ? "CAD match unclear" : "Plan opening"}</span>
                     {row.match?.itemNumber && !row.review && <small>Item {row.match.itemNumber}</small>}
                     {row.overlap && <small className="cad-plan-duplicate">Possible duplicate</small>}
                   </button>
@@ -659,7 +662,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
       </>}
       <footer className="ub-step-foot">
         <button type="button" data-variant="ghost" onClick={() => onStep("plan")}><ArrowLeft size={16} aria-hidden="true"/>Marked plans</button>
-        <button type="button" data-variant={result ? "primary" : undefined} disabled={!result || needsAttention > 0} onClick={() => onStep("review")}>
+        <button type="button" data-variant={result ? "primary" : undefined} disabled={!result} onClick={() => onStep("review")}>
           Continue to finish<ArrowRight size={16} aria-hidden="true"/>
         </button>
       </footer>
@@ -683,7 +686,11 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
             <div><dt>Not in these drawings</dt><dd>{toFinish.untouched.length}</dd></div>
           </>}
         </dl>
-        {needsAttention > 0 && <p className="ub-alert" data-tone="warn"><span>{needsAttention === 1 ? "1 opening still needs attention." : `${needsAttention} openings still need attention.`}</span>
+        {/* Finish no longer waits for every opening (Matt, 2026-12-01): what is
+            ready is saved, the rest stay in this draft to match and finish again.
+            A later import is safe too, since units already on the job are
+            recognised instead of added twice. */}
+        {needsAttention > 0 && <p className="ub-alert" data-tone="warn"><span>{needsAttention === 1 ? "1 opening still needs attention and is left out of this Finish." : `${needsAttention} openings still need attention and are left out of this Finish.`} Match them and finish again, now or later.</span>
           <button type="button" onClick={() => { setFilter(openingAttention ? "attention" : "all"); onStep("match"); }}>Review them</button></p>}
         <ul className="cad-review-floor-totals">
           {sortedFloors.map(([floor, count]) => <li key={floor}><span>{floor}</span><strong>{count}</strong></li>)}
@@ -736,7 +743,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
                 <small>The crew will see them in Plan and Workday. A unit can be edited or removed afterwards, one at a time.</small></div>
               <div className="ub-actions">
                 <button type="button" data-variant="ghost" onClick={() => setConfirming(false)}>Not yet</button>
-                <button type="button" data-variant="primary" disabled={needsAttention > 0} onClick={() => void finish()}>Yes, save {writes} units</button>
+                <button type="button" data-variant="primary" onClick={() => void finish()}>Yes, save {writes} units</button>
               </div>
             </> : <>
               <div><strong>{writes ? `Finish: ${finishWords} units on the job` : addedCount + Object.keys(filled).length ? "This import is finished" : "Nothing to add yet"}</strong>
@@ -744,7 +751,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
                   : addedCount ? "Every opening that could be defined is on the job." : "Match openings to CAD definitions first."}</small></div>
               <div className="ub-actions">
                 <button type="button" data-variant="ghost" onClick={downloadReview}><Download size={16} aria-hidden="true"/>Download review</button>
-                <button type="button" data-variant="primary" disabled={needsAttention > 0 || !writes} onClick={() => setConfirming(true)}>
+                <button type="button" data-variant="primary" disabled={!writes} onClick={() => setConfirming(true)}>
                   {finishError ? "Try again" : "Finish"}</button>
               </div>
             </>}
