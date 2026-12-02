@@ -11,6 +11,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { listMarkSpecs } from "../../lib/install/api";
+import { formatInches, indexSpecsByMark, specForOpeningCode } from "../../lib/install/specs";
+import { unitSourceMark } from "../../lib/install/unitDetails";
+import { unitNominalSize } from "../../lib/install/unitSize";
 import { openingFullSheetPath } from "../../lib/install/openingRowAction";
 import { openingUnitKindResolver } from "../../lib/install/unitKind";
 import { rememberOpening } from "../../lib/install/staleOpening";
@@ -72,6 +75,10 @@ export function OpeningDetailCard({
   });
   const kind = openingUnitKindResolver(markSpecs.data ?? [])(o);
   const wt = o.window_types;
+  // The unit's own size, then this job's spec, then the catalog type: a
+  // catalog "Mark #N" can belong to another job entirely (unitNominalSize).
+  const markCode = unitSourceMark(o);
+  const size = unitNominalSize(o, specForOpeningCode(indexSpecsByMark(markSpecs.data ?? []), markCode ?? undefined));
 
   // "Open full sheet" below is a link by id, and reloading the plans replaces
   // every opening with a new id. Note the code this id stood for while we have
@@ -103,11 +110,11 @@ export function OpeningDetailCard({
         </button>
       </div>
       <dl className="map-detail-card__rows">
-        {wt?.width_in != null && wt?.height_in != null && (
+        {size.widthIn != null && size.heightIn != null && (
           <div>
             <dt>Size</dt>
             <dd>
-              {wt.width_in}″ × {wt.height_in}″
+              {formatInches(size.widthIn)} × {formatInches(size.heightIn)}
             </dd>
           </div>
         )}

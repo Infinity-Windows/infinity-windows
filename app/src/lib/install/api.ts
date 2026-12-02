@@ -2111,12 +2111,14 @@ function refusalOrError(error: unknown): unknown {
 }
 
 /**
- * Upsert catalog types from a specs extract so mark #14 becomes a real
- * window_types row (type_code = 14) with size/color/category when known.
+ * Upsert types from a specs extract so this job's mark #14 becomes its own
+ * provisional window_types row (type_code = BLACK22-14) with
+ * size/color/category when known, or reuses a real catalog product coded 14.
  * Then patch drafts that still lack a window_type_id.
  */
 export async function ensureTypesFromSpecs(
   drafts: DraftOpening[],
+  projectId: string,
 ): Promise<DraftOpening[]> {
   if (drafts.length === 0) return drafts;
 
@@ -2125,9 +2127,17 @@ export async function ensureTypesFromSpecs(
     if (!byMark.has(d.mark_code)) byMark.set(d.mark_code, d);
   }
 
+  const { data: project, error: projectErr } = await supabase
+    .from("projects").select("job_code").eq("id", projectId).maybeSingle();
+  if (projectErr) throw projectErr;
+  const jobCode = (project as { job_code?: string | null } | null)?.job_code?.trim() || projectId.slice(0, 8);
+  // Only the codes this upload can use: every job now adds its own rows, and
+  // reading the whole table would pass the API's row cap and miss one.
+  const wanted = [...byMark.keys()].flatMap((mark) => [mark, mark.toUpperCase(), jobMarkTypeCode(jobCode, mark)]);
   const { data: existing, error: listErr } = await supabase
     .from("window_types")
-    .select("id, type_code, name, category, width_in, height_in, notes");
+    .select("id, type_code, name, category, width_in, height_in, notes, provisional")
+    .in("type_code", [...new Set(wanted)]);
   if (listErr) throw listErr;
 
   const byCode = new Map(
@@ -2137,7 +2147,15 @@ export async function ensureTypesFromSpecs(
 
   for (const [mark, sample] of byMark) {
     const code = mark.toUpperCase();
-    let row = byCode.get(code);
+    // A real catalog product filed under the bare mark is shared on purpose.
+    // A provisional one under the bare mark is some other job's spec sheet:
+    // "Mark #1" was made by a July job at 71 1/2 x 23 1/2 and seventeen jobs
+    // were linked to it, so their screens showed that job's window
+    // (2026-12-01). Each job now files its own marks under its job code.
+    const bare = byCode.get(code);
+    const catalogRow = bare && !bare.provisional ? bare : undefined;
+    const jobTypeCode = jobMarkTypeCode(jobCode, mark);
+    let row = catalogRow ?? byCode.get(jobTypeCode);
     const category =
       sample.kind === "door" ? "door" : sample.kind === "window" ? "window" : null;
     const notesParts = [
@@ -2156,7 +2174,7 @@ export async function ensureTypesFromSpecs(
       const { data: created, error: insErr } = await supabase
         .from("window_types")
         .insert({
-          type_code: code,
+          type_code: jobTypeCode,
           name,
           category,
           width_in: sample.width_in,
@@ -2177,15 +2195,18 @@ export async function ensureTypesFromSpecs(
         width_in: sample.width_in,
         height_in: sample.height_in,
         notes,
+        provisional: true,
       };
-      byCode.set(code, row);
+      byCode.set(jobTypeCode, row);
     } else {
-      // Fill gaps only — never overwrite a catalog product's known dims.
+      // A catalog product only has its gaps filled — never overwrite its
+      // known dims. This job's own type follows this job's latest spec.
+      const own = row !== catalogRow;
       const patch: Record<string, unknown> = {};
-      if (row.width_in == null && sample.width_in != null) {
+      if (sample.width_in != null && (row.width_in == null || (own && row.width_in !== sample.width_in))) {
         patch.width_in = sample.width_in;
       }
-      if (row.height_in == null && sample.height_in != null) {
+      if (sample.height_in != null && (row.height_in == null || (own && row.height_in !== sample.height_in))) {
         patch.height_in = sample.height_in;
       }
       if (!row.category && category) patch.category = category;
@@ -2196,6 +2217,8 @@ export async function ensureTypesFromSpecs(
           .update(patch)
           .eq("id", row.id);
         if (upErr) throw upErr;
+        row = { ...row, ...patch };
+        byCode.set(row.type_code.toUpperCase(), row);
       }
     }
     markToTypeId.set(mark, row.id);
@@ -2205,6 +2228,13 @@ export async function ensureTypesFromSpecs(
     ...d,
     window_type_id: d.window_type_id ?? markToTypeId.get(d.mark_code) ?? null,
   }));
+}
+
+/** The type code one job's own "Mark #N" type is filed under (BLACK22-14).
+ * No spaces: it becomes part of every window ID issued for the type
+ * (issue_window_id: W-BLACK22-14-0001). */
+export function jobMarkTypeCode(jobCode: string, mark: string): string {
+  return `${jobCode}-${mark}`.replace(/\s+/g, "").toUpperCase();
 }
 
 /**

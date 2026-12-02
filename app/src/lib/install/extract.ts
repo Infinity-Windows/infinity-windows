@@ -34,6 +34,8 @@ export interface TypeCandidate {
   category?: string | null;
   width_in?: number | null;
   height_in?: number | null;
+  /** Made from one job's spec sheet, not a catalog product (never matched). */
+  provisional?: boolean | null;
 }
 
 export interface TypeMatch {
@@ -447,7 +449,9 @@ function editDistance(a: string, b: string): number {
 function similarity(a: string, b: string): number {
   if (!a || !b) return 0;
   if (a === b) return 1;
-  if (a.includes(b) || b.includes(a)) {
+  // Containment only counts for three characters or more: "1" is inside
+  // "AWN2418" and "A" inside "AWN2424", and neither says anything.
+  if (Math.min(a.length, b.length) >= 3 && (a.includes(b) || b.includes(a))) {
     return 0.8 + 0.2 * (Math.min(a.length, b.length) / Math.max(a.length, b.length));
   }
   const dist = editDistance(a, b);
@@ -458,6 +462,14 @@ function similarity(a: string, b: string): number {
  * Fuzzy-match raw schedule type text against the window_types catalog.
  * Also tries the mark itself (#14 → type_code 14). Returns null below the
  * confidence threshold — a human picks instead.
+ *
+ * Only real catalog products are candidates, and the mark has to equal the
+ * code exactly. A provisional "Mark #N" type was made from some other job's
+ * spec sheet, and the fuzzy mark score called "47" a 0.9 match for "4"
+ * (one contains the other), so Sand Hollow 20's doors 47-56 were handed
+ * marks 1-5 from a July job and showed that job's window sizes (2026-12-01).
+ * When the plan gives no type text, it is the mark again, and is not
+ * fuzzy-matched either: "1" would otherwise find AWN2418.
  */
 export function matchWindowType(
   typeText: string,
@@ -469,15 +481,14 @@ export function matchWindowType(
   const markNorm = markCode ? normalize(markCode) : "";
   let best: TypeCandidate | null = null;
   let bestScore = 0;
+  const hasTypeText = target !== "" && target !== markNorm;
   for (const t of types) {
+    if (t.provisional) continue;
     const code = normalize(t.type_code);
-    let score = Math.max(
-      similarity(target, code),
-      similarity(target, normalize(t.name)) * 0.9,
-    );
-    if (markNorm) {
-      score = Math.max(score, similarity(markNorm, code));
-    }
+    let score = hasTypeText
+      ? Math.max(similarity(target, code), similarity(target, normalize(t.name)) * 0.9)
+      : 0;
+    if (markNorm && markNorm === code) score = 1;
     if (score > bestScore) {
       best = t;
       bestScore = score;

@@ -114,7 +114,7 @@ import {
 } from "../../lib/install/types";
 import type { DataOffKind } from "../../lib/install/dataOff";
 import { claimUnsavedWork } from "../../lib/pwa/unsavedWork";
-import { indexSpecsByMark, specForOpeningCode } from "../../lib/install/specs";
+import { formatInches, indexSpecsByMark, specForOpeningCode } from "../../lib/install/specs";
 import { SpecCard } from "../../components/install/SpecCard";
 import { PartsPanel } from "../../components/install/PartsPanel";
 import { MissingSpecNotice } from "../../components/install/MissingSpecNotice";
@@ -123,6 +123,8 @@ import { MissingSpecNotice } from "../../components/install/MissingSpecNotice";
 // behind it) put that chunk over its budget.
 const AgendaUnitDetails = lazy(() => import("../work/AgendaUnitDetails").then(module => ({ default: module.AgendaUnitDetails })));
 import { unitSourceMark } from "../../lib/install/unitDetails";
+import { unitNominalSize } from "../../lib/install/unitSize";
+import { typeCodeLabel } from "../../lib/catalogTypes";
 import { UnitFactsCard } from "../../components/install/UnitFactsCard";
 import { OpeningMoved } from "../../components/install/OpeningMoved";
 import { rememberOpening } from "../../lib/install/staleOpening";
@@ -614,19 +616,17 @@ export function OpeningSheet() {
     [markSpecs.data, specMark],
   );
 
-  // The nominal size this opening's window is supposed to be - catalog type
-  // first, spec sheet as fallback (same sizes the crew reads elsewhere).
-  // unitWidthIn also decides whether a wide opening needs the extra
-  // mid-span height point(s) (owner rule, 2026-08-21) - it's knowable before
-  // a single measurement is taken, which is the point.
-  const nominalWidthIn = useMemo(
-    () => opening.data?.window_types?.width_in ?? openingSpec?.width_in ?? null,
-    [opening.data?.window_types, openingSpec],
+  // The nominal size this opening's window is supposed to be: the size on the
+  // unit, then this job's spec, then the catalog type (unitNominalSize says
+  // why the catalog is last). unitWidthIn also decides whether a wide opening
+  // needs the extra mid-span height point(s) (owner rule, 2026-08-21) - it's
+  // knowable before a single measurement is taken, which is the point.
+  const nominalSize = useMemo(
+    () => unitNominalSize(opening.data, openingSpec),
+    [opening.data, openingSpec],
   );
-  const nominalHeightIn = useMemo(
-    () => opening.data?.window_types?.height_in ?? openingSpec?.height_in ?? null,
-    [opening.data?.window_types, openingSpec],
-  );
+  const nominalWidthIn = nominalSize.widthIn;
+  const nominalHeightIn = nominalSize.heightIn;
   const requiredMids = requiredMidHeightCount(nominalWidthIn);
 
   // Grow the height row to match as soon as the nominal width is known.
@@ -645,7 +645,7 @@ export function OpeningSheet() {
   }, [requiredMids]);
 
   // The checklist's referee: numbers judged live against the unit's size
-  // (catalog type first, spec sheet as fallback - same sizes the crew reads).
+  // (the same nominal size as above).
   const roChecklist = useMemo(() => {
     const num = (v: string) => {
       const n = Number(v);
@@ -1264,9 +1264,12 @@ export function OpeningSheet() {
   const unitStatus = o.windows?.status ?? null;
   const atLocationOrLoaded = isInstallReadyStatus(unitStatus);
 
+  // Whether it can go in is judged like the lists judge it (openingReadiness):
+  // the unit's own size, then the catalog, never a spec read off a PDF.
+  const fitSize = unitNominalSize(o);
   const fit = checkFit({
-    unitWidthIn: o.window_types?.width_in,
-    unitHeightIn: o.window_types?.height_in,
+    unitWidthIn: fitSize.widthIn,
+    unitHeightIn: fitSize.heightIn,
     roWidthIn: o.ro_width_in,
     roHeightIn: o.ro_height_in,
     roQuickOk: Boolean(o.ro_quick_ok),
@@ -1395,8 +1398,8 @@ export function OpeningSheet() {
       projectId,
       openingId,
       openingCode: o.opening_code,
-      widthIn: o.window_types?.width_in ?? openingSpec?.width_in ?? null,
-      heightIn: o.window_types?.height_in ?? openingSpec?.height_in ?? null,
+      widthIn: nominalWidthIn,
+      heightIn: nominalHeightIn,
       myProfileId: myProfile.data?.id ?? null,
       myName: myProfile.data?.display_name ?? null,
       effectiveRole: effectiveRole ?? "installer",
@@ -1478,7 +1481,7 @@ export function OpeningSheet() {
           {showUnitDetails && <Suspense fallback={null}><AgendaUnitDetails unit={{ id: o.id, label: o.opening_code, projectId, crewIds: [] }}
             profileId={myId ?? ""} openingRow={o} localSessions={[]} onClose={() => setShowUnitDetails(false)} /></Suspense>}
           {o.window_types?.type_code && (
-            <span className="ui-status-chip" data-tone="mute">{o.window_types.type_code}</span>
+            <span className="ui-status-chip" data-tone="mute">{typeCodeLabel(o.window_types)}</span>
           )}
           <Link to={`/projects/${projectId}?tab=map`} className="button-like">
             Map
@@ -1520,11 +1523,11 @@ export function OpeningSheet() {
 
       <div className="detail-card">
         <p>
-          <strong>{o.window_types?.type_code ?? "Type not set"}</strong>{" "}
+          <strong>{typeCodeLabel(o.window_types) ?? "Type not set"}</strong>{" "}
           <span className="muted">{o.window_types?.name}</span>
-          {o.window_types?.width_in && o.window_types?.height_in && (
+          {nominalWidthIn != null && nominalHeightIn != null && (
             <span className="muted">
-              {" "}· {o.window_types.width_in}×{o.window_types.height_in}"
+              {" "}· {formatInches(nominalWidthIn)} × {formatInches(nominalHeightIn)}
             </span>
           )}
         </p>

@@ -153,6 +153,43 @@ describe("matchWindowType", () => {
     const m = matchWindowType("DH2847", TYPES);
     expect(m.type?.id).toBe("t-dh");
   });
+
+  // Sand Hollow 20's doors 47-56 were linked to a July job's provisional
+  // marks 1-5 because "47" contains "4" (2026-12-01).
+  it("never matches a provisional type made from another job's spec", () => {
+    const shared: TypeCandidate[] = [
+      { id: "july-4", type_code: "4", name: "Mark #4", provisional: true },
+      { id: "july-5", type_code: "5", name: "Mark #5", provisional: true },
+    ];
+    expect(matchWindowType("47", shared, 0.6, "47").type).toBeNull();
+    expect(matchWindowType("5", shared, 0.6, "5").type).toBeNull();
+  });
+
+  it("matches the mark to a catalog code only when they are the same", () => {
+    const catalog: TypeCandidate[] = [{ id: "cat-14", type_code: "14", name: "Catalog 14" }];
+    expect(matchWindowType("CASEMENT", catalog, 0.6, "14").type?.id).toBe("cat-14");
+    expect(matchWindowType("CASEMENT", catalog, 0.6, "1").type).toBeNull();
+    expect(matchWindowType("PIVOT", TYPES, 0.6, "3").type).toBeNull();
+  });
+
+  // Replaying Sand Hollow 20's marks against the live catalog: with the
+  // other jobs' types out of the way, a bare "1" found AWN2418 and "2"
+  // found DH2846 because each code contains the digit.
+  it("does not fuzzy-match a plan that gives only the mark as its type", () => {
+    const catalog: TypeCandidate[] = [
+      { id: "awn", type_code: "AWN2418", name: "Awning 24x18" },
+      { id: "dh", type_code: "DH2846", name: "Double Hung 28x46" },
+    ];
+    expect(matchWindowType("1", catalog, 0.6, "1").type).toBeNull();
+    expect(matchWindowType("2", catalog, 0.6, "2").type).toBeNull();
+    expect(matchWindowType("", catalog, 0.6, "4").type).toBeNull();
+  });
+
+  it("does not take one or two characters inside a code as a match", () => {
+    const catalog: TypeCandidate[] = [{ id: "awn", type_code: "AWN2424", name: "Awning 24x24" }];
+    expect(matchWindowType("A", catalog, 0.6, "7").type).toBeNull();
+    expect(matchWindowType("24", catalog, 0.6, "7").type).toBeNull();
+  });
 });
 
 describe("markBase", () => {

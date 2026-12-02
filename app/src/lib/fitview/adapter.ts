@@ -25,6 +25,7 @@ import type { OutlinePoint } from "../install/outline";
 import { markBase } from "../install/extract";
 import type { ProjectMarkSpec } from "../install/specs";
 import type { ProjectOpening } from "../install/types";
+import { unitNominalSize } from "../install/unitSize";
 
 /** One schedule mark with no placed window in the rendered model. */
 export interface UnplacedMark {
@@ -646,14 +647,18 @@ export function buildFitViewJob(
     );
     if (!hit) continue;
     const spec = specByMark.get(markBase(o.opening_code)) ?? null;
-    const type = o.window_types ?? null;
     // The corner assembly's overall width is unfolded. Its pin represents
     // the south face on the flat facade, so the return belongs in the spec.
+    // Past that, the unit's own size beats the spec (Sand Hollow 20's spec
+    // for 42 came out of the millimetres at 40.157 wide; the drawing and the
+    // unit say 44 5/8), and the shared catalog type comes last
+    // (unitNominalSize).
     const faceWidth = spec?.extra?.south_face_width_in;
+    const size = unitNominalSize(o, spec);
     const wIn = typeof faceWidth === "number" && Number.isFinite(faceWidth) && faceWidth > 0
       ? faceWidth
-      : spec?.width_in ?? type?.width_in ?? null;
-    const hIn = spec?.height_in ?? type?.height_in ?? null;
+      : size.widthIn;
+    const hIn = size.heightIn;
     placements.push({
       o,
       hit,

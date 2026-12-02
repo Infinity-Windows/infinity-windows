@@ -76,6 +76,7 @@ export const INCLUDED_UPDATE_IDS = [
   '2026-11-22-workday-tidy', '2026-11-23-job-search-upcoming',
   // Plans, company work, job scopes, unit flags and undo (20261201030000): everyone, then foremen and above.
   '2026-12-01-workday-plans-company-work', '2026-12-01-foreman-scopes-and-flags',
+  '2026-12-01-unit-sizes-from-own-plans',
 ] as const;
 export interface AppUpdate {
   id: string; published_on: string; audience: number[]; kind: 'fix' | 'improvement';

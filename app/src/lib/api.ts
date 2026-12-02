@@ -16,9 +16,13 @@ const WINDOW_SELECT =
   "*, window_types(*), locations(*), projects(*)";
 
 export async function listWindowTypes(): Promise<WindowType[]> {
+  // Catalog products first: each job adds its own provisional "Mark #N" rows
+  // (one per mark since 2026-12-01), and a read that reaches the API's row
+  // cap must lose those, never a real product.
   const { data, error } = await supabase
     .from("window_types")
     .select("*")
+    .order("provisional")
     .order("type_code");
   if (error) throw error;
   return data;

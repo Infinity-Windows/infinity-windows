@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { ScanLine } from "lucide-react";
 import { searchUnits } from "../lib/api";
 import { STATUS_LABELS } from "../lib/types";
+import { typeCodeLabel } from "../lib/catalogTypes";
 
 /**
  * Shared unit locator: search inventory by window ID / type code and jump to a
@@ -48,7 +49,7 @@ export function UnitSearch({
           {rows.map((u) => (
             <li key={u.id} className="find-row">
               <span className="unit-badge" aria-hidden>
-                {(u.window_types?.type_code ?? "?").slice(0, 3)}
+                {(typeCodeLabel(u.window_types) ?? "?").slice(0, 3)}
               </span>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <Link to={`/w/${encodeURIComponent(u.window_id)}`}>
