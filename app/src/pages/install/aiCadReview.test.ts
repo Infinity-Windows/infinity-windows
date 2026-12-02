@@ -33,3 +33,8 @@ it("passes the exact variant and existing counts to AI and rejects an over-quant
   expect(result).toEqual({ key: null, reason: "The suggested CAD drawing already has its stated quantity assigned." });
   expect(variantOf([base, other], base, "1-A")).toBeUndefined();
 });
+
+it("takes the unit number out of a NO cell that leads with the job's name", async () => {
+  const { cadItemNumber } = await import("../../../../supabase/functions/_shared/cadReviewPrompt.mts");
+  expect(["Example Job 20 -#41A", "Example Job 20 -#7", "51", "Example Job"].map(cadItemNumber)).toEqual(["41A", "7", "51", null]);
+});

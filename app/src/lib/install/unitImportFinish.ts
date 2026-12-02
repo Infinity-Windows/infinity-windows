@@ -11,10 +11,27 @@ export type ImportOpening = {
   floor: string | null;
   sheet?: number;
   manualDefinition?: ManualImportDefinition;
-  draft?: Pick<CadUnitDraft, "kind" | "label" | "sheet" | "widthMm" | "heightMm" | "configuration" | "material">;
+  draft?: Pick<CadUnitDraft, "kind" | "label" | "sheet" | "widthMm" | "heightMm" | "configuration" | "material"> & Pick<Partial<CadUnitDraft>, "itemNumber">;
 };
 
 export type ImportUnit = { key: string; code: string; mark: string; floor: string | null; details: UnitDetails; reason: string };
+/** A unit already on the job, as the import needs to see it. */
+export type ExistingUnit = {
+  id: string; code: string;
+  /** The plan mark it was made from, when recorded; otherwise its number says. */
+  mark: string | null;
+  details: UnitDetails;
+  /** It shows a size already, its own or its window type's. */
+  hasSize: boolean;
+};
+export type FillField = "kind" | "configuration" | "material" | "width" | "height";
+export type ImportDifference = { field: FillField; existing: string | number; cad: string | number };
+/** An opening that is a unit already on the job: what the drawings add to it. */
+export type ImportFill = {
+  key: string; unitId: string; code: string; mark: string; floor: string | null;
+  details: UnitDetails; previousDetails: UnitDetails;
+  filled: FillField[]; differences: ImportDifference[]; reason: string;
+};
 export type ImportLeftOut = { key: string; mark: string; floor: string | null; why: "no-definition" | "type-unclear" };
 
 const floorNumber = (floor: string | null) => floor?.match(/-?\d{1,3}/)?.[0] ?? null;
@@ -34,19 +51,94 @@ const byNumber = (left: string, right: string) => left.localeCompare(right, unde
  * An opening with no CAD definition, or one whose definition has no type, is
  * left out and reported: save_unit_details refuses a defined unit without a
  * type, and guessing one would put a wrong unit in front of the crew.
+ *
+ * On a job that already has units, an opening whose mark is a unit already
+ * there is that unit, not a new one (Matt, 2026-12-01). It is updated in
+ * place, so its number, work history, flags and photos stay, and only what
+ * it lacks is filled in. Where the drawings disagree with what the unit
+ * says, the unit keeps its value unless `cadWins` names that field
+ * ("<unit id>:<field>"). Units of a mark pair off in number order, each once.
  */
-export function planImportUnits(openings: readonly ImportOpening[], existingCodes: readonly string[]) {
+export function planImportUnits(openings: readonly ImportOpening[], existingCodes: readonly string[],
+  existing: readonly ExistingUnit[] = [], cadWins: ReadonlySet<string> = new Set()) {
   const taken = new Set(existingCodes.map(code => code.trim().toLowerCase()));
   const units: ImportUnit[] = [];
   const leftOut: ImportLeftOut[] = [];
+  const fills: ImportFill[] = [];
+  const covered: string[] = [];
+  const claimed = new Set<string>();
+  const sameMark = (value: string | null) => value?.trim().replace(/^#/, "").toLowerCase();
+  const marks = new Set(openings.map(opening => sameMark(opening.mark)));
+  const pairFor = (mark: string, itemNumber?: string) => {
+    const free = existing.filter(unit => !claimed.has(unit.id)).sort((left, right) => byNumber(left.code, right.code));
+    // The mark recorded on the unit, the number itself ("2"), then the mark
+    // with its running number ("21-3").
+    const find = (wanted: string | undefined) => free.find(unit => sameMark(unit.mark) === wanted) ?? free.find(unit => sameMark(unit.code) === wanted)
+      ?? free.find(unit => sameMark(unit.code.replace(/-\d+$/, "")) === wanted);
+    // Then the number of the drawing the opening was linked to, where the plan
+    // numbers it differently and no opening carries that number as its mark:
+    // a plan's 55 linked to the CAD's No. 56 is the job's unit 56, not a new
+    // 55-1 beside it.
+    const item = sameMark(itemNumber ?? null);
+    const pair = find(sameMark(mark)) ?? (item && !marks.has(item) ? find(item) : undefined);
+    if (pair) claimed.add(pair.id);
+    return pair;
+  };
   const ordered = [...openings].sort((left, right) =>
     byNumber(floorNumber(left.floor) ?? "999", floorNumber(right.floor) ?? "999") || byNumber(left.mark, right.mark));
   const next = new Map<string, number>();
   for (const opening of ordered) {
     const mark = opening.mark.trim().replace(/^#/, "");
-    const kind = opening.manualDefinition?.kind ?? opening.draft?.kind;
-    if (!opening.draft && !opening.manualDefinition) { leftOut.push({ key: opening.key, mark, floor: opening.floor, why: "no-definition" }); continue; }
+    const pair = pairFor(mark, opening.manualDefinition ? undefined : opening.draft?.itemNumber);
+    const kind = opening.manualDefinition?.kind ?? opening.draft?.kind ?? pair?.details.kind ?? undefined;
+    if (!opening.draft && !opening.manualDefinition) {
+      // Already a unit on the job, and the drawings say nothing more about it.
+      if (pair) covered.push(pair.code);
+      else leftOut.push({ key: opening.key, mark, floor: opening.floor, why: "no-definition" });
+      continue;
+    }
     if (!kind) { leftOut.push({ key: opening.key, mark, floor: opening.floor, why: "type-unclear" }); continue; }
+    if (pair) {
+      const cad: Partial<Record<FillField, string | number>> = opening.manualDefinition ? {
+        kind: opening.manualDefinition.kind ?? undefined, configuration: opening.manualDefinition.configuration?.trim() || undefined,
+        material: opening.manualDefinition.material?.trim() || undefined,
+        width: opening.manualDefinition.width ?? undefined, height: opening.manualDefinition.height ?? undefined,
+      } : {
+        kind: opening.draft?.kind || undefined, configuration: opening.draft?.configuration || undefined, material: opening.draft?.material || undefined,
+        width: opening.draft?.widthMm ? opening.draft.widthMm / MM_PER_INCH : undefined,
+        height: opening.draft?.heightMm ? opening.draft.heightMm / MM_PER_INCH : undefined,
+      };
+      const details: UnitDetails = { ...pair.details };
+      const filled: FillField[] = [];
+      const differences: ImportDifference[] = [];
+      for (const field of ["kind", "configuration", "material", "width", "height"] as const) {
+        const now = pair.details[field];
+        const next = cad[field];
+        if (next == null) continue;
+        const size = field === "width" || field === "height";
+        const same = typeof now === "number" && typeof next === "number" ? Math.abs(now - next) < 1 / 32
+          : String(now ?? "").trim().toLowerCase() === String(next).trim().toLowerCase();
+        if (now == null || now === "") {
+          // A unit sized by its window type has a size; the drawing's is not laid over it.
+          if (size && pair.hasSize) continue;
+          Object.assign(details, { [field]: next });
+          filled.push(field);
+        } else if (!same) {
+          differences.push({ field, existing: now, cad: next });
+          if (cadWins.has(`${pair.id}:${field}`)) { Object.assign(details, { [field]: next }); filled.push(field); }
+        }
+      }
+      if (filled.some(field => field === "width" || field === "height")) details.basis = opening.manualDefinition?.basis ?? "drawing";
+      // save_unit_details refuses a confirmed unit that is still set aside.
+      if (details.placeholder && filled.length) { details.placeholder = false; delete details.builderDeferred; }
+      if (!filled.length && !differences.length) { covered.push(pair.code); continue; }
+      fills.push({
+        key: opening.key, unitId: pair.id, code: pair.code, mark, floor: opening.floor, details, previousDetails: pair.details, filled, differences,
+        reason: `Filled in from drawings: plan mark ${mark}${opening.sheet ? `, plan sheet ${opening.sheet}` : ""}; ${opening.manualDefinition ? "unit defined by hand" : `CAD sheet ${opening.draft?.sheet}: ${opening.draft?.label}`}`.slice(0, 500),
+      });
+      continue;
+    }
+    if (!opening.manualDefinition?.kind && !opening.draft?.kind) { leftOut.push({ key: opening.key, mark, floor: opening.floor, why: "type-unclear" }); continue; }
     let number = next.get(mark.toLowerCase()) ?? 1;
     while (taken.has(`${mark}-${number}`.toLowerCase())) number++;
     const code = `${mark}-${number}`;
@@ -74,5 +166,7 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
       reason: `Imported from drawings: plan mark ${mark}${opening.sheet ? `, plan sheet ${opening.sheet}` : ""}; ${opening.manualDefinition ? "unit defined by hand" : `CAD sheet ${sheet}: ${label}`}`.slice(0, 500),
     });
   }
-  return { units, leftOut };
+  // Units the drawings did not reach: nothing happens to them.
+  const untouched = existing.filter(unit => !claimed.has(unit.id)).map(unit => unit.code).sort(byNumber);
+  return { units, leftOut, fills, covered, untouched };
 }

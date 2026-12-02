@@ -21,6 +21,7 @@ import workerUrl from "./pdfWorkerEntry?worker&url";
 import {
   parsePlanMarkAnnotation,
   markCentersAlongAnnotation,
+  flattenedPlanMarks,
   type PlanMarkCallout,
 } from "./planMarks";
 
@@ -261,6 +262,9 @@ export async function extractSheetTextLines(
 export async function extractPlanMarkCallouts(
   doc: PDFDocumentProxy,
   parseMarks = parsePlanMarkAnnotation,
+  // The Unit Builder's import asks for marks flattened into the page as well;
+  // the map's own readers keep to comments, which is all they were built on.
+  { flattened = false }: { flattened?: boolean } = {},
 ): Promise<PlanMarkCallout[]> {
   const callouts: PlanMarkCallout[] = [];
 
@@ -301,6 +305,23 @@ export async function extractPlanMarkCallouts(
         const y = Math.min(1, Math.max(0, (box.y1 + box.y2) / 2));
         callouts.push({ mark, pageNumber, x, y, labelW, labelH });
       });
+    }
+    // Only a sheet with no comment marks is read for flattened ones, so a
+    // normally marked plan is never counted twice.
+    if (flattened && !callouts.some(callout => callout.pageNumber === pageNumber)) {
+      const content = await page.getTextContent().catch(() => undefined);
+      const runs = (content?.items ?? []).flatMap(item => {
+        if (!("str" in item) || !item.str.trim()) return [];
+        const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+        return [{ text: item.str, font: item.fontName, height: item.height, x, y, width: item.width }];
+      });
+      for (const found of flattenedPlanMarks(runs, parseMarks)) {
+        callouts.push({
+          mark: found.mark, pageNumber,
+          x: Math.min(1, Math.max(0, found.x / viewport.width)), y: Math.min(1, Math.max(0, found.y / viewport.height)),
+          labelW: found.width / viewport.width, labelH: found.height / viewport.height,
+        });
+      }
     }
   }
 

@@ -36,6 +36,38 @@ export function parsePlanMarkAnnotation(text: string): string[] | null {
   return marks;
 }
 
+/** One run of page text, as the flattened-mark reader needs it (page units). */
+export type PlanTextRun = { text: string; font: string; height: number; x: number; y: number; width: number };
+
+/**
+ * Marks that were typed onto a plan and then flattened into the page.
+ *
+ * A marked plan usually carries its marks as PDF comments, which is what the
+ * callout reader looks for. Saved "flattened", the comments become ordinary
+ * page text and that reader finds nothing (Matt, 2026-12-01: a whole job's
+ * marked plans read as "no marked openings"). What still sets them apart from
+ * the architect's own text: each flattened comment brings its own font, used
+ * by that comment alone, and they are written large to be seen over the
+ * drawing. So a mark is a run that parses as marks, in a font only a few runs
+ * on the sheet use, at least twice the sheet's usual text height.
+ */
+export function flattenedPlanMarks(runs: readonly PlanTextRun[], parseMarks: (text: string) => string[] | null = parsePlanMarkAnnotation) {
+  const heights = runs.map(run => run.height).filter(height => height > 0).sort((a, b) => a - b);
+  const usual = heights[Math.floor(heights.length / 2)] ?? 0;
+  const fontUse = new Map<string, number>();
+  for (const run of runs) fontUse.set(run.font, (fontUse.get(run.font) ?? 0) + 1);
+  return runs.flatMap(run => {
+    if (!usual || run.height < usual * 2 || (fontUse.get(run.font) ?? 0) > 8) return [];
+    const marks = parseMarks(run.text);
+    if (!marks?.length) return [];
+    const centers = markCentersAlongAnnotation(run.text);
+    return marks.map((mark, index) => ({
+      mark, x: run.x + run.width * (centers[index] ?? (index + .5) / marks.length), y: run.y - run.height / 2,
+      width: run.width / marks.length, height: run.height,
+    }));
+  });
+}
+
 /** Count callouts per mark (e.g. #6 → 12). */
 export function countCalloutsByMark(
   callouts: PlanMarkCallout[],

@@ -6,6 +6,7 @@ import { formatInchesMm } from "../../lib/install/dimensionEntry";
 import { unitKindLabel } from "../../lib/install/unitDetails";
 import { planCropAround } from "./aiCadReview";
 import { drawSharpCrop } from "./drawingCrop";
+import { cadDraftName } from "../../lib/install/cadUnitPreview";
 
 export type CompareTarget = {
   title: string;
@@ -160,7 +161,7 @@ export function DrawingCompare({ target, onClose }: { target: CompareTarget; onC
       <div>
         <h2>{target.title}</h2>
         {draft && <dl className="ub-viewer-facts">
-          <div><dt>CAD</dt><dd>{draft.label}{draft.kind ? ` · ${unitKindLabel(draft.kind)}` : ""}</dd></div>
+          <div><dt>CAD</dt><dd>{cadDraftName(draft)}{draft.kind ? ` · ${unitKindLabel(draft.kind)}` : ""}</dd></div>
           <div><dt>Width</dt><dd>{size(draft.widthMm)}</dd></div>
           <div><dt>Height</dt><dd>{size(draft.heightMm)}</dd></div>
           {draft.configuration && <div><dt>Configuration</dt><dd>{draft.configuration}</dd></div>}
@@ -174,7 +175,7 @@ export function DrawingCompare({ target, onClose }: { target: CompareTarget; onC
     <div className="ub-viewer-body" data-panes={both && !solo ? 2 : 1}>
       {plan && solo !== "cad" && <Pane label={`Plan sheet ${plan.sheet}`} image={planImage} alt={`Plan around ${target.title}`}
         solo={both ? solo === "plan" : undefined} onSolo={both ? () => setSolo(solo === "plan" ? undefined : "plan") : undefined}/>}
-      {cad && solo !== "plan" && <Pane label={`Shop CAD ${cad.draft.label} · Sheet ${cad.draft.sheet}`} image={cadImage} alt={`Shop drawing ${cad.draft.label}`}
+      {cad && solo !== "plan" && <Pane label={`Shop CAD ${cadDraftName(cad.draft)} · Sheet ${cad.draft.sheet}`} image={cadImage} alt={`Shop drawing ${cadDraftName(cad.draft)}`}
         solo={both ? solo === "cad" : undefined} onSolo={both ? () => setSolo(solo === "cad" ? undefined : "cad") : undefined}/>}
       {plan && !cad && <p className="ub-note ub-viewer-missing">No CAD drawing is matched to this opening yet.</p>}
     </div>
