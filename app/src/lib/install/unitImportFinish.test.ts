@@ -65,4 +65,15 @@ describe("planImportUnits", () => {
     expect(plan.fills[0].details).toMatchObject({ width: 40, basis: "drawing" });
     expect([plan.covered, plan.untouched, plan.leftOut]).toEqual([["9"], ["30"], []]);
   });
+
+  it("pairs by the linked drawing's number when the plan numbers the opening differently", () => {
+    const unit = (id: string, code: string, details = {}) => ({ id, code, mark: null, details, hasSize: false });
+    const plan = planImportUnits(
+      [opening("a", "55", null, { ...win, itemNumber: "56" }), opening("b", "1-A", null, { ...win, itemNumber: "1" }), opening("c", "1", null, { ...win, itemNumber: "1" })],
+      ["56", "1"], [unit("u1", "56", { placeholder: true, kind: "door", builderDeferred: true }), unit("u2", "1")]);
+    expect(plan.fills.map(row => [row.key, row.code])).toEqual([["c", "1"], ["a", "56"]]);
+    expect(plan.fills[1].details).toMatchObject({ placeholder: false });
+    expect(plan.fills[1].details).not.toHaveProperty("builderDeferred");
+    expect(plan.units.map(row => row.code)).toEqual(["1-A-1"]);
+  });
 });

@@ -11,7 +11,7 @@ export type ImportOpening = {
   floor: string | null;
   sheet?: number;
   manualDefinition?: ManualImportDefinition;
-  draft?: Pick<CadUnitDraft, "kind" | "label" | "sheet" | "widthMm" | "heightMm" | "configuration" | "material">;
+  draft?: Pick<CadUnitDraft, "kind" | "label" | "sheet" | "widthMm" | "heightMm" | "configuration" | "material"> & Pick<Partial<CadUnitDraft>, "itemNumber">;
 };
 
 export type ImportUnit = { key: string; code: string; mark: string; floor: string | null; details: UnitDetails; reason: string };
@@ -68,13 +68,19 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
   const covered: string[] = [];
   const claimed = new Set<string>();
   const sameMark = (value: string | null) => value?.trim().replace(/^#/, "").toLowerCase();
-  const pairFor = (mark: string) => {
-    const wanted = sameMark(mark);
+  const marks = new Set(openings.map(opening => sameMark(opening.mark)));
+  const pairFor = (mark: string, itemNumber?: string) => {
     const free = existing.filter(unit => !claimed.has(unit.id)).sort((left, right) => byNumber(left.code, right.code));
     // The mark recorded on the unit, the number itself ("2"), then the mark
     // with its running number ("21-3").
-    const pair = free.find(unit => sameMark(unit.mark) === wanted) ?? free.find(unit => sameMark(unit.code) === wanted)
+    const find = (wanted: string | undefined) => free.find(unit => sameMark(unit.mark) === wanted) ?? free.find(unit => sameMark(unit.code) === wanted)
       ?? free.find(unit => sameMark(unit.code.replace(/-\d+$/, "")) === wanted);
+    // Then the number of the drawing the opening was linked to, where the plan
+    // numbers it differently and no opening carries that number as its mark:
+    // a plan's 55 linked to the CAD's No. 56 is the job's unit 56, not a new
+    // 55-1 beside it.
+    const item = sameMark(itemNumber ?? null);
+    const pair = find(sameMark(mark)) ?? (item && !marks.has(item) ? find(item) : undefined);
     if (pair) claimed.add(pair.id);
     return pair;
   };
@@ -83,7 +89,7 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
   const next = new Map<string, number>();
   for (const opening of ordered) {
     const mark = opening.mark.trim().replace(/^#/, "");
-    const pair = pairFor(mark);
+    const pair = pairFor(mark, opening.manualDefinition ? undefined : opening.draft?.itemNumber);
     const kind = opening.manualDefinition?.kind ?? opening.draft?.kind ?? pair?.details.kind ?? undefined;
     if (!opening.draft && !opening.manualDefinition) {
       // Already a unit on the job, and the drawings say nothing more about it.
@@ -123,7 +129,8 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
         }
       }
       if (filled.some(field => field === "width" || field === "height")) details.basis = opening.manualDefinition?.basis ?? "drawing";
-      if (details.placeholder && filled.length) details.placeholder = false;
+      // save_unit_details refuses a confirmed unit that is still set aside.
+      if (details.placeholder && filled.length) { details.placeholder = false; delete details.builderDeferred; }
       if (!filled.length && !differences.length) { covered.push(pair.code); continue; }
       fills.push({
         key: opening.key, unitId: pair.id, code: pair.code, mark, floor: opening.floor, details, previousDetails: pair.details, filled, differences,
