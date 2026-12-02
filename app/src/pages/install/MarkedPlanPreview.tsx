@@ -7,8 +7,9 @@ import { AI_POOL, reviewOpeningWithAi, runPool, type AiMatch } from "./aiCadRevi
 import { DrawingCompare, type CompareTarget } from "./DrawingCompare";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatApiError } from "../../lib/errors";
-import { planImportUnits, type ManualImportDefinition } from "../../lib/install/unitImportFinish";
-import { unitKindLabel } from "../../lib/install/unitDetails";
+import { planImportUnits, type ExistingUnit, type ManualImportDefinition } from "../../lib/install/unitImportFinish";
+import { isUnitKind, unitKindLabel } from "../../lib/install/unitDetails";
+import { formatInchesMm, MM_PER_INCH } from "../../lib/install/dimensionEntry";
 import { refreshUnitDetails, saveUnitDetails } from "../../lib/install/unitDetailsApi";
 import { UnitBuilderFile } from "./UnitBuilderFile";
 import { matchPlanOpening, type PlanDrawingLabel } from "../../lib/install/matchCadPlanOpening";
@@ -35,16 +36,22 @@ for (const [id, unit] of Object.entries(building3Units)) {
 }
 const building3Reference = [...building3Counts.values()];
 
+const fillWords = { kind: "type", configuration: "configuration", material: "material", width: "width", height: "height" } as const;
+const fillValue = (value: string | number) => typeof value === "number" ? formatInchesMm(value * MM_PER_INCH)
+  : isUnitKind(value) ? unitKindLabel(value) : value;
+
 export type PlanStep = "plan" | "match" | "review";
 export type PlanSummary = { loaded: boolean; openings: number; attention: number; added: number };
 
-export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existingCodes, cadBusy, step, onStep, onSummary, onFinished }: {
+export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existingCodes, existingUnits, cadBusy, step, onStep, onSummary, onFinished }: {
   drafts: readonly CadUnitDraft[];
   cadSource?: string;
   cadPdf?: PDFDocumentProxy;
   projectId: string;
   /** Unit numbers already on the job, so Finish never reuses one. */
   existingCodes: readonly string[];
+  /** The units on the job now: an opening that is one of them fills it in instead of adding it again. */
+  existingUnits: readonly ExistingUnit[];
   /** The shop CAD is still being read, by the text reader or the AI. */
   cadBusy: boolean;
   /** Which stage of the import is on screen; null while the builder shows something else. */
@@ -52,7 +59,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
   onStep: (step: PlanStep | "cad") => void;
   /** Keeps the stepper's counts in step with a review whose state lives here. */
   onSummary: (summary: PlanSummary) => void;
-  onFinished: (count: number) => void;
+  onFinished: (added: number, filled: number) => void;
 }) {
   const client = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
@@ -73,6 +80,10 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
   // which openings already became units so a retry after a dropped connection
   // picks up where it stopped instead of adding the first ones twice.
   const [added, setAdded] = useState<Record<string, string>>({});
+  // Openings whose unit was already on the job and has been filled in, by
+  // that unit's id, and the differences the person ticked for the CAD to win.
+  const [filled, setFilled] = useState<Record<string, string>>({});
+  const [cadWins, setCadWins] = useState<string[]>([]);
   const receipts = useRef(new Map<string, { id: string; editId: string; code: string }>());
   const [confirming, setConfirming] = useState(false);
   const [finishing, setFinishing] = useState<{ done: number; total: number }>();
@@ -88,6 +99,8 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
     setAiAnswers({});
     setViewing(undefined);
     setAdded({});
+    setFilled({});
+    setCadWins([]);
     receipts.current.clear();
     setConfirming(false);
     setFinishError("");
@@ -324,7 +337,10 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
   const toFinish = planImportUnits([
     ...preview.map(row => ({ key: row.key, mark: row.mark, floor: row.floor, sheet: row.opening.sheet, draft: row.drawing, manualDefinition: row.review?.manualDefinition })),
     ...manualRows.map(row => ({ key: row.key, mark: row.mark, floor: row.floor, sheet: row.sheet, draft: drafts.find(draft => draft.key === row.drawing), manualDefinition: row.manualDefinition })),
-  ].filter(row => !added[row.key]), [...existingCodes, ...Object.values(added)]);
+  ].filter(row => !added[row.key] && !filled[row.key]), [...existingCodes, ...Object.values(added)],
+  existingUnits.filter(unit => !Object.values(filled).includes(unit.id)), new Set(cadWins));
+  const writes = toFinish.units.length + toFinish.fills.length;
+  const finishWords = [toFinish.fills.length ? `fill in ${toFinish.fills.length}` : "", toFinish.units.length ? `add ${toFinish.units.length}` : ""].filter(Boolean).join(" and ");
   const possibleDuplicates = preview.filter(row => row.overlap && !added[row.key]).length;
   const finish = async () => {
     if (finishing || needsAttention) return;
@@ -332,11 +348,24 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
     // person confirmed is the list that gets added even as the job's own unit
     // list refreshes underneath.
     const units = toFinish.units;
+    const fills = toFinish.fills;
     setConfirming(false);
     setFinishError("");
-    setFinishing({ done: 0, total: units.length });
+    setFinishing({ done: 0, total: units.length + fills.length });
     let done = 0;
+    let filledNow = 0;
     try {
+      // Units already on the job first: the same record, with what it lacked.
+      for (const fill of fills) {
+        const receipt = receipts.current.get(fill.key) ?? { id: fill.unitId, editId: crypto.randomUUID(), code: fill.code };
+        receipts.current.set(fill.key, receipt);
+        const write = { id: fill.unitId, editId: receipt.editId, projectId, create: false, code: fill.code,
+          details: fill.details, previousCode: fill.code, previousDetails: fill.previousDetails, reason: fill.reason };
+        const applied = await saveUnitDetails(write);
+        setFilled(old => ({ ...old, [fill.key]: fill.unitId }));
+        setFinishing({ done: ++filledNow, total: units.length + fills.length });
+        await refreshUnitDetails(client, write, applied).catch(() => { void client.invalidateQueries({ queryKey: ["openings", projectId] }); });
+      }
       for (const unit of units) {
         const receipt = receipts.current.get(unit.key) ?? { id: crypto.randomUUID(), editId: crypto.randomUUID(), code: unit.code };
         receipts.current.set(unit.key, receipt);
@@ -344,16 +373,17 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
           details: unit.details, previousCode: null, previousDetails: {}, reason: unit.reason };
         const applied = await saveUnitDetails(write);
         setAdded(old => ({ ...old, [unit.key]: receipt.code }));
-        setFinishing({ done: ++done, total: units.length });
+        setFinishing({ done: ++done + filledNow, total: units.length + fills.length });
         await refreshUnitDetails(client, write, applied).catch(() => { void client.invalidateQueries({ queryKey: ["openings", projectId] }); });
       }
-      onFinished(done);
+      onFinished(done, filledNow);
     } catch (error) {
       // A refusal means this number will never save; drop the receipt so the
       // next try numbers the unit afresh. A dropped connection keeps it, so
       // the retry is recognised as the same unit.
-      if ((error as { code?: string })?.code && units[done]) receipts.current.delete(units[done].key);
-      setFinishError(`${done ? `Added ${done} of ${units.length}. ` : ""}${formatApiError(error)}`);
+      const stopped = filledNow < fills.length ? fills[filledNow] : units[done];
+      if ((error as { code?: string })?.code && stopped) receipts.current.delete(stopped.key);
+      setFinishError(`${done + filledNow ? `Saved ${done + filledNow} of ${units.length + fills.length}. ` : ""}${formatApiError(error)}`);
     } finally {
       setFinishing(undefined);
     }
@@ -638,7 +668,7 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
     <div className="ub-step-body" hidden={step !== "review"}>
       <div className="ub-step-title">
         <h2>Finish</h2>
-        <p>Check the totals against what you expect on the job. Finishing is what adds these units to the job; nothing has been added before this.</p>
+        <p>Check the totals against what you expect on the job. Finishing is what changes the job; nothing has been saved before this.</p>
       </div>
       {!result ? needPlan : <>
         <dl className="ub-tiles">
@@ -647,6 +677,11 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
           {reference.length > 0 && <div data-tone={shortage ? "warn" : "ok"}><dt>Not found</dt><dd>{shortage}</dd></div>}
           {quantityCheck.length > 0 && <div data-tone={quantityOff.length ? "warn" : "ok"}><dt>Quantities that differ</dt><dd>{quantityOff.length}</dd></div>}
           <div><dt>CAD definitions</dt><dd>{drafts.length}</dd></div>
+          {existingUnits.length > 0 && <>
+            <div><dt>Fills in existing units</dt><dd>{toFinish.fills.length}</dd></div>
+            <div><dt>New units</dt><dd>{toFinish.units.length}</dd></div>
+            <div><dt>Not in these drawings</dt><dd>{toFinish.untouched.length}</dd></div>
+          </>}
         </dl>
         {needsAttention > 0 && <p className="ub-alert" data-tone="warn"><span>{needsAttention === 1 ? "1 opening still needs attention." : `${needsAttention} openings still need attention.`}</span>
           <button type="button" onClick={() => { setFilter(openingAttention ? "attention" : "all"); onStep("match"); }}>Review them</button></p>}
@@ -666,6 +701,24 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
               <small>{row.floor ?? "Floor unclear"} · {row.why === "no-definition" ? "No CAD match" : "Matched, but its type is unclear"}</small></span>
           </li>)}</ul>
         </details>}
+        {toFinish.fills.length > 0 && <details className="ub-disclosure" open>
+          <summary>{toFinish.fills.length} units already on the job to fill in</summary>
+          <p>Each stays the same unit, with its number, work history, flags and photos. Only what it is missing is filled in. Where the drawings say something different, the unit keeps its own value unless you tick the drawing’s.</p>
+          <ul className="ub-rows">{toFinish.fills.map(fill => <li key={fill.key}>
+            <span className="ub-row-main"><strong>{fill.code}</strong>
+              <small>{fill.filled.length ? `Fills in ${fill.filled.map(field => fillWords[field]).join(", ")}` : "Nothing to fill in unless you tick a difference"}</small></span>
+            {fill.differences.map(difference => <label key={difference.field} className="ub-difference">
+              <input type="checkbox" checked={cadWins.includes(`${fill.unitId}:${difference.field}`)} disabled={!!finishing}
+                onChange={event => setCadWins(current => event.target.checked ? [...current, `${fill.unitId}:${difference.field}`]
+                  : current.filter(item => item !== `${fill.unitId}:${difference.field}`))}/>
+              <span>Use the drawing’s {fillWords[difference.field]}: {fillValue(difference.cad)} (the unit says {fillValue(difference.existing)})</span>
+            </label>)}
+          </li>)}</ul>
+        </details>}
+        {toFinish.untouched.length > 0 && <details className="ub-disclosure">
+          <summary>{toFinish.untouched.length} units on the job are not in these drawings</summary>
+          <p>Nothing happens to them: {toFinish.untouched.join(", ")}.</p>
+        </details>}
         {toFinish.units.length > 0 && <details className="ub-disclosure" open>
           <summary>{toFinish.units.length} units to add, with their numbers</summary>
           <ul className="ub-rows">{toFinish.units.map(unit => <li key={unit.key}>
@@ -673,25 +726,25 @@ export function MarkedPlanPreview({ drafts, cadSource, cadPdf, projectId, existi
               <small>{unit.floor ?? "Floor unclear"} · {unit.details.kind ? unitKindLabel(unit.details.kind) : ""}{unit.details.configuration ? ` · ${unit.details.configuration}` : ""}</small></span>
           </li>)}</ul>
         </details>}
-        {addedCount > 0 && <p role="status" className="ub-alert" data-tone="ok"><Check size={16} aria-hidden="true"/>
-          <span>{addedCount} units from this import are on the job.</span></p>}
+        {addedCount + Object.keys(filled).length > 0 && <p role="status" className="ub-alert" data-tone="ok"><Check size={16} aria-hidden="true"/>
+          <span>{[addedCount ? `${addedCount} units added` : "", Object.keys(filled).length ? `${Object.keys(filled).length} filled in` : ""].filter(Boolean).join(", ")} from this import.</span></p>}
         {finishError && <p role="alert" className="ub-alert">{finishError}</p>}
         <div className="ub-handoff">
-          {finishing ? <p role="status" className="ub-progress">Adding units to the job… {finishing.done} of {finishing.total}</p>
+          {finishing ? <p role="status" className="ub-progress">Saving to the job… {finishing.done} of {finishing.total}</p>
             : confirming ? <>
-              <div><strong>Add {toFinish.units.length} units to this job?</strong>
+              <div><strong>{finishWords[0]?.toUpperCase()}{finishWords.slice(1)} units on this job?</strong>
                 <small>The crew will see them in Plan and Workday. A unit can be edited or removed afterwards, one at a time.</small></div>
               <div className="ub-actions">
                 <button type="button" data-variant="ghost" onClick={() => setConfirming(false)}>Not yet</button>
-                <button type="button" data-variant="primary" disabled={needsAttention > 0} onClick={() => void finish()}>Add {toFinish.units.length} units</button>
+                <button type="button" data-variant="primary" disabled={needsAttention > 0} onClick={() => void finish()}>Yes, save {writes} units</button>
               </div>
             </> : <>
-              <div><strong>{toFinish.units.length ? `Finish: add ${toFinish.units.length} units to the job` : addedCount ? "This import is finished" : "Nothing to add yet"}</strong>
-                <small>{toFinish.units.length ? "Units are numbered by plan mark, such as 6-1 and 6-2."
+              <div><strong>{writes ? `Finish: ${finishWords} units on the job` : addedCount + Object.keys(filled).length ? "This import is finished" : "Nothing to add yet"}</strong>
+                <small>{writes ? "New units are numbered by plan mark, such as 6-1 and 6-2."
                   : addedCount ? "Every opening that could be defined is on the job." : "Match openings to CAD definitions first."}</small></div>
               <div className="ub-actions">
                 <button type="button" data-variant="ghost" onClick={downloadReview}><Download size={16} aria-hidden="true"/>Download review</button>
-                <button type="button" data-variant="primary" disabled={needsAttention > 0 || !toFinish.units.length} onClick={() => setConfirming(true)}>
+                <button type="button" data-variant="primary" disabled={needsAttention > 0 || !writes} onClick={() => setConfirming(true)}>
                   {finishError ? "Try again" : "Finish"}</button>
               </div>
             </>}

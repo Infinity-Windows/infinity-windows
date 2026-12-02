@@ -104,6 +104,8 @@
 .ub-rows { display: grid; }
 .ub-rows > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 14px; }
 .ub-rows > li:first-child { border-top: 0; }
+.ub-difference { flex-basis: 100%; display: flex; align-items: flex-start; gap: 8px; color: var(--text-secondary); font-size: 13px; }
+.ub-difference input { margin-top: 2px; flex: none; }
 .ub-row-main { flex: 1; min-width: 12ch; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .ub-row-main small { color: var(--muted); font-size: 13px; }
 

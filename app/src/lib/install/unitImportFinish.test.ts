@@ -46,4 +46,23 @@ describe("planImportUnits", () => {
     expect(units).toHaveLength(1);
     expect(units[0].details.floor).toBeUndefined();
   });
+
+  it("fills in a unit already on the job instead of adding it again", () => {
+    const unit = (id: string, code: string, details = {}, hasSize = true) => ({ id, code, mark: null, details, hasSize });
+    const plan = planImportUnits(
+      [opening("a", "21", null), opening("b", "21", null), opening("c", "21", null), opening("d", "2", null), opening("e", "9", null, null)],
+      ["21-1", "21-2", "2", "9", "30"],
+      [unit("u1", "21-1"), unit("u2", "21-2", { kind: "door", material: "Steel" }), unit("u3", "2", {}, false), unit("u4", "9"), unit("u5", "30")],
+      new Set(["u2:material"]),
+    );
+    expect(plan.units.map(row => row.code)).toEqual(["21-3"]);
+    expect(plan.fills.map(row => [row.code, row.filled, row.differences.map(diff => diff.field)])).toEqual([
+      ["2", ["kind", "configuration", "material", "width", "height"], []],
+      ["21-1", ["kind", "configuration", "material"], []],
+      ["21-2", ["configuration", "material"], ["kind", "material"]],
+    ]);
+    expect(plan.fills[2].details).toMatchObject({ kind: "door", material: "Aluminum", configuration: "Fixed" });
+    expect(plan.fills[0].details).toMatchObject({ width: 40, basis: "drawing" });
+    expect([plan.covered, plan.untouched, plan.leftOut]).toEqual([["9"], ["30"], []]);
+  });
 });

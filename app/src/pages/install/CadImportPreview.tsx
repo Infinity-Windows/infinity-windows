@@ -109,6 +109,10 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const rows = (openings.data ?? []).filter(row => !row.removed_at);
   // Removed units count too: a removed unit keeps its number in the job's history.
   const existingCodes = useMemo(() => (openings.data ?? []).map(row => row.opening_code), [openings.data]);
+  // What Finish may fill in instead of adding again: the units on the job now.
+  const existingUnits = useMemo(() => (openings.data ?? []).filter(row => !row.removed_at).map(row => ({
+    id: row.id, code: row.opening_code, mark: row.unit_details?.sourceMark ?? null, details: row.unit_details ?? {}, hasSize: !!unitSizeLabel(row),
+  })), [openings.data]);
   const placeholders = rows.filter(row => row.unit_details?.placeholder === true);
   const defined = rows.filter(row => row.unit_details?.placeholder !== true);
   const visible = defined.filter(row =>
@@ -657,9 +661,12 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
 
         <MarkedPlanPreview key={previewVersion} drafts={openDrafts.map(row => ({ ...row, ...edits[row.key] }))}
           cadSource={loaded?.sourceUrl} cadPdf={loaded?.pdf} projectId={projectId}
-          existingCodes={existingCodes} cadBusy={!!file && (!loaded || !!reading)}
+          existingCodes={existingCodes} existingUnits={existingUnits} cadBusy={!!file && (!loaded || !!reading)}
           step={view === "import" && stage !== "cad" ? stage : null} onStep={setStage} onSummary={setPlan}
-          onFinished={count => { setNotice(`Added ${count} units to the job.`); setView("units"); }}/>
+          onFinished={(count, filledIn) => {
+            setNotice([count ? `Added ${count} units to the job.` : "", filledIn ? `Filled in ${filledIn} units already on it.` : ""].filter(Boolean).join(" "));
+            setView("units");
+          }}/>
       </section>
     </div>
   </div>;
