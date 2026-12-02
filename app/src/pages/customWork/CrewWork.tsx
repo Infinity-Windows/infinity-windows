@@ -8,6 +8,7 @@ import type { WorkStore } from "../../lib/customWork/useWork";
 import { formatApiError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
 import { UnitEditor } from "./UnitEditor";
+import { unitSizeFacts } from "../../lib/install/unitSize";
 import { VoiceTextarea } from "../../components/voice/VoiceTextarea";
 
 export function CrewWork({ work, jobId, canRecord }: { work: WorkStore; jobId: string | null; canRecord: boolean }) {
@@ -70,7 +71,7 @@ export function CrewWork({ work, jobId, canRecord }: { work: WorkStore; jobId: s
         else setEditing(true);
       }}>{selected ? t("crewRecord.useUnit") : t("crewRecord.buildUnit")}</button>}
       {editing && <UnitEditor recordOnly jobId={job} openingId={mapped?.id} label={mapped?.opening_code} types={work.types} existingUnits={work.units} busy={busy}
-        defaults={mapped ? { type: mapped.window_types?.name ?? "Unknown", facts: { ...(mapped.window_types?.width_in ? { width_in: mapped.window_types.width_in } : {}), ...(mapped.window_types?.height_in ? { height_in: mapped.window_types.height_in } : {}) } } : undefined}
+        defaults={mapped ? { type: mapped.window_types?.name ?? "Unknown", facts: unitSizeFacts(mapped) } : undefined}
         onSave={async data => {
           if (!data.project_id || !String(data.label).trim()) { setError(t("crewRecord.identify")); return; }
           if (units.some(u => u.label.trim().toLowerCase() === String(data.label).trim().toLowerCase()) || (!data.opening_id && openings.data?.some(o => !o.removed_at && o.opening_code.trim().toLowerCase() === String(data.label).trim().toLowerCase()))) {

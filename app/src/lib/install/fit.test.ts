@@ -248,6 +248,27 @@ describe("openingReadiness", () => {
     windows: { window_type_id: "t-cas", status: "staged" },
   };
 
+  // The lists and the opening sheet judge fit from the same sizes: the
+  // unit's own (Sand Hollow 20's 1-1 is 54 1/2 wide on its drawing), not a
+  // "Mark #1" another job made at 71 1/2 (2026-12-01).
+  it("judges fit against the unit's own size before a shared catalog type", () => {
+    const r = openingReadiness({
+      ...base,
+      ro_width_in: 54.75,
+      ro_height_in: 107.75,
+      window_types: { width_in: 71.5, height_in: 23.5 },
+      unit_details: { width: 54.5, height: 107.5, basis: "drawing" },
+    });
+    expect(r.fit).toBe("fits");
+    expect(r.status).toBe("ready");
+  });
+
+  it("still judges by the catalog type when the unit has no size of its own", () => {
+    const r = openingReadiness({ ...base, unit_details: { width: 30.5, height: 50.5, basis: "rough" } });
+    expect(r.fit).toBe(openingReadiness(base).fit);
+    expect(r.fit).not.toBe(openingReadiness({ ...base, unit_details: { width: 30.5, height: 50.5, basis: "unit" } }).fit);
+  });
+
   it("treats an on_site unit as install-ready", () => {
     const r = openingReadiness({
       ...base,

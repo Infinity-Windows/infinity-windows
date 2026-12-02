@@ -1,6 +1,8 @@
 // Fit + condition gate: "never carry a window that won't go in."
 // Pure logic so it can be unit-tested and run offline.
 
+import { unitNominalSize } from "./unitSize";
+
 export type FitVerdict = "fits" | "tight" | "too_small" | "too_big" | "unknown";
 
 /**
@@ -240,6 +242,8 @@ export interface OpeningLike {
    *  select) reads as absent, which is the same as no quick check. */
   ro_quick_ok?: boolean | null;
   window_types?: { width_in: number | null; height_in: number | null } | null;
+  /** The size recorded on the unit, which beats the shared catalog type. */
+  unit_details?: { width?: number | null; height?: number | null; basis?: string | null } | null;
   windows?: { window_type_id: string; status: string } | null;
 }
 
@@ -251,9 +255,13 @@ export interface OpeningReadiness {
 
 /** Compute the ready/blocked/incomplete verdict for an opening row. */
 export function openingReadiness(o: OpeningLike): OpeningReadiness {
+  // The unit's own size, then the catalog type (unitNominalSize). No spec:
+  // the opening sheet judges fit from these same two, so a list never calls
+  // a window ready while its sheet says do not install, or the reverse.
+  const size = unitNominalSize(o);
   const fit = checkFit({
-    unitWidthIn: o.window_types?.width_in,
-    unitHeightIn: o.window_types?.height_in,
+    unitWidthIn: size.widthIn,
+    unitHeightIn: size.heightIn,
     roWidthIn: o.ro_width_in,
     roHeightIn: o.ro_height_in,
     roQuickOk: Boolean(o.ro_quick_ok),

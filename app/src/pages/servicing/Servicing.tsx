@@ -44,6 +44,7 @@ import { ServiceUnitEditor } from "./UnitEditor";
 import { ServiceTripEditor } from "./TripEditor";
 import { ServiceMediaCapture } from "./MediaCapture";
 import { ServiceTimeReview } from "./TimeReview";
+import { unitSizeFacts } from "../../lib/install/unitSize";
 import "./servicing.css";
 // A failed download says so in this view instead of taking the app down
 // (lib/pwa/lazyOptional.tsx).
@@ -181,12 +182,7 @@ export function Servicing() {
         type_label: mapped.window_types?.name ?? "",
         facts: {
           location: mapped.label ?? "",
-          ...(mapped.window_types?.width_in
-            ? { width_in: mapped.window_types.width_in }
-            : {}),
-          ...(mapped.window_types?.height_in
-            ? { height_in: mapped.window_types.height_in }
-            : {}),
+          ...unitSizeFacts(mapped),
         },
       });
   }

@@ -283,7 +283,7 @@ function PlansetUploadForm() {
           await elevationAppearancesFromDoc(doc),
         );
         let drafts = calloutsToDraftOpenings(planCallouts, [], types.data ?? []);
-        drafts = await ensureTypesFromSpecs(drafts);
+        drafts = await ensureTypesFromSpecs(drafts, projectId);
         const linked = await linkSpecsToOpenings(projectId, drafts);
         const result = await saveDraftOpenings(projectId, planset.id, drafts);
         const marks = summarizeDraftMarks(drafts);
@@ -313,7 +313,7 @@ function PlansetUploadForm() {
 
       let drafts = rowsToDraftOpenings(rows, types.data ?? []);
       setProgress("Linking marks to types…");
-      drafts = await ensureTypesFromSpecs(drafts);
+      drafts = await ensureTypesFromSpecs(drafts, projectId);
       const linked = await linkSpecsToOpenings(projectId, drafts);
       const result = await saveDraftOpenings(projectId, planset.id, drafts, { specsAuthoritative: ["vision", "deterministic", "ai"].includes(source) });
 
@@ -707,7 +707,7 @@ function PlansetUploadForm() {
       const read = await readScheduleFromDoc(doc, pages, catalog, setProgress);
       let drafts = rowsToDraftOpenings(read.rows, types.data ?? []);
       setProgress("Linking marks to types…");
-      drafts = await ensureTypesFromSpecs(drafts);
+      drafts = await ensureTypesFromSpecs(drafts, projectId);
       const linked = await linkSpecsToOpenings(projectId, drafts);
       const result = await saveDraftOpenings(projectId, ps.id, drafts, {
         specsAuthoritative: ["vision", "deterministic", "ai"].includes(read.source),

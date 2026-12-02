@@ -4,6 +4,7 @@ import { useServiceText } from "../../lib/servicing/text";
 import { CAUSES, type ServiceUnit } from "../../lib/servicing/model";
 import type { WorkUnit } from "../../lib/customWork/model";
 import type { ProjectOpening } from "../../lib/install/types";
+import { unitSizeFacts } from "../../lib/install/unitSize";
 export function ServiceUnitEditor({
   unit,
   saved,
@@ -44,12 +45,7 @@ export function ServiceUnitEditor({
         type_label: opening.window_types?.name ?? "",
         facts: {
           location: opening.label ?? "",
-          ...(opening.window_types?.width_in
-            ? { width_in: opening.window_types.width_in }
-            : {}),
-          ...(opening.window_types?.height_in
-            ? { height_in: opening.window_types.height_in }
-            : {}),
+          ...unitSizeFacts(opening),
         },
       }));
     else setValue((v) => ({ ...v, work_unit_id: null, opening_id: null }));

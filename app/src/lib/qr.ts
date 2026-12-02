@@ -76,8 +76,9 @@ export function parseQr(raw: string): QrPayload | null {
       ? { kind: "window", windowId: match[2] }
       : { kind: "location", address: match[2] };
   }
-  // Tolerate bare IDs typed by hand or from older labels.
-  if (/^W-[A-Z0-9]+-\d{4}$/i.test(text)) {
+  // Tolerate bare IDs typed by hand or from older labels. A type code can
+  // carry dashes (a job's own mark type, RICHARDSON-14: W-RICHARDSON-14-0001).
+  if (/^W-[A-Z0-9][A-Z0-9-]*-\d{4}$/i.test(text)) {
     return { kind: "window", windowId: text.toUpperCase() };
   }
   if (/^[RJSD]-[A-Z0-9]+-[A-Z]$/i.test(text)) {

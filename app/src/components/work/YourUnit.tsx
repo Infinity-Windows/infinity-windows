@@ -20,6 +20,7 @@ import { listProjects } from "../../lib/api";
 import { startOpeningWork } from "../../lib/install/api";
 import { isToolboxGateError } from "../../lib/install/installTimer";
 import { areaKey } from "../../lib/install/nextOpening";
+import { typeCodeLabel } from "../../lib/catalogTypes";
 import type { ProjectOpening } from "../../lib/install/types";
 import { useT } from "../../lib/i18n";
 import "../../lib/i18n/workCatalog";
@@ -176,7 +177,7 @@ export function YourUnit({ nextUp, locked, jobId, shift, work, now }: YourUnitPr
       <>
         <p className="ws-label">{t("work.unit.running")}</p>
         <p className="ws-unit-title">
-          {o.opening_code} <span className="ws-unit-type">{o.window_types?.type_code ?? ""}</span>
+          {o.opening_code} <span className="ws-unit-type">{typeCodeLabel(o.window_types) ?? ""}</span>
         </p>
         <p className="ws-meta">
           {o.projects?.job_code ?? ""} · {areaKey(o)}
@@ -196,7 +197,7 @@ export function YourUnit({ nextUp, locked, jobId, shift, work, now }: YourUnitPr
             {t("work.unit.nextUp")} · {reason}
           </p>
           <p className="ws-unit-title">
-            {o.opening_code} <span className="ws-unit-type">{o.window_types?.type_code ?? ""}</span>
+            {o.opening_code} <span className="ws-unit-type">{typeCodeLabel(o.window_types) ?? ""}</span>
           </p>
           <p className="ws-meta">
             {o.projects?.job_code ?? ""} · {areaKey(o)}

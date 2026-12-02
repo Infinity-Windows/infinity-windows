@@ -532,7 +532,7 @@ export function ProjectMap({ embedded = false }: { embedded?: boolean }) {
         drafts = rowsToDraftOpenings(rows, types.data ?? []);
       }
 
-      drafts = await ensureTypesFromSpecs(drafts);
+      drafts = await ensureTypesFromSpecs(drafts, projectId);
       await linkSpecsToOpenings(projectId, drafts);
       // The guard at the top of this mutation promises at least one document.
       const plansetId = draftSourcePlansetId({

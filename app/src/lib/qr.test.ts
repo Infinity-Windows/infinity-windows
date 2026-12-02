@@ -80,6 +80,13 @@ describe("qr payloads", () => {
     });
   });
 
+  it("accepts a bare window ID whose type code is a job's own mark", () => {
+    expect(parseQr("w-richardson-14-0001")).toEqual({
+      kind: "window",
+      windowId: "W-RICHARDSON-14-0001",
+    });
+  });
+
   it("accepts bare slot addresses including job staging bays", () => {
     expect(parseQr("j-smith-a")).toEqual({
       kind: "location",
