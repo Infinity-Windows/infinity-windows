@@ -286,7 +286,9 @@ export function Projects() {
       <p className="muted">
         One hub per job — warehouse pick list, opening map, and type brain.
       </p>
-      {canAdd && <IncomingMondayJobs />}
+      {/* Bringing jobs in from Monday is the office's job: supervisors and up
+          since 2026-12-04 (owner's capability map). Foremen keep New project. */}
+      {isSupervisorPlus(effectiveRole) && <IncomingMondayJobs />}
       {canAdd && (
         <div className="project-create">
           {!adding ? (

@@ -1339,8 +1339,8 @@ export function OpeningSheet() {
   // --- Shared "More" fold content (installer-os-spec.md S7, item 4) --------
   // One object, reused by every stage's own SheetMore mount and by the
   // installed-state mount — the content and its gates are identical either
-  // way; only which stage's extras show (SummonPanel/CallForHands, Block,
-  // site note) depends on which fold this is (SheetMore's own `stage` prop).
+  // way; only which stage's extras show (Block, site note) depends on which
+  // fold this is (SheetMore's own `stage` prop).
   const moreProps: Omit<SheetMoreProps, "stage" | "installed"> = {
     now,
     notes: openingNotes.data ?? [],
@@ -1393,16 +1393,6 @@ export function OpeningSheet() {
       onComplicationChange: setComplicationText,
       onSendComplication: () => complication.mutate(complicationText.trim()),
       sendingComplication: complication.isPending,
-    },
-    summon: {
-      projectId,
-      openingId,
-      openingCode: o.opening_code,
-      widthIn: nominalWidthIn,
-      heightIn: nominalHeightIn,
-      myProfileId: myProfile.data?.id ?? null,
-      myName: myProfile.data?.display_name ?? null,
-      effectiveRole: effectiveRole ?? "installer",
     },
     block: {
       open: blockOpen,
@@ -1804,7 +1794,7 @@ export function OpeningSheet() {
               }}
               flashing={flashing}
               now={now}
-              canManageFlashing={isForemanPlus(effectiveRole)}
+              canManageFlashing
               toggleFlashingPending={toggleNeedsFlashing.isPending}
               onToggleFlashing={(needs) => toggleNeedsFlashing.mutate(needs)}
               flashingBlocked={flashingBlocked}
@@ -1821,7 +1811,6 @@ export function OpeningSheet() {
               tips={tips}
               onOpenClock={clock.openClock}
               onReviewChecks={() => setStage("check")}
-              summon={moreProps.summon}
               more={moreProps}
             />
           )}
@@ -1856,7 +1845,7 @@ export function OpeningSheet() {
               onReviewChecks={() => setStage("check")}
               submitBlockedBy={submitBlockedBy}
               flashingBlocked={flashingBlocked}
-              canManageFlashing={isForemanPlus(effectiveRole)}
+              canManageFlashing
               toggleFlashingPending={toggleNeedsFlashing.isPending}
               onToggleFlashing={(needs) => toggleNeedsFlashing.mutate(needs)}
               more={moreProps}

@@ -55,7 +55,8 @@ for(const [width,language] of [[375,'en'],[390,'es'],[1280,'en']] as const) {
     await expect(description).toHaveValue('Existing job details');
     const note='Installed storefront frames.\nDelayed by missing glass. '+ 'Extra detail '.repeat(45);
     await description.fill(note);await page.getByPlaceholder('e.g. forgot to clock out').fill('Added job details');
-    await expect(page.getByRole('button',{name:'Delete punch',exact:true})).toHaveCount(0);
+    // A foreman may delete their own punch since 2026-12-04 (it was supervisors only).
+    await expect(page.getByRole('button',{name:'Delete punch',exact:true})).toHaveCount(1);
     const box=await description.boundingBox();expect(box!.width).toBeLessThan(width);expect(box!.height).toBeGreaterThan(90);
     await page.locator(".shift-editor").screenshot({path:`/tmp/forge-timecard-description-${width}-${language}.png`});
     await page.getByRole('button',{name:'Save changes',exact:true}).click();await expect(description).toHaveCount(0);

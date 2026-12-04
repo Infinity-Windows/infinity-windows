@@ -277,7 +277,8 @@ export function CustomData({ projectId }: { projectId: string }) {
               />
             </label>
           </div>
-          <button onClick={exportRows}>Export displayed time records</button>
+          {/* Supervisors and up since 2026-12-04; before that anyone could. */}
+          {roleRank(effectiveRole) >= 2 && <button onClick={exportRows}>Export displayed time records</button>}
           {filtered && (
             <p className="muted">
               Worker/date filters apply to the timeline and export. Unit

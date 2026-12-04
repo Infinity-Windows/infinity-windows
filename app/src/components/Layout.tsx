@@ -37,7 +37,6 @@ import { useRealtimeMyOpenings } from "../lib/useRealtimeOpenings";
 import { signOutOnRequest } from "../lib/signOut";
 import { ToastHost } from "./ToastHost";
 import { UndoToast } from "./UndoToast";
-import { SummonBell } from "./SummonBell";
 import { InfinityLogo } from "./brand/InfinityLogo";
 import { AppMenu } from "./nav/AppMenu";
 import { AppMenuDrawer } from "./nav/AppMenuDrawer";
@@ -396,7 +395,6 @@ export function Layout() {
     <div className="app-shell">
       <ToastHost />
       <UndoToast />
-      <SummonBell />
       <div className="app-frame">
         <aside className="app-rail" aria-label="Primary">
           {isNewDesign ? <SteelBrand /> : <Link to="/" className="rail-brand" aria-label="Forge Windows home">

@@ -3,8 +3,8 @@
 // WHY THIS EXISTS (standard-tracking-jobs grill, 2026-09-02): most of the
 // install crew reads Spanish more comfortably than English. This slice seeds the
 // CREW FLOW — the morning-to-install loop a person actually lives in on a phone:
-// the clock-in sheet, My Work, the summon strip, the install sheet's top-level
-// actions, and the photo capture sheet. It is NOT the whole app; the rest is
+// the clock-in sheet, My Work, the install sheet's top-level actions, and the
+// photo capture sheet. It is NOT the whole app; the rest is
 // slice 7. Adding a key is one entry with both languages — that is the contract:
 // every string ships in English AND Spanish from the start, never English alone
 // (CatalogEntry requires `es`, so an English-only entry will not compile).
@@ -47,9 +47,6 @@ export const SAFETY_KEYS = [
   "opening.action.signToolbox",
   "opening.action.signTalkHeading",
   "opening.action.signTalkFirst",
-  "work.toolbox.refused",
-  "work.prep.locked",
-  "work.prep.refused",
   "currentWork.signTalkFirst",
   // Wave O: the names of the safety cards themselves. A crew member reads these
   // to decide whether the card in their wallet is the one being asked for, and
@@ -82,15 +79,9 @@ export const SAFETY_KEYS = [
   "toolbox.status.refused",
   "crewclock.in.offline",
   "toolbox.wrongDay",
-  // Release 1's Start day (K1.3): the lines that tell a person the talk
-  // comes first, or that paid time already started and the talk is owed, and
-  // the lock on unit work until it is signed. Same family as
-  // clockblock.signFirst; a bilingual crew member checks them in the pilot week.
-  "work.clock.willOpenTalk",
-  "work.clock.paidFromTap",
-  "work.toolbox.finish",
-  "work.toolbox.finishHelp",
-  "work.toolbox.locked",
+  // Release 1's Work screen: the heads-up that today's talk is still
+  // unsigned. Same family as clockblock.signFirst; a bilingual crew member
+  // checks it in the pilot week.
   "work.headsUp.toolbox",
 ] as const;
 
@@ -709,111 +700,6 @@ export const CATALOG = {
     en: "Forgot the shims on the left side…",
     es: "Olvidé las cuñas del lado izquierdo…",
   },
-
-  // ---- Summon strip -----------------------------------------------------
-  "summon.a11y.live": { en: "Live summons", es: "Llamadas activas" },
-  "summon.status.expired": { en: "Expired", es: "Vencida" },
-  "summon.status.answered": { en: "You answered", es: "Respondiste" },
-  "summon.status.open": { en: "SUMMON", es: "LLAMADA" },
-  "summon.status.covered": { en: "Summon covered", es: "Llamada cubierta" },
-  "summon.action.answer": { en: "Answer", es: "Responder" },
-  "summon.action.decline": { en: "Decline", es: "Rechazar" },
-  "summon.declined": {
-    en: "Declined — it's off your screen. No points change.",
-    es: "Rechazada — ya no está en tu pantalla. Tus puntos no cambian.",
-  },
-
-  // ---- Call for hands: the job-level summon surface (slice 4) -----------
-  "callhands.button": { en: "Call for hands", es: "Pedir manos" },
-  "callhands.subtitle": {
-    en: "Ring the crew clocked into this job.",
-    es: "Llama a la cuadrilla marcada en este trabajo.",
-  },
-  "callhands.howMany": { en: "How many helpers?", es: "¿Cuántos ayudantes?" },
-  "callhands.whatFor": {
-    en: "What do you need? (optional)",
-    es: "¿Qué necesitas? (opcional)",
-  },
-  "callhands.whereAmI": {
-    en: "Where are you on the job? (optional)",
-    es: "¿Dónde estás en el trabajo? (opcional)",
-  },
-  "callhands.ring": {
-    en: "Ring the crew — need {count}",
-    es: "Llamar a la cuadrilla — necesito {count}",
-  },
-  "callhands.ringing": { en: "Ringing the crew…", es: "Llamando a la cuadrilla…" },
-  "callhands.liveHeader": {
-    en: "Call for hands — {count}/{needed}",
-    es: "Pedir manos — {count}/{needed}",
-  },
-  "callhands.answeredWord": { en: "answered", es: "respondieron" },
-  "callhands.coveredWord": { en: "covered", es: "cubierto" },
-  "callhands.end": { en: "End call", es: "Terminar llamada" },
-  "callhands.answer": {
-    en: "Answer — help out (+10 pts)",
-    es: "Responder — ayudar (+10 pts)",
-  },
-  "callhands.joining": { en: "Joining…", es: "Uniéndote…" },
-  "callhands.cantHelp": { en: "Can't help", es: "No puedo ayudar" },
-  "callhands.cantHelpNoted": {
-    en: "Can't help — noted",
-    es: "No puedo ayudar — anotado",
-  },
-  "callhands.sayingSo": { en: "Saying so…", es: "Avisando…" },
-  "callhands.complete": {
-    en: "Complete — back to my work",
-    es: "Listo — volver a mi trabajo",
-  },
-  "callhands.stamping": { en: "Stamping…", es: "Registrando…" },
-  "callhands.cantMakeIt": {
-    en: "Can't make it — give my seat back",
-    es: "No puedo ir — libera mi lugar",
-  },
-  "callhands.backingOut": { en: "Backing out…", es: "Retirándote…" },
-  "callhands.cantCome": { en: "Can't come:", es: "No pueden venir:" },
-  "callhands.onTheWay": { en: "on the way", es: "en camino" },
-  "callhands.done": { en: "done", es: "listo" },
-  "callhands.backedOut": { en: "backed out", es: "se retiró" },
-  "callhands.helperMin": {
-    en: "{count} helper-min total",
-    es: "{count} min de ayuda en total",
-  },
-  "callhands.lockedViewAs": {
-    en: "You're viewing as someone else — these buttons act as your real account, so they're off.",
-    es: "Estás viendo como otra persona — estos botones actúan como tu cuenta real, así que están desactivados.",
-  },
-
-  // ---- Call for hands: reach-further picker (job-level-summons slice 4) --
-  "callhands.reach.title": {
-    en: "Reach more people",
-    es: "Llamar a más personas",
-  },
-  "callhands.reach.hint": {
-    en: "The crew clocked into this job already gets the call. Add anyone else here.",
-    es: "La cuadrilla marcada en este trabajo ya recibe la llamada. Agrega aquí a cualquier otra persona.",
-  },
-  "callhands.reach.onClockNow": {
-    en: "On the clock now",
-    es: "En turno ahora",
-  },
-  "callhands.reach.onJob": { en: "on {job}", es: "en {job}" },
-  "callhands.reach.offClock": { en: "off the clock", es: "fuera de turno" },
-  "callhands.reach.search": {
-    en: "Search anyone by name",
-    es: "Buscar a cualquiera por nombre",
-  },
-  "callhands.reach.add": { en: "Add", es: "Agregar" },
-  "callhands.reach.remove": { en: "Remove", es: "Quitar" },
-  "callhands.reach.nobodyElse": {
-    en: "Nobody else is on the clock right now — search a name to add anyone.",
-    es: "Nadie más está en turno ahora — busca un nombre para agregar a cualquiera.",
-  },
-  "callhands.reach.chosen": {
-    en: "Also ringing ({count})",
-    es: "También llamando ({count})",
-  },
-  "callhands.reach.someone": { en: "Someone", es: "Alguien" },
 
   // ---- Opening / install sheet: top-level actions -----------------------
   "opening.action.clockIn": { en: "Clock in", es: "Marcar entrada" },
@@ -2420,11 +2306,6 @@ export const CATALOG = {
   "capture.tile.galleryHint": {
     en: "Browse the photo & receipt library",
     es: "Explora las fotos y los recibos",
-  },
-  "capture.tile.scan": { en: "Scan a unit", es: "Escanear una unidad" },
-  "capture.tile.scanHint": {
-    en: "Look up a unit by its QR/ID",
-    es: "Busca una unidad por su QR o ID",
   },
 
   // After a photo queues.
@@ -4245,8 +4126,8 @@ export const CATALOG = {
   "supplies.subtitle": { en: "Find it, take it, log it — three taps.", es: "Encuéntralo, tómalo, regístralo — tres toques." },
   "supplies.warehouse": { en: "Warehouse", es: "Almacén" },
   "supplies.howItWorks": {
-    en: "Every supply has one home spot, so you always know where to go. Tap Take, say how many and which job — that's the whole log. The count is an estimate, not a promise: it drops when people take, and counting the shelf is what sets it right. Foremen can still request material for a job ahead of time under Request, and a take that matches a request ticks it off on its own.",
-    es: "Cada suministro tiene un lugar fijo, así siempre sabes a dónde ir. Toca Tomar, di cuántos y para qué trabajo — eso es todo el registro. El conteo es un estimado, no una promesa: baja cuando la gente toma, y contar el estante es lo que lo corrige. Los capataces todavía pueden solicitar material para un trabajo por adelantado en Solicitar, y una toma que coincide con una solicitud la marca sola.",
+    en: "Every supply has one home spot, so you always know where to go. Tap Take, say how many and which job — that's the whole log. The count is an estimate, not a promise: it drops when people take, and counting the shelf is what sets it right. Anyone can still request material for a job ahead of time under Request, and a take that matches a request ticks it off on its own.",
+    es: "Cada suministro tiene un lugar fijo, así siempre sabes a dónde ir. Toca Tomar, di cuántos y para qué trabajo — eso es todo el registro. El conteo es un estimado, no una promesa: baja cuando la gente toma, y contar el estante es lo que lo corrige. Cualquiera todavía puede solicitar material para un trabajo por adelantado en Solicitar, y una toma que coincide con una solicitud la marca sola.",
   },
   "supplies.onTheShelf": { en: "On the shelf", es: "En el estante" },
   "supplies.searchPlaceholder": { en: "Search supplies — caulk, screws…", es: "Buscar suministros — sellador, tornillos…" },
@@ -5221,10 +5102,8 @@ export const CATALOG = {
   "storage.sendToSite.nothingLeft": { en: "Nothing of {job} is left in the warehouse.", es: "No queda nada de {job} en el almacén." },
   "storage.sendToSite.moveToBoneyard": { en: "Move leftovers to the Boneyard", es: "Mover lo que sobra al Boneyard" },
   "storage.sendToSite.finalizeHintLead": { en: "Close this job's material story; it moves to warehouse history", es: "Cerrar la historia de material de este trabajo; se mueve al historial del almacén" },
-  "storage.sendToSite.finalizeHintNotLead": { en: "A foreman or above finalizes", es: "Un capataz o superior finaliza" },
   "storage.sendToSite.finalizing": { en: "Finalizing…", es: "Finalizando…" },
   "storage.sendToSite.finalizeButton": { en: "Unit Movement Finalized", es: "Movimiento de unidades finalizado" },
-  "storage.sendToSite.foremanFinalizes": { en: "A foreman or above finalizes a job.", es: "Un capataz o superior finaliza un trabajo." },
   "storage.sendToSite.openLedger": { en: "Open {job}'s materials ledger", es: "Abrir el registro de materiales de {job}" },
 
   // pages/storage/ContainerViewer.tsx
@@ -5366,6 +5245,7 @@ export const CATALOG = {
   "ask.report.openJob": { en: "Open job", es: "Abrir obra" },
   "ask.report.snapshot": { en: "Snapshot:", es: "Datos al:" },
   "ask.report.self": { en: "Your time", es: "Tus horas" },
+  "ask.report.yourHours": { en: "Your hours on this job", es: "Tus horas en esta obra" },
   "ask.report.team": { en: "Permitted crew time", es: "Horas del equipo autorizado" },
   "ask.report.counts": { en: "People: {people} · Finished entries: {entries}", es: "{people} personas · {entries} registros terminados" },
   "ask.report.scopePeople": { en: "People:", es: "Personas:" },
@@ -5531,8 +5411,16 @@ export const CATALOG = {
   "sheet.more": { en: "More", es: "Más" },
   "opening.action.flashingOwed": {
     en: "This unit needs flashing before you can start",
-    es: "Esta unidad necesita calafateo antes de poder empezar",
+    es: "Esta unidad necesita tapajuntas antes de poder empezar",
   },
+  // The needs-flashing switch on the unit sheet. Any crew member sets and
+  // clears it (2026-12-04).
+  "opening.flashing.label": { en: "Flashing", es: "Tapajuntas" },
+  "opening.flashing.required": { en: "required before install", es: "necesario antes de instalar" },
+  "opening.flashing.notRequired": { en: "not needed on this unit", es: "no hace falta en esta unidad" },
+  "opening.flashing.undecided": { en: "not decided for this unit", es: "sin decidir para esta unidad" },
+  "opening.flashing.set": { en: "Needs flashing", es: "Necesita tapajuntas" },
+  "opening.flashing.clear": { en: "Doesn't need flashing", es: "No necesita tapajuntas" },
   "vehicles.scheduledBySupervisor": { en: "This vehicle is booked on the crew schedule. Ask a supervisor to change it.", es: "Este vehículo está reservado en el horario del equipo. Pídele a un supervisor que lo cambie." },
 
   "workflow.changes": { en: "Changes since the last publication", es: "Cambios desde la última publicación" },

@@ -31,6 +31,8 @@ export interface TimeReportArtifact {
 export interface JobSummaryArtifact {
   kind: 'job_summary'; id: string; generatedAt: string;
   project: { id: string; name: string; job_code: string; status: string };
+  /** 'self': labor is the asker's own hours on the job and targets are left out (installers). */
+  accessScope: 'self' | 'team';
   labor: ReportTotal;
   targets: { projected_hours: number | null; goal_hours: number | null; square_feet: number | null } | null;
   stages: Array<{ stage_key: string; completed: boolean; note: string; updated_at: string }>;
@@ -158,7 +160,7 @@ export const REPORTING_TOOLS: AnthropicToolDef[] = [
     from: { type: ['string','null'], description: 'Inclusive YYYY-MM-DD clock-in day; null for all time.' }, through: { type: ['string','null'], description: 'Inclusive last day; null with from for all time.' },
     profileIds: nullableIds, projectIds: nullableIds, groupBy: { type: 'string', enum: ['employee','job','day'] }, includeProjects: { type: 'boolean', description: 'False for daily employee payroll reports without projects.' },
   }, required: ['from','through','profileIds','projectIds','groupBy','includeProjects'], additionalProperties: false } },
-  { name: 'get_job_summary', description: 'Read a resolved active or completed job, all its labor, recorded stages, labor targets and the most recent daily logs. Produces a job summary card. Foreman or above only. Missing sources are explicit; hours consumed are not percent installed.', input_schema: { type: 'object', properties: { projectId: { type: 'string' } }, required: ['projectId'], additionalProperties: false } },
+  { name: 'get_job_summary', description: 'Read a resolved active or completed job: recorded stages, the most recent daily logs, and labor. A foreman or above gets all labor on the job and its labor targets; an installer gets only their own hours on the job and no targets, so say "your hours" to them. Produces a job summary card. Missing sources are explicit; hours consumed are not percent installed.', input_schema: { type: 'object', properties: { projectId: { type: 'string' } }, required: ['projectId'], additionalProperties: false } },
 ];
 export const REPORTING_SYSTEM_PROMPT = `
 You can now produce actual hours reports, downloadable timecards, and job summaries through tools.

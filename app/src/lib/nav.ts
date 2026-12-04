@@ -21,7 +21,6 @@ import {
   LayoutGrid,
   ListChecks,
   Package,
-  PenTool,
   Plane,
   Receipt as ReceiptIcon,
   ShieldCheck,
@@ -488,6 +487,10 @@ export interface MenuSection {
  * "Company" and "Tools" lists are split into small, scannable hubs (Problems &
  * quality / Fleet / People / Learning / AI) so nothing runs past ~6 rows. Every
  * destination and its role gate are preserved; this is grouping only.
+ *
+ * Retired from the menu, not from the app (owner's feature review, 2026-12-02):
+ * Studio and Memo review lost their rows. Their routes still open, so a
+ * bookmark works and putting a row back is one line.
  */
 const MENU_DEF: MenuSection[] = [
   {
@@ -501,7 +504,6 @@ const MENU_DEF: MenuSection[] = [
       { to: "/projects", label: "Jobs", Icon: LayoutGrid },
       // canAccess gates this to supervisor+ (owner ask, 2026-08-26).
       { to: "/jobs/history", label: "Job history", Icon: LayoutGrid },
-      { to: "/studio", label: "Studio", Icon: PenTool },
       { to: "/data", label: "Data", labelKey: "nav.item.data", Icon: Database },
       { to: "/summary", label: "Summary", labelKey: "nav.item.summary", Icon: Database },
       { to: "/photos", label: "Photos & receipts", Icon: Camera },
@@ -593,7 +595,6 @@ const MENU_DEF: MenuSection[] = [
       { to: "/learn", label: "Learn", Icon: BookOpen },
       { to: "/learning/time", label: "Learning time", Icon: Clock },
       { to: "/points", label: "Points", Icon: Trophy },
-      { to: "/review", label: "Memo review", Icon: ClipboardList },
       { to: "/safety", label: "Safety", Icon: ShieldCheck },
     ],
   },

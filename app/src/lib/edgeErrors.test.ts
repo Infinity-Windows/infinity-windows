@@ -6,7 +6,7 @@ import { edgeFunctionMessage } from "./edgeErrors";
  *
  * supabase-js turns any non-2xx from an edge function into an error whose
  * message is the fixed string below and drops the response body — so every
- * refusal monday-sync writes in plain English ("Only a foreman or above can
+ * refusal monday-sync writes in plain English ("Only a supervisor or above can
  * bring files in from Monday.") was arriving on an office screen as machine
  * noise. The body is on `error.context`; this is the unwrap.
  */
@@ -22,9 +22,9 @@ function httpError(body: unknown): Error & { context: { json: () => Promise<unkn
 describe("edgeFunctionMessage", () => {
   it("digs the server's own sentence out of the body", async () => {
     const said = await edgeFunctionMessage(
-      httpError({ ok: false, error: "Only a foreman or above can bring files in from Monday." }),
+      httpError({ ok: false, error: "Only a supervisor or above can bring files in from Monday." }),
     );
-    expect(said).toBe("Only a foreman or above can bring files in from Monday.");
+    expect(said).toBe("Only a supervisor or above can bring files in from Monday.");
   });
 
   it("gets the one the office needs before the migration lands", async () => {

@@ -16,13 +16,13 @@ describe("the Work screen's lazy phrasebook", () => {
   });
 
   it("registers itself into the live catalog on load, so t() finds it", () => {
-    expect(translate(CATALOG, "en", "work.clock.startDay")).toBe("Start day");
-    expect(translate(CATALOG, "es", "work.clock.startDay")).toBe("Iniciar el día");
+    expect(translate(CATALOG, "en", "work.lead.jobs")).toBe("Jobs");
+    expect(translate(CATALOG, "es", "work.lead.jobs")).toBe("Trabajos");
     expect(translate(CATALOG, "es", "work.headsUp.photo.many", { n: 3 })).toContain("3 fotos");
   });
 
-  it("keeps the Start day safety lines on the bilingual-review list", () => {
-    for (const key of ["work.clock.willOpenTalk", "work.clock.paidFromTap", "work.toolbox.locked", "work.headsUp.toolbox", "work.prep.locked", "work.prep.refused"]) {
+  it("keeps the toolbox heads-up on the bilingual-review list", () => {
+    for (const key of ["work.headsUp.toolbox"]) {
       expect(SAFETY_KEYS as readonly string[]).toContain(key);
       expect(key in WORK_CATALOG).toBe(true);
     }

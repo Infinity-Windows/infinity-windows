@@ -47,7 +47,7 @@ import {
   extractCadDetailPages,
   splitCalloutsByFloorPlan,
 } from "../../lib/install/planDetails";
-import { isForemanPlus, type Planset, type PlansetKind } from "../../lib/install/types";
+import { isSupervisorPlus, type Planset, type PlansetKind } from "../../lib/install/types";
 import { claimUnsavedWork } from "../../lib/pwa/unsavedWork";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
 import { useT } from "../../lib/i18n";
@@ -108,7 +108,9 @@ function PlansetUploadForm() {
 
   const t = useT();
   const { effectiveRole } = useEffectiveRole();
-  const isLead = isForemanPlus(effectiveRole);
+  // Getting files from Monday is supervisors and up since 2026-12-04 (owner's
+  // capability map); monday-sync refuses a foreman the same way.
+  const canMonday = isSupervisorPlus(effectiveRole);
   // Which Monday file the office is pointing at each slot, and which pull is
   // running. Keyed by asset id; seeded from the guesser as the list renders.
   const [mondayKinds, setMondayKinds] = useState<Record<string, MondayFileKind>>({});
@@ -149,12 +151,12 @@ function PlansetUploadForm() {
   const mondayJob = useQuery({
     queryKey: ["mondayJobForProject", projectId],
     queryFn: () => mondayJobForProject(projectId),
-    enabled: isLead && !!projectId,
+    enabled: canMonday && !!projectId,
   });
   const documentAssetIds = useQuery({
     queryKey: ["jobDocumentAssetIds", projectId],
     queryFn: () => jobDocumentAssetIds(projectId),
-    enabled: isLead && !!projectId,
+    enabled: canMonday && !!projectId,
   });
 
   const building = (plansets.data ?? []).filter(
@@ -766,7 +768,7 @@ function PlansetUploadForm() {
    * appearing on Monday is a thing to be TOLD about, never a thing that quietly
    * lands on a job.
    */
-  const allMondayFiles = isLead ? filesOnMonday(mondayJob.data ?? { files: null }) : [];
+  const allMondayFiles = canMonday ? filesOnMonday(mondayJob.data ?? { files: null }) : [];
   const newMondayAssetIds = new Set(
     filesNewOnMonday(allMondayFiles, [
       ...(plansets.data ?? []).map((ps) => ps.source_asset_id),

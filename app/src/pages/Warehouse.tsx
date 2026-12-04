@@ -81,6 +81,10 @@ export function Warehouse() {
   const qc = useQueryClient();
   const { effectiveRole } = useEffectiveRole();
   const supervisor = isSupervisorPlus(effectiveRole);
+  // The yard's shape is a foreman's call since 2026-12-04 (owner's capability
+  // map): adding a container, its posters, and turning a bay off. Installers
+  // keep every everyday warehouse action. save_storage_container agrees.
+  const lead = isForemanPlus(effectiveRole);
   const { counts: outbox } = useOutbox();
   const [searchParams] = useSearchParams();
   const initialQuery = searchParams.get("q") ?? undefined;
@@ -290,7 +294,7 @@ export function Warehouse() {
               {t("warehouse.page.baysLabel")}<b>{yard.bays.length}</b>
             </button>
           </div>
-          <div className="wh-actions">
+          {lead && <div className="wh-actions">
             <button
               className="button-like"
               disabled={posters.isPending || boxes.length === 0}
@@ -303,7 +307,7 @@ export function Warehouse() {
             >
               {t("warehouse.page.allPosters")}
             </button>
-          </div>
+          </div>}
         </div>
         <p className="muted yard-summary">
           {!ready ? t("warehouse.page.loadingYard") : yardView === "bays" ? baysSummary(yard.bays, t) : yardSummary(yard.boxes, t)}
@@ -312,10 +316,10 @@ export function Warehouse() {
           <Bays
             bays={yard.bays}
             busyId={turnOff.isPending ? turnOff.variables?.id ?? null : null}
-            onTurnOff={(b) => turnOff.mutate(b)}
+            onTurnOff={lead ? (b) => turnOff.mutate(b) : undefined}
           />
         ) : (
-          <Yard tiles={yard.boxes} onAdd={() => setNewContainer(true)} />
+          <Yard tiles={yard.boxes} onAdd={lead ? () => setNewContainer(true) : undefined} />
         )}
         {packages.isError && <p className="error">{formatApiError(packages.error)}</p>}
       </section>

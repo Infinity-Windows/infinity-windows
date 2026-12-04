@@ -95,7 +95,7 @@ test("a URL for a hidden data-only feature lands back on the tracking job's hub"
   await expect(page).toHaveURL(bare);
 });
 
-test("a data job is unchanged — it keeps Maps Interactive and reaches its flash run", async ({
+test("a data job keeps its data tabs, opens Maps Interactive and Dispatch from a link, and reaches its flash run", async ({
   page,
 }) => {
   await useSupabaseFixtures(page, { role: "foreman" });
@@ -103,9 +103,18 @@ test("a data job is unchanged — it keeps Maps Interactive and reaches its flas
   await page.goto(`/projects/${DATA_ID}`);
 
   const tabs = page.locator(".hub-tabs");
-  await expect(tabs.getByText("Maps Interactive", { exact: true })).toBeVisible();
-  await expect(tabs.getByText("Dispatch", { exact: true })).toBeVisible();
+  await expect(tabs.getByText("Brain", { exact: true })).toBeVisible();
   await expect(tabs.getByText("Warehouse", { exact: true })).toBeVisible();
+
+  // Maps Interactive and Dispatch have no tab button any more (owner's feature
+  // review, 2026-12-02), but a link to either still opens on a data job —
+  // unlike the tracking job above, where the same link is stripped.
+  await expect(tabs.getByText("Maps Interactive", { exact: true })).toHaveCount(0);
+  await expect(tabs.getByText("Dispatch", { exact: true })).toHaveCount(0);
+  await page.goto(`/projects/${DATA_ID}?tab=maps-interactive`);
+  await expect(page).toHaveURL(/[?&]tab=maps-interactive/);
+  await page.goto(`/projects/${DATA_ID}?tab=dispatch`);
+  await expect(page).toHaveURL(/[?&]tab=dispatch/);
 
   // The flash run route is NOT redirected for a data job.
   await page.goto(`/projects/${DATA_ID}/flash-run`);
@@ -161,8 +170,10 @@ test("Build this out promotes a tracking job and reveals its data screens", asyn
   // Back on the hub, the job now shows the data-heavy tabs it was hiding.
   await page.goto(`/projects/${TRACKING_ID}`);
   const tabs = page.locator(".hub-tabs");
-  await expect(tabs.getByText("Maps Interactive", { exact: true })).toBeVisible();
-  await expect(tabs.getByText("Dispatch", { exact: true })).toBeVisible();
+  await expect(tabs.getByText("Brain", { exact: true })).toBeVisible();
+  // A link to the map, stripped while the job was tracking-only, now opens.
+  await page.goto(`/projects/${TRACKING_ID}?tab=maps-interactive`);
+  await expect(page).toHaveURL(/[?&]tab=maps-interactive/);
   // And the flash run, once guarded, now renders instead of redirecting.
   await page.goto(`/projects/${TRACKING_ID}/flash-run`);
   await expect(page).toHaveURL(new RegExp(`/projects/${TRACKING_ID}/flash-run$`));

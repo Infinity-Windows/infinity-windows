@@ -65,6 +65,9 @@ interface PunchCardProps {
 export function PunchCard({ shift: s, isLead, isSup, canEdit = false, projects, costCodes, reject }: PunchCardProps) {
   const t = useT();
   const qc = useQueryClient();
+  // Deleting and restoring a punch: supervisors, and since 2026-12-04 a
+  // foreman wherever they can already edit the card (installers, themselves).
+  const canVoid = isSup || (isLead && canEdit);
   const [editing, setEditing] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -205,7 +208,7 @@ export function PunchCard({ shift: s, isLead, isSup, canEdit = false, projects, 
                 : t("timecard.removed")}
               {removedReason && t("timecard.removedReason", { reason: removedReason })}
             </span>
-            {isSup && (
+            {canVoid && (
               <button
                 className="button-like"
                 style={{ marginLeft: 8, fontSize: 11, padding: "1px 8px" }}
@@ -304,7 +307,7 @@ export function PunchCard({ shift: s, isLead, isSup, canEdit = false, projects, 
             profileId={s.profile_id}
             projects={projects}
             costCodes={costCodes}
-            canDelete={isSup}
+            canDelete={canVoid}
             onDone={() => setEditing(false)}
           />
         )}

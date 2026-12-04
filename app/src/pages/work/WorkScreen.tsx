@@ -1,21 +1,15 @@
 import { ClockReadNotice } from "../../components/clock/ClockReadNotice";
 import { useWorkdayPreview } from "../installerPilot/workdayPreview";
-// Work — the new front door (crew redesign Release 1, K1.2, owner-approved
-// 2026-09-23). One screen, one job: "clocked in? where? what's next?"
+// Work — the new front door (crew redesign Release 1, owner-approved
+// 2026-09-23), which since the Workday release is the Workday for every role.
 //
-// Top to bottom, in the order the spec settled (Q2): the clock strip with
-// its one big button (Start day, K1.3) → Today / Next up (the classic
-// CrewStartBar, upgraded) → your unit (running, or Next up from plan
-// openings and saved units, or a blank New unit only when nothing matches —
-// K1.4) → heads-ups when there are any (K1.9) → four quick buttons → for
-// leads, the Jobs row (K1.1) where Release 3's crew summary will sit. Items
-// 1–3 fit a 375×667 screen above the bar without scrolling; the Playwright
-// spec measures it.
-//
-// Every role lands here in the new design — installers, foremen, and the
-// supervisors and owners who used to land on Heartbeat, which is one tap
-// away as Overview and still in More (K1.1: "nothing is removed, only
-// moved"). Every write goes through the same paths the classic screens use.
+// Installers, foremen, supervisors and owners all get the same body: the job
+// for today, its scopes and plans, company work, and heads-ups when there are
+// any. Leads also get the Jobs row. Everyone picks a job from the project
+// dropdown, so there is no separate Browse jobs link (Matt, 2026-12-04). The older
+// lead layout (clock strip, Today card, Your unit, quick buttons) was retired
+// 2026-12-04 at the owner's call, so the office sees what the crew sees.
+// Every write goes through the same paths the classic screens use.
 //
 // Lazy, like every other screen that is not the classic shell: the entry
 // chunk has a budget and this file's strings register themselves from its
@@ -23,37 +17,24 @@ import { useWorkdayPreview } from "../installerPilot/workdayPreview";
 
 import { CalendarDays } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClockStrip } from "../../components/work/ClockStrip";
 import { HeadsUps } from "../../components/work/HeadsUps";
 import { LeadRow } from "../../components/work/LeadRow";
-import { QuickButtons } from "../../components/work/QuickButtons";
-import { TodayCard } from "../../components/work/TodayCard";
-import { UnitContributors } from "../../components/work/UnitContributors";
-import { YourUnit } from "../../components/work/YourUnit";
-import { LiveSummonsStrip } from "../../components/install/LiveSummonsStrip";
-import { CrewGoalCard } from "../../components/projects/CrewGoalCard";
 import { formatApiError } from "../../lib/errors";
 import { prepareWorkdayDestination, workdayProjectQuery } from "../../lib/installerWorkflow/workdayProject";
 import { openClockGlobally, useClock } from "../../lib/clockContext";
-import { getCompanySettings } from "../../lib/companySettings";
-import { listProjectsAnyStatus } from "../../lib/api";
 import { useWork } from "../../lib/customWork/useWork";
 import { CompanyWork } from "../../components/work/CompanyWork";
 import { JobPlansButton } from "../../components/work/JobPlansButton";
 import { JobScopes } from "../../components/work/JobScopes";
 import { useT } from "../../lib/i18n";
 import { useLanguage } from "../../lib/i18n";
-import { useDesign } from "../../lib/design/context";
 import "../../lib/i18n/workCatalog";
-import { getMyProfile, listMyOpeningsAllJobs, listOpenings } from "../../lib/install/api";
-import { blockedUnits, listSessionsForOpenings } from "../../lib/install/sessions";
+import { getMyProfile, listOpenings } from "../../lib/install/api";
 import { subscribeSyncListeners } from "../../lib/install/installOutbox";
 import { isForemanPlus } from "../../lib/install/types";
 import { subscribe as subscribeOutbox } from "../../lib/offline/outbox";
 import { listQcQueue } from "../../lib/ops";
-import { paidTimeRuleActive } from "../../lib/paidTimeRule";
 import { useSafeSurface } from "../../lib/pwa/useSafeSurface";
 import { listMyPublished } from "../../lib/schedule/api";
 import { addDaysISO } from "../../lib/schedule/dates";
@@ -63,8 +44,7 @@ import { useViewAsRole } from "../../lib/viewAsRoleContext";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
 import { headsUps } from "../../lib/work/headsUps";
 import { pendingWorkPhotos } from "../../lib/work/pendingWorkPhotos";
-import { chooseNextUp } from "../../lib/work/nextUp";
-import { unitWorkLocked, type StartDayInput } from "../../lib/work/startDay";
+import type { StartDayInput } from "../../lib/work/startDay";
 import { myPublishedInWindow, pickTodayEntries } from "../../lib/work/today";
 import { WorkdayJobs } from "./WorkdayJobs";
 import { WorkdayProject } from "../installerPilot/NativeInstallerDay";
@@ -85,17 +65,17 @@ export const SCHEDULE_WINDOW_DAYS = 7;
 export function WorkScreen() {
   const t = useT();
   const es = useLanguage().lang === "es";
-  const steel = useDesign().design === "new";
   // The Work landing holds nothing unsaved of its own — every sheet on it
   // claims itself — so the automatic update may apply here (safeSurface.ts).
   useSafeSurface();
   const queryClient = useQueryClient();
   const { effectiveRole } = useEffectiveRole();
   const { previewPerson, previewRole } = useViewAsRole();
-  // Foremen do the same work as installers, so they get the same Workday:
-  // its timer, break and clock out, and their own planned units (Matt,
-  // 2026-11-21). `installer` here means "works units", not the role alone.
-  const installer = effectiveRole === "installer" || effectiveRole === "foreman";
+  // Every role gets the same Workday: its timer, break and clock out, and
+  // their own planned units. Foremen joined installers on 2026-11-21, and
+  // supervisors and owners on 2026-12-04, so they see and work with what the
+  // crew does (Ammon, 2026-12-02). The older lead screen, with its saved units
+  // and Add contributors, went with that. Leads keep LeadRow.
   const preview = Boolean(previewPerson || previewRole);
   const simulator = useWorkdayPreview(`work:${previewPerson?.id ?? previewRole ?? "self"}`);
   const [switchError, setSwitchError] = useState("");
@@ -140,19 +120,19 @@ export function WorkScreen() {
   const upcomingSchedule = useQuery({
     queryKey: ["workSchedule", upcomingFor, today, planThrough],
     queryFn: () => listMyPublished(upcomingFor!, today, planThrough),
-    enabled: installer && Boolean(upcomingFor),
+    enabled: Boolean(upcomingFor),
     refetchInterval: 60_000,
   });
   const installerPlan = useQuery({
     queryKey: ["myInstallerPlan", profileId, today, planThrough, undefined],
     queryFn: () => readMyPlanWindow(today, planThrough),
-    enabled: installer && !preview && Boolean(profileId),
+    enabled: !preview && Boolean(profileId),
     refetchInterval: 15000,
     retry: false,
   });
   const previewPlan = useQuery({
     queryKey: ["previewInstallerJobs", previewPerson?.id, today, planThrough],
-    enabled: installer && Boolean(previewPerson),
+    enabled: Boolean(previewPerson),
     queryFn: async () => {
       // The person's real published Plan, read only: every job whose Plan
       // names them, QA login or not. It used to read the test jobs alone, so
@@ -197,88 +177,22 @@ export function WorkScreen() {
   const plannedJobs = [...jobChoices.values()].sort((a, b) => a.start - b.start || a.job_code.localeCompare(b.job_code));
   const scheduledDestinationIds = plannedJobs.slice(0, 4).map(job => job.id).join(",");
   useEffect(() => {
-    if (!installer || preview || !profileId || !navigator.onLine || !scheduledDestinationIds) return;
+    if (preview || !profileId || !navigator.onLine || !scheduledDestinationIds) return;
     for (const project of scheduledDestinationIds.split(","))
       void queryClient.prefetchQuery(workdayProjectQuery(profileId, project));
-  }, [installer, preview, profileId, queryClient, scheduledDestinationIds]);
-  const plannedJob = plannedJobs[0];
-  const todayJobId = installer ? plannedJob?.id ?? null : pick.day === today ? (pick.entries.find((e) => e.project_id)?.project_id ?? null) : null;
-  const jobId = shift?.project_id ?? todayJobId;
-  const jobEntry = pick.entries.find((e) => e.project_id === jobId) ?? null;
-  const jobLabel = shift?.projects
-    ? `${shift.projects.job_code} · ${shift.projects.name}`
-    : plannedJob ? `${plannedJob.job_code} · ${plannedJob.name}`
-    : jobEntry?.project
-      ? `${jobEntry.project.job_code} · ${jobEntry.project.name}`
-      : null;
-
-  // The morning gate: today's talk, whether it is signed, and the rule.
+  }, [preview, profileId, queryClient, scheduledDestinationIds]);
+  // The morning gate: today's talk and whether it is signed.
   const todayTalk = useTodayTalk();
   const toolboxDone = useToolboxToday(profileId);
-  const settings = useQuery({ queryKey: ["companySettings"], queryFn: getCompanySettings });
   const gate: StartDayInput = {
     talkExists: todayTalk.isSuccess ? todayTalk.data !== null : null,
     // A signature saved on this phone counts while it waits for Forge, even
     // when sending needs attention. The refusal stays visible on the status
     // line; server-side work gates remain authoritative once online.
     signedToday: toolboxDone.isSuccess ? Boolean(toolboxDone.data) : null,
-    ruleActive: paidTimeRuleActive(settings.data, today),
   };
-  const locked = unitWorkLocked(gate);
 
-  // Units: my plan openings everywhere, the job's openings for "available",
-  // session blocks so a blocked unit is never recommended, and custom work.
   const work = useWork();
-  const recentUnits = useMemo(() => work.units
-    .filter((unit) => unit.created_by === profileId)
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-    .slice(0, 4), [work.units, profileId]);
-  const unitJobs = useQuery({
-    queryKey: ["projectsAll"],
-    queryFn: listProjectsAnyStatus,
-    enabled: recentUnits.length > 0,
-  });
-  const myOpenings = useQuery({
-    queryKey: ["myOpenings", profileId],
-    queryFn: () => listMyOpeningsAllJobs(profileId!),
-    enabled: Boolean(profileId) && !installer,
-  });
-  const jobOpenings = useQuery({
-    queryKey: ["openings", jobId],
-    queryFn: () => listOpenings(jobId!),
-    enabled: Boolean(jobId),
-  });
-  const openIds = useMemo(
-    () => (myOpenings.data ?? []).filter((o) => o.status !== "installed").map((o) => o.id),
-    [myOpenings.data],
-  );
-  const blockSessions = useQuery({
-    queryKey: ["myOpeningBlocks", openIds.join(",")],
-    queryFn: () => listSessionsForOpenings(openIds),
-    enabled: openIds.length > 0,
-  });
-  const blockedIds = useMemo(
-    () => new Set(blockedUnits(blockSessions.data ?? []).map((b) => b.openingId)),
-    [blockSessions.data],
-  );
-  const nextUp = useMemo(
-    () =>
-      chooseNextUp({
-        userId: profileId ?? "",
-        now,
-        jobId,
-        myOpenings: myOpenings.data ?? [],
-        jobOpenings: jobOpenings.data ?? [],
-        blockedIds,
-        units: work.units,
-        sessions: work.sessions,
-        active: work.active,
-      }),
-    // `now` ticks every second; the choice only moves on the minute-scale
-    // facts (a stale start), so recompute on the units and sessions.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [profileId, jobId, myOpenings.data, jobOpenings.data, blockedIds, work.units, work.sessions, work.active],
-  );
 
   // Heads-ups: the photo queue (re-read whenever the outbox changes) and, for
   // leads, the QC queue. Both degrade to nothing.
@@ -317,13 +231,6 @@ export function WorkScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [Math.floor(now / 60_000), schedule.data, photos, shift, gate.talkExists, gate.signedToday, lead, qc.data],
   );
-
-  const onShiftChanged = () => {
-    void queryClient.invalidateQueries({ queryKey: ["openShift"] });
-    void queryClient.invalidateQueries({ queryKey: ["myShifts"] });
-    void queryClient.invalidateQueries({ queryKey: ["recentJobs"] });
-    clock.refresh();
-  };
 
   if (!profileId) {
     return (
@@ -365,21 +272,9 @@ export function WorkScreen() {
       });
     }
   };
-  const unitForProblem =
-    nextUp.kind === "running" || nextUp.kind === "next"
-      ? nextUp.source === "opening"
-        ? { openingId: nextUp.opening.id, label: nextUp.opening.opening_code }
-        : { openingId: nextUp.unit.opening_id, label: nextUp.unit.label }
-      : null;
-
   return (
-    <div id={installer ? "installer-workday-top" : undefined} className={`page work-screen${installer ? " ws-installer" : ""}`} data-testid="work-screen">
-      {steel && !installer ? <header className="steel-work-heading">
-        <div><p className="steel-eyebrow">{es ? "TU JORNADA" : "YOUR WORKDAY"}</p>
-          <h1>{t("work.title")}</h1></div>
-        {!installer && <Link to="/projects" className="ws-btn">{es ? "Ver trabajos" : "Browse jobs"}</Link>}
-      </header> : !installer && <h1 className="ws-sr-only">{t("work.title")}</h1>}
-      {installer && <header className="ws-installer-heading">
+    <div id="installer-workday-top" className="page work-screen ws-installer" data-testid="work-screen">
+      <header className="ws-installer-heading">
         <div>
           {/* No "Choose a job" link back: the job's name is the switch (Matt, 2026-12-01). */}
           <h1>{es ? "Mi jornada" : "My workday"}</h1>
@@ -391,8 +286,7 @@ export function WorkScreen() {
           {selectedJob && <JobScopes projectId={selectedJob} profileId={work.user ?? profileId} es={es} />}
           <a href="#work-upcoming" className="ws-work-upcoming"><CalendarDays size={17} aria-hidden="true" />{es ? "Próximos trabajos" : "Upcoming work"}</a>
         </span>
-      </header>}
-      <LiveSummonsStrip />
+      </header>
       {/* No Take supplies / Daily log / Report a problem row on the Workday.
           Before a job was picked a tap could only answer "Start your day
           first", in a preview they were switched off, and either way they
@@ -400,21 +294,6 @@ export function WorkScreen() {
           them there, they should all just be inside that capture button").
           Daily log and Report a problem are tiles on the Capture sheet;
           Supplies is a row in the menu. */}
-      {!installer && <ClockStrip
-        key={profileId}
-        profileId={profileId}
-        shift={shift}
-        clockKnown={clockKnown}
-        verification={clock.verification}
-        onRecheck={clock.recheck}
-        todayJobId={todayJobId}
-        scheduleSettled={schedule.isSuccess || schedule.isError}
-        talk={todayTalk.data ?? null}
-        gate={gate}
-        toolboxDone={toolboxDone}
-        onShiftChanged={onShiftChanged}
-      />}
-      {installer ? <>
         {switchError && <p role="alert">{switchError}</p>}
         {switchChecking && <p role="status">{es ? "Comprobando la obra…" : "Checking job access…"}</p>}
         {/* The installer's Workday has no clock strip, so the "cannot check
@@ -454,59 +333,6 @@ export function WorkScreen() {
         <HeadsUps items={notices} />
         {/* What a foreman had on the old Work screen and still needs. */}
         {lead && <LeadRow role={effectiveRole} />}
-      </> : <>
-      <TodayCard
-        meId={profileId}
-        todayISO={today}
-        pick={pick}
-        query={{
-          data: schedule.data,
-          isError: schedule.isError,
-          isPending: schedule.isPending,
-          fetchStatus: schedule.fetchStatus,
-          dataUpdatedAt: schedule.dataUpdatedAt,
-        }}
-        now={now}
-      />
-      <YourUnit nextUp={nextUp} locked={locked} jobId={jobId} shift={shift} work={work} now={now} />
-      {jobId && <CrewGoalCard projectId={jobId} />}
-      {/* Heads-ups sit under the three things the screen exists for, not
-          between them: a notice above Today pushed your unit under the bar
-          on a 667px phone. The one that matters most — the talk not signed —
-          also has its own card right under the clock. */}
-      <HeadsUps items={notices} />
-      <QuickButtons
-        role={effectiveRole}
-        jobId={jobId}
-        jobLabel={jobLabel}
-        shift={shift}
-        work={work}
-        unit={unitForProblem}
-        locked={locked}
-        now={now}
-      />
-      {recentUnits.length > 0 && (
-        <section className="ws-card ws-recent-units" aria-label={t("work.unit.savedUnits")} data-testid="ws-saved-units">
-          <h2 className="ws-h2">{t("work.unit.savedUnits")}</h2>
-          <p className="ws-meta">{t("work.unit.savedUnitsHelp")}</p>
-          {recentUnits.map((unit) => {
-            const job = unitJobs.data?.find((row) => row.id === unit.project_id);
-            return (
-              <Link className="ws-saved-unit" key={unit.id}
-                to={`/current-work?job=${unit.project_id ?? ""}&unit=${unit.id}`}>
-                <span><strong>{unit.label}</strong> · {unit.type_label}</span>
-                <span className="ws-meta">{job ? `${job.job_code} · ${job.name}` : t("work.unit.assignedJob")}</span>
-                <span className="ws-saved-unit-open">{t("work.unit.details")} ›</span>
-              </Link>
-            );
-          })}
-          <Link className="ws-btn" to="/current-work">{t("work.unit.allUnits")}</Link>
-        </section>
-      )}
-      {lead && <LeadRow role={effectiveRole} />}
-      {lead && <Link className="ws-btn" to="/activities">{es ? "Actividades recientes" : "Recent activities"}</Link>}
-      <UnitContributors key={work.user ?? "signed-out"} work={work} jobId={jobId} canRecord={lead} />
-      </>}
     </div>
   );
 }
