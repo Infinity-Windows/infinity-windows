@@ -49,8 +49,11 @@ begin
     format('select public.clock_out_for(%L::uuid)', v_owner), 'installers only');
   perform pg_temp.dry_run_expect_error('foreman cannot choose the name the GC sees',
     format('select public.set_project_gc_brand(%L::uuid, %L)', v_job, 'forge'), 'supervisor');
-  perform pg_temp.dry_run_check('foreman adds a container',
-    (public.save_storage_container(null, 'dry run box')).id is not null, 'rolled back');
+  -- A QA login may only write on the sandbox job, and a container belongs to
+  -- no job, so the insert itself is fenced off. Being stopped by THAT fence,
+  -- not by the foreman rule, is the proof the rank check let a foreman through.
+  perform pg_temp.dry_run_expect_error('foreman gets past the rank check to add a container (stopped only by the test-login fence)',
+    $q$select public.save_storage_container(null, 'dry run box')$q$, 'test login');
 
   -- ---- the announcements
   perform pg_temp.dry_run_as_system();
