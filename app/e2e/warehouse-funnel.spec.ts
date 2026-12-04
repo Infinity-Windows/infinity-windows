@@ -8,7 +8,9 @@ import { useSupabaseFixtures } from "./support/supabaseFixtures";
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
 test("the hub is the yard, and the delivery link appears exactly once", async ({ page }) => {
-  await useSupabaseFixtures(page, { role: "installer" });
+  // A foreman: the New container tile is theirs since 2026-12-04, and with no
+  // containers seeded it is the only thing in the yard.
+  await useSupabaseFixtures(page, { role: "foreman" });
   await page.goto("/warehouse");
   await expect(page.getByRole("heading", { name: "Where is it" })).toBeVisible();
   await expect(page.getByRole("list", { name: "The yard" })).toBeVisible();

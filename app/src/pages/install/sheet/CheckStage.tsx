@@ -594,7 +594,7 @@ export function CheckStage({
       {o.needs_flashing === true && (
         <div className="detail-card wh-card">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span className="field-label" style={{ margin: 0 }}>Flashing</span>
+            <span className="field-label" style={{ margin: 0 }}>{t("opening.flashing.label")}</span>
             {flashing?.status === "submitted" ? (
               <span className="ok" style={{ fontSize: 12.5 }}>
                 ✓ done · {flashing.submitter?.display_name ?? "crew"}
@@ -607,7 +607,7 @@ export function CheckStage({
                 {flashing.starter?.display_name && ` · ${flashing.starter.display_name}`}
               </span>
             ) : (
-              <span className="wh-row-sub">required before install</span>
+              <span className="wh-row-sub">{t("opening.flashing.required")}</span>
             )}
             {canManageFlashing && flashing?.status !== "submitted" && (
               <button
@@ -616,19 +616,33 @@ export function CheckStage({
                 disabled={toggleFlashingPending}
                 onClick={() => onToggleFlashing(false)}
               >
-                Doesn't need flashing
+                {t("opening.flashing.clear")}
               </button>
             )}
           </div>
         </div>
       )}
-      {o.needs_flashing === false && canManageFlashing && (
-        <p className="wh-row-sub">
-          No flashing required here.{" "}
-          <button className="link" onClick={() => onToggleFlashing(true)}>
-            Require it
-          </button>
-        </p>
+      {/* The same card whether flashing is needed or not, so the switch sits
+          in one place. Any crew member sets and clears it since 2026-12-04
+          (it was a foreman's); a unit nobody has decided yet (null) gets the
+          same offer, which is how an installer flags one the plans missed. */}
+      {o.needs_flashing !== true && canManageFlashing && (
+        <div className="detail-card wh-card">
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span className="field-label" style={{ margin: 0 }}>{t("opening.flashing.label")}</span>
+            <span className="wh-row-sub">
+              {t(o.needs_flashing === false ? "opening.flashing.notRequired" : "opening.flashing.undecided")}
+            </span>
+            <button
+              className="link wh-actions"
+              style={{ fontSize: 12 }}
+              disabled={toggleFlashingPending}
+              onClick={() => onToggleFlashing(true)}
+            >
+              {t("opening.flashing.set")}
+            </button>
+          </div>
+        </div>
       )}
 
       {/* The flashing gate is the one blocker with somewhere to go. A unit

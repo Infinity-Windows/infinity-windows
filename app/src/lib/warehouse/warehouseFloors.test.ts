@@ -84,7 +84,9 @@ const STILL_FOREMAN = ["burn_packages", "delete_packages", "delete_delivery"];
 const STILL_SUPERVISOR = ["schedule_delivery", "save_checkout_reason"];
 
 describe("the warehouse's open doors (ADR-0007)", () => {
-  it.each(OPENED)("%s asks nothing about rank", (fn) => {
+  // save_storage_container is the one exception since 2026-12-04: editing a
+  // container is still anyone's, adding or archiving one is a foreman's.
+  it.each(OPENED.filter((fn) => fn !== "save_storage_container"))("%s asks nothing about rank", (fn) => {
     const body = currentBody(fn);
     for (const check of RANK_CHECKS) {
       expect(body, `${fn} still gates on ${check}`).not.toContain(check);
@@ -102,6 +104,15 @@ describe("the warehouse's open doors (ADR-0007)", () => {
     expect(currentBody(fn), `${fn} lost the partner wall`).toContain(
       "public.is_partner_user()",
     );
+  });
+});
+
+describe("the yard's shape is a foreman's call (owner's capability map, 2026-12-04)", () => {
+  it("save_storage_container refuses an installer adding or archiving, and nothing else", () => {
+    const body = currentBody("save_storage_container");
+    expect(body).toContain("Only a foreman or above can add a container.");
+    expect(body).toContain("Only a foreman or above can archive a container or turn a bay off.");
+    expect(body.match(/is_foreman_plus/g)).toHaveLength(1);
   });
 });
 

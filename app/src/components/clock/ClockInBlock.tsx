@@ -4,9 +4,9 @@ import { VoiceTextarea } from "../voice/VoiceTextarea";
 //
 // WHY (owner ask, 2026-09-02): clocking in was three different treatments — a
 // rich morning hero on My Work, a small card on Home, nothing on Heartbeat.
-// This is ONE component mounted at the top of all three, the same way
-// LiveSummonsStrip rides every landing: big and can't-miss OFF the clock, and a
-// slim status bar ON the clock (current job, a live timer, Switch, Clock out).
+// This is ONE component mounted at the top of all three: big and can't-miss
+// OFF the clock, and a slim status bar ON the clock (current job, a live
+// timer, Switch, Clock out).
 //
 // It does NOT fork the time logic: it calls the same clockIn RPC and the same
 // cost-code / recent-job reads the clock sheet uses, and hands OFF to the full

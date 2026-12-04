@@ -19,7 +19,6 @@ import { BLOCK_REASONS } from "../../../lib/install/sessions";
 import {
   showBlockFold,
   showSiteNoteFold,
-  showSummonFold,
   type SheetStage,
 } from "../../../lib/install/sheetStages";
 import { DataOffCard, type DataOffCardProps } from "../../../components/install/DataOffCard";
@@ -28,8 +27,6 @@ import {
   type MissedUnitActionsProps,
 } from "../../../components/install/MissedUnitActions";
 import { UnitRecordCard } from "../../../components/install/UnitRecordCard";
-import { SummonPanel } from "../../../components/install/SummonPanel";
-import { CallForHandsPanel } from "../../../components/install/CallForHandsPanel";
 
 export interface SheetMoreProps {
   /** Which stage's fold this is, or `null` for the installed-state mount
@@ -77,17 +74,6 @@ export interface SheetMoreProps {
     sendingComplication: boolean;
   };
 
-  summon: {
-    projectId: string;
-    openingId: string;
-    openingCode: string;
-    widthIn: number | null;
-    heightIn: number | null;
-    myProfileId: string | null;
-    myName: string | null;
-    effectiveRole: string;
-  };
-
   block: {
     open: boolean;
     onToggle: () => void;
@@ -115,7 +101,6 @@ export function SheetMore({
   undoHistory,
   redo,
   siteNote,
-  summon,
   block,
 }: SheetMoreProps) {
   const t = useT();
@@ -290,25 +275,7 @@ export function SheetMore({
         </div>
       )}
 
-      {/* Call for hands: the per-window summon plus the job-level call,
-          folded together on the Check stage only — Install keeps its own
-          SummonPanel inline (see sheetStages.showSummonFold). */}
-      {stage !== null && showSummonFold(stage) && (
-        <div className="sheet-more-item">
-          <SummonPanel
-            projectId={summon.projectId}
-            openingId={summon.openingId}
-            openingCode={summon.openingCode}
-            widthIn={summon.widthIn}
-            heightIn={summon.heightIn}
-            myProfileId={summon.myProfileId}
-            myName={summon.myName}
-            effectiveRole={summon.effectiveRole}
-            installRunning={false}
-          />
-          <CallForHandsPanel projectId={summon.projectId} />
-        </div>
-      )}
+      {/* Call for hands is retired (owner's feature review, 2026-12-02: the crew could not find it; asking R2 replaces it). */}
 
       {/* BLOCK: the first-class exit — stuck through no fault of yours.
           Reason required; the blocker issue files itself; the clock hands

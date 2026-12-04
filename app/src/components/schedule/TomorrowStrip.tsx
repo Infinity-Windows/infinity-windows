@@ -1,9 +1,9 @@
 // The Tomorrow line + week chips (S6) — the next published assignment after
 // today, on all three landings (My Work, Home, Heartbeat), reading the
 // signed-in person's OWN schedule everywhere it mounts. Self-contained, same
-// pattern as ClockInBlock/LiveSummonsStrip: it fetches its own profile under
-// the same ["myProfile"] key those already use, so mounting it beside them
-// costs nothing extra — react-query dedupes the read.
+// pattern as ClockInBlock: it fetches its own profile under the same
+// ["myProfile"] key that already uses, so mounting it beside it costs
+// nothing extra — react-query dedupes the read.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { getMyProfile, listMyOpeningsAllJobs } from "../../lib/install/api";

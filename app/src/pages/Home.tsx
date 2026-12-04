@@ -22,7 +22,6 @@ import { useT } from "../lib/i18n";
 import { RoleMaps } from "../components/RoleMaps";
 import { ClockInBlock } from "../components/clock/ClockInBlock";
 import { LogTodayChip } from "../components/dailyLogs/LogTodayChip";
-import { LiveSummonsStrip } from "../components/install/LiveSummonsStrip";
 import { TomorrowStrip } from "../components/schedule/TomorrowStrip";
 import { TERMS } from "../lib/glossary";
 import { listMyProgress } from "../lib/learn";
@@ -282,8 +281,6 @@ export function Home() {
           </button>
         </div>
       </header>
-
-      <LiveSummonsStrip />
 
       {/* Release 1 (K-X2): the one-time invitation to the new design. */}
       <TryNewDesignCard />

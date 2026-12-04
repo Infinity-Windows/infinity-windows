@@ -219,19 +219,13 @@ interface PullResult {
 }
 
 /**
- * Anyone above a plain installer, exactly as the Jobs page's own `canAdd`
- * decides it (`isForemanPlus` -> `roleRank` >= 1, app/src/lib/install/types.ts).
- * The legacy names are listed because the ladder in the app lists them and a
- * server guard that disagreed with the button would be worse than no button.
+ * Supervisors and up. Until 2026-12-04 this matched the Jobs page's New
+ * project button (foreman and up); the owner's capability map moved bringing
+ * things in from Monday to the office, and the app hides the buttons from
+ * foremen to match. The legacy names are listed because the app's ladder
+ * lists them.
  */
-const CAN_ADD_A_JOB = new Set([
-  "foreman",
-  "lead",
-  "supervisor",
-  "admin",
-  "owner",
-  "big_boss",
-]);
+const CAN_IMPORT_FROM_MONDAY = new Set(["supervisor", "admin", "owner", "big_boss"]);
 
 /**
  * A file name that is safe as the tail of a storage path.
@@ -461,9 +455,9 @@ async function handlePullFiles(
       .eq("id", userId)
       .maybeSingle();
     const role = (profile?.role as string | undefined) ?? "";
-    if (profile?.is_partner === true || !CAN_ADD_A_JOB.has(role)) {
+    if (profile?.is_partner === true || !CAN_IMPORT_FROM_MONDAY.has(role)) {
       return jsonResponse(
-        { ok: false, error: "Only a foreman or above can bring files in from Monday." },
+        { ok: false, error: "Only a supervisor or above can bring files in from Monday." },
         403,
       );
     }

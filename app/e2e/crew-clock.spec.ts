@@ -13,8 +13,8 @@
 //   4. Clock out counts only the people who are actually on the clock;
 //   5. a phone whose database has not applied the migration says so in a plain
 //      sentence, and the roster behind it still works;
-//   6. a foreman — who may read this page but never edit time on it — has no
-//      checkboxes and no bar at all;
+//   6. a foreman gets the same boxes for installers and themselves (since
+//      2026-12-04; before that only supervisors clocked anybody);
 //   7. "Select all" ticks the people the SEARCH BOX is showing and nobody
 //      else, so a supervisor looking at one filtered row cannot tick — and
 //      then clock in — the whole company in two taps;
@@ -414,12 +414,12 @@ test("Select all ticks what the search box is showing, and nothing else", async 
   await expect(page.locator(".crewclock-bar")).toContainText("2 selected");
 });
 
-test("a foreman reads the roster and cannot clock anybody", async ({ page }) => {
+test("a foreman can tick installers and themselves to clock them", async ({ page }) => {
   await useSupabaseFixtures(page, { role: "foreman" });
   await openRoster(page, "foreman");
-  // Q3's line: every time EDIT is supervisor+, and starting somebody's punch
-  // is an edit to their pay. No checkboxes, no bar, nothing to mis-tap.
-  await expect(page.getByLabel("Select Ana Ruiz")).toHaveCount(0);
-  await expect(page.locator(".crewclock-bar")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Select all/ })).toHaveCount(0);
+  // Since 2026-12-04 a foreman clocks installers and themselves (the server
+  // refuses anyone else). Everyone on this roster is one or the other, so the
+  // boxes and the Select all button are there for the foreman too.
+  await expect(page.getByLabel("Select Ana Ruiz")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Select all/ })).toHaveCount(1);
 });

@@ -97,9 +97,7 @@ test("the old bare /map bookmark lands on the merged Maps tab (pick 13)", async 
 
   await page.goto(`/projects/${BLACK22.projectId}/map`);
 
-  await expect(page.getByRole("button", { name: "Maps Interactive" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  // Maps Interactive has no tab button to light up any more (owner's feature
+  // review, 2026-12-02); the redirect still has to land on the merged tab.
   await expect(page).toHaveURL(/tab=maps-interactive/);
 });
