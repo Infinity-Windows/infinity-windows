@@ -3,13 +3,15 @@
 -- that gained or lost it. Everything is rolled back by the harness.
 do $$
 declare
-  v_installer uuid; v_foreman uuid; v_supervisor uuid;
+  v_installer uuid; v_foreman uuid; v_owner uuid;
   v_job uuid; v_opening uuid; v_needs boolean; v_state text; v_n int; v_role text;
 begin
   perform pg_temp.dry_run_as_system();
   v_installer := pg_temp.dry_run_pick('installer');
   v_foreman := pg_temp.dry_run_pick('foreman');
-  v_supervisor := pg_temp.dry_run_pick_real('supervisor');
+  -- The company has no supervisor on the roster; an owner proves the same
+  -- fence (a foreman reaches installers and themselves, nobody above).
+  v_owner := pg_temp.dry_run_pick('owner');
   v_job := pg_temp.dry_run_sandbox_job();
   select id, needs_flashing into v_opening, v_needs from public.project_openings
    where project_id = v_job order by opening_code limit 1;
@@ -43,8 +45,8 @@ begin
   v_role := pg_temp.dry_run_act_as(v_foreman);
   perform pg_temp.dry_run_check('foreman clocks an installer out (or finds them already out)',
     (public.clock_out_for(v_installer)).outcome is not null, 'installer ' || v_installer);
-  perform pg_temp.dry_run_expect_error('foreman cannot clock a supervisor out',
-    format('select public.clock_out_for(%L::uuid)', v_supervisor), 'installers only');
+  perform pg_temp.dry_run_expect_error('foreman cannot clock an owner out',
+    format('select public.clock_out_for(%L::uuid)', v_owner), 'installers only');
   perform pg_temp.dry_run_expect_error('foreman cannot choose the name the GC sees',
     format('select public.set_project_gc_brand(%L::uuid, %L)', v_job, 'forge'), 'supervisor');
   perform pg_temp.dry_run_check('foreman adds a container',
