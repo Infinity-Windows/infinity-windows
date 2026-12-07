@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [master]
@@ -877,7 +878,7 @@ jobs:
   notify-failure:
     name: Tell Slack if master broke
     needs: [build-lint-test, verify-script, supabase-tooling]
-    if: failure() && github.event_name == 'push'
+    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/master'
     uses: ./.github/workflows/notify-failure.yml
     with:
       workflow: ${{ github.workflow }}
