@@ -453,14 +453,19 @@ jobs:
         run: |
           npm run e2e -- job-search-select.spec.ts supplies-rows.spec.ts
           npm run e2e -- job-search-select.spec.ts --browser=webkit
-      - name: Ask issue reporting and model contrast
+      - name: Ask issue reporting, supplies and release-specific model screens
         env:
           VITE_LIVE_ASK_PILOT: "true"
           IW_MAP_PORT: "5199"
           # A port and a server of its own, so it stays on the dev server.
           IW_E2E_BUILT: "0"
         run: |
-          npm run e2e -- ask-ai-issues.spec.ts maps-pane-grid.spec.ts supplies-rows.spec.ts job-model-viewer.spec.ts job-model-viewer-assign.spec.ts
+          npm run e2e -- ask-ai-issues.spec.ts supplies-rows.spec.ts
+          # Release 1 retires the classic map screens. Keep exercising their
+          # UI for production while main continues testing shared model data.
+          if [[ "$GITHUB_REF" != refs/heads/main && "${GITHUB_BASE_REF:-}" != main ]]; then
+            npm run e2e -- maps-pane-grid.spec.ts job-model-viewer.spec.ts job-model-viewer-assign.spec.ts
+          fi
           npm run e2e -- ask-ai-issues.spec.ts --browser=webkit
       - uses: actions/upload-artifact@v4
         if: always()
