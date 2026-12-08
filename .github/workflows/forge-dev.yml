@@ -1,0 +1,68 @@
+name: Forge dev
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-dev-main
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy tested main to Cloudflare Pages
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: forge-dev
+    env:
+      CLOUDFLARE_ACCOUNT_ID: 313074b38ae2245639d38de1215b9f6b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - name: Build the checked commit against forge-dev
+        working-directory: app
+        env:
+          VITE_BASE: /
+          VITE_BUILD_ID: ${{ github.sha }}
+          VITE_SUPABASE_URL: https://rqdnpnhqoyfcavzbmnca.supabase.co
+          VITE_EXPECTED_SUPABASE_PROJECT_REF: rqdnpnhqoyfcavzbmnca
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.FORGE_DEV_ANON_KEY }}
+        run: |
+          : "${VITE_SUPABASE_ANON_KEY:?Missing dev frontend key}"
+          npm run build
+      - name: Publish to the forge-dev direct-upload project
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing forge-dev Cloudflare Pages token}"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          json="$RUNNER_TEMP/forge-dev-project.json"
+          status=$(curl -sS -o "$json" -w '%{http_code}' "${auth[@]}" "$api/forge-dev")
+          if [[ "$status" == 404 ]]; then
+            curl -fsS "${auth[@]}" -H 'Content-Type: application/json' \
+              -d '{"name":"forge-dev","production_branch":"main"}' "$api" > "$json"
+          elif [[ "$status" != 200 ]]; then
+            echo "::error::Cloudflare Pages project lookup returned HTTP $status"
+            exit 1
+          fi
+          jq -e '.success and .result.name == "forge-dev" and .result.production_branch == "main" and .result.source == null' "$json" >/dev/null
+          head=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::A newer commit is on main. Skipping this deployment."
+            exit 0
+          fi
+          npx --yes wrangler@4.92.0 pages deploy app/dist --project-name forge-dev --branch main --commit-hash "$GITHUB_SHA"
