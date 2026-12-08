@@ -37,6 +37,13 @@ export function announceClockedOut(projectId: string | null, job?: ClockedOutDet
   );
 }
 
+/** Open the day's log for this job now (a Clock out button held for it). */
+export const WRITE_LOG_EVENT = "infinity:write-daily-log";
+export function requestDailyLog(projectId: string, job?: ClockedOutDetail["job"]): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<ClockedOutDetail>(WRITE_LOG_EVENT, { detail: { projectId, ...(job ? { job } : {}) } }));
+}
+
 const KEY = "infinity.dailyLogNudge.asked";
 
 interface AskedRecord {

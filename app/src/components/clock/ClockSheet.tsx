@@ -18,6 +18,7 @@ import { captureGeoSoft } from "../../lib/geo";
 import { formatApiError } from "../../lib/errors";
 import { pushToast, toastError, toastSuccess } from "../../lib/toast";
 import { announceClockedOut } from "../../lib/dailyLogNudge";
+import { useDailyLogHold } from "../../lib/dailyLogHold";
 import { supabase } from "../../lib/supabase";
 import { getMyOpenSession } from "../../lib/install/sessions";
 import { isNetworkError } from "../../lib/offline/outbox-core";
@@ -167,11 +168,13 @@ export function ClockSheet({
   // fine.
   const sheetRef = useRef<HTMLDivElement>(null);
   const autoClockInAttempted = useRef(false);
+  const [autoClockOutStarted, setAutoClockOutStarted] = useState(false);
   useEffect(() => {
     if (initialPick?.workdayClockAction === "clock-out")
       sheetRef.current?.querySelector(".clock-btn.out")?.scrollIntoView?.({ block: "nearest" });
   }, [initialPick?.workdayClockAction]);
   const entryMode = askClockEntryMode(shift, initialPick);
+  const logHold = useDailyLogHold(shift?.project_id);
   const requestedMode = initialPick?.workdayClockAction === "break"
     && shift?.status === "open" && !shift.break_started_at && shiftGuard(shift, Date.now()).state !== "over-cap"
       ? "break-type" : entryMode;
@@ -204,17 +207,17 @@ export function ClockSheet({
   const [search, setSearch] = useState("");
   const [showFullList, setShowFullList] = useState(false);
   const [note, setNote] = useState(initialPick?.note ?? "");
-  const [injured, setInjured] = useState(false);
+  const [injured, setInjured] = useState(initialPick?.autoClockOut?.injured ?? false);
   // "What happened?" — appears the moment the injured box is ticked (owner
   // ask, 2026-08-19). The app is the record, never the emergency channel —
   // the label says so in plain words.
-  const [injuryNote, setInjuryNote] = useState("");
+  const [injuryNote, setInjuryNote] = useState(initialPick?.autoClockOut?.injuryNote ?? "");
   // The BusyBusy-style sign-off, inverted to keep clock-out one tap: leaving
   // this unchecked IS "yes, my time is correct" (time_confirmed = true), and
   // checking it flags the day for office review without ever blocking the
   // clock-out. The column has existed since the time clock shipped; this is
   // the first UI that actually asks.
-  const [timeWrong, setTimeWrong] = useState(false);
+  const [timeWrong, setTimeWrong] = useState(initialPick?.autoClockOut ? !initialPick.autoClockOut.timeConfirmed : false);
   const [now, setNow] = useState(Date.now());
   const [finishAt, setFinishAt] = useState("");
   // A carried pick counts as already primed: the schedule / recents priming
@@ -867,7 +870,31 @@ export function ClockSheet({
     autoClockInAttempted.current = true;
     startClock();
   }, [directClockIn, canStart, startClock]);
-  useFocusTrap(sheetRef, !directClockIn, onClose);
+  // Clock-out the assistant already asked the questions for (the owner's
+  // capability map marks it "just do it"): the answers arrived on the pick, so
+  // this runs the same clock-out the button below does and shows no form. A
+  // shift past its cap still needs a real finish time, and an error still
+  // needs reading, so both fall back to the sheet.
+  const outGuard = shift ? shiftGuard(shift, now).state : null;
+  const directClockOut = Boolean(initialPick?.autoClockOut) && !doClockOut.isError &&
+    (autoClockOutStarted || (!!shift && outGuard !== "over-cap" && outGuard !== "needs-finish"));
+  const outClock = doClockOut.mutate;
+  useEffect(() => {
+    if (!directClockOut || autoClockOutStarted) return;
+    setAutoClockOutStarted(true);
+    outClock();
+  }, [directClockOut, autoClockOutStarted, outClock]);
+  // The same for "switch me to the Miller job": the assistant named the job,
+  // and the switch below is the one the Switch project button makes.
+  const directSwitch = Boolean(initialPick?.autoSwitch) && !!shift && mode === "switch" && !doSwitch.isError &&
+    (canStart || (costCodes.isPending && costCodes.fetchStatus === "fetching"));
+  const switchClock = doSwitch.mutate;
+  useEffect(() => {
+    if (!directSwitch || !canStart || autoClockInAttempted.current) return;
+    autoClockInAttempted.current = true;
+    switchClock();
+  }, [directSwitch, canStart, switchClock]);
+  useFocusTrap(sheetRef, !directClockIn && !directClockOut && !directSwitch, onClose);
 
   const busy =
     doStart.isPending ||
@@ -918,6 +945,8 @@ export function ClockSheet({
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
   if (directClockIn) return <p className="sr-only" role="status">{t("clock.action.clockingIn")}</p>;
+  if (directSwitch) return <p className="sr-only" role="status">{t("clock.action.switching")}</p>;
+  if (directClockOut) return <p className="sr-only" role="status">{t("clock.action.clockingOut")}</p>;
 
   return (
     <div className="clock-sheet-backdrop" onClick={onClose} role="presentation">
@@ -1211,6 +1240,14 @@ export function ClockSheet({
                   Not sure? Leave it and tell your foreman — they can set it for
                   you. Nothing is counted until somebody puts a real time in.
                 </p>
+              </>
+            ) : logHold.owed && shift?.project_id ? (
+              <>
+                {/* A foreman's own part of today's log comes before clocking out (lib/dailyLogHold.ts). */}
+                <p className="muted clock-switch-note">{t("clock.logFirst")}</p>
+                <button type="button" className="clock-btn out" onClick={() => { logHold.writeLog(shift.projects); onClose(); }}>
+                  {t("clock.logFirst.write")}
+                </button>
               </>
             ) : (
               <button

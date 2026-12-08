@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Coffee, Play, Square } from "lucide-react";
 import { openClockGlobally, useClock } from "../../lib/clockContext";
 import { announceClockedOut } from "../../lib/dailyLogNudge";
+import { useDailyLogHold } from "../../lib/dailyLogHold";
 import { formatApiError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
 import { shiftGuard } from "../../lib/shiftGuard";
@@ -34,6 +35,7 @@ export function useWorkdayShiftControls(es: boolean, breaks?: {
   const { shift } = useClock();
   const punches = useShiftPunches();
   const panelId = useId();
+  const logHold = useDailyLogHold(shift?.project_id);
   const [open, setOpen] = useState<"break" | "clock-out" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -101,6 +103,15 @@ export function useWorkdayShiftControls(es: boolean, breaks?: {
           <button type="button" className="wd-shift-cancel" disabled={busy} onClick={() => setOpen(null)}>{text("Cancel", "Cancelar")}</button>
         </div>
         {failed}
+      </section>
+    : open === "clock-out" && logHold.owed && shift?.project_id
+    ? <section id={panelId} className="wd-shift-panel" aria-label={text("Clock out", "Marcar salida")}>
+        <h3>{text("Daily log first", "Primero el registro diario")}</h3>
+        <p>{text("Write today's daily log for this job, then clock out. Your activity timer stops and you stay on the clock while you write it.", "Escribe el registro diario de hoy para esta obra y luego marca salida. El cronómetro de la actividad se detiene y sigues en el reloj mientras lo escribes.")}</p>
+        <div className="wd-shift-choices">
+          <button type="button" className="wd-shift-confirm" onClick={() => logHold.writeLog(shift.projects)}>{text("Write the daily log", "Escribir el registro diario")}</button>
+          <button type="button" className="wd-shift-cancel" onClick={() => setOpen(null)}>{text("Cancel", "Cancelar")}</button>
+        </div>
       </section>
     : open === "clock-out"
     ? <section id={panelId} className="wd-shift-panel" aria-label={text("Clock out", "Marcar salida")}>
