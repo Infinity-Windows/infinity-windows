@@ -15,7 +15,7 @@ test("an installer must agree to texts before asking for a code, and reads why n
   const send = page.getByRole("button", { name: /Text me a code|Envíame un código/ });
   await page.getByLabel(/Your mobile number|Tu número de celular/).fill("(435) 555-0100");
   await expect(send).toBeDisabled();
-  await page.getByRole("checkbox", { name: /I agree to get text messages|Acepto recibir mensajes/ }).check();
+  await page.getByRole("checkbox", { name: /I agree to receive text messages|Acepto recibir mensajes/ }).check();
   await send.click();
   await expect(page.getByRole("alert").filter({ hasText: /isn't approved yet|aún no está aprobado/ })).toBeVisible();
   if (process.env.PHONE_LINK_SHOT) await send.locator("xpath=ancestor::section").screenshot({ path: process.env.PHONE_LINK_SHOT });
