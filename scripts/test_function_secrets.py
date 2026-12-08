@@ -278,7 +278,9 @@ class FunctionSecretsTest(unittest.TestCase):
         # Lesson delivery (hex-portal-review) reuses HEX_PORTAL_SITES_TOKEN.
         # 32: +review-cad-opening, the Unit Builder's drawing match. It reuses
         # the existing OpenAI key, so no new required secret.
-        self.assertEqual(len(names), 32)
+        # 34: +sms-inbound and phone-link (R2 by text). Their Twilio secrets
+        # are read when a request arrives, so neither adds a required one.
+        self.assertEqual(len(names), 34)
         self.assertIn("crew-reminder-sweep", names)
         self.assertIn("deliver-workflow-notices", names)
         self.assertIn("ask", names)
@@ -499,7 +501,7 @@ class PlainEnglishNames(unittest.TestCase):
             got,
             "Ask Forge|placing windows on the plan|reading receipts|"
             "reading delivery schedules|plan-set reading|how-to guides|"
-            "toolbox talks|the Model Studio AI assistant|"
+            "toolbox talks|texting Forge|the Model Studio AI assistant|"
             "video summaries and quizzes|window-type tips|install voice memos",
         )
 
