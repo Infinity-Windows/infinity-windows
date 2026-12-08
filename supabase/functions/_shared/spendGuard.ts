@@ -57,6 +57,12 @@ interface ModelPrice {
 
 export const MODEL_PRICES: Record<string, ModelPrice> = {
   "claude-sonnet-5": { inPerToken: 2, outPerToken: 10 },
+  // Same price as Sonnet 5; listed so an upgrade is not priced as unknown.
+  "claude-sonnet-5-5": { inPerToken: 2, outPerToken: 10 },
+  // $0.10 / $0.50 for prompts up to 100K tokens (five times that beyond,
+  // which one question never reaches). Matthew is trying it for Forge AI
+  // (2026-12-04): a question that cost 7 cents on Sonnet is under half a cent.
+  "claude-haiku-5-5": { inPerToken: 0.1, outPerToken: 0.5 },
   "gpt-5.6-terra": { inPerToken: 2, outPerToken: 12 },
   "gpt-6-astra": { inPerToken: 10, outPerToken: 50 },
   "gpt-6.1-sol": { inPerToken: 2, outPerToken: 10 },

@@ -187,7 +187,7 @@ describe("the daily log through Ask", () => {
     expect(field("Work completed")?.value).toBe("Set six frames on the east wall");
     expect(field("People involved")?.value).toBe("Ben");
     // Nothing claims a save: the card says the log is shared and Save is the person's.
-    expect(host!.textContent).not.toContain("Nothing was saved yet");
+    expect(host!.textContent).not.toContain("Forge did not confirm a change");
     expect(button("Save daily log")).not.toBeNull();
   });
 
@@ -239,6 +239,6 @@ describe("the daily log through Ask", () => {
     // The receipt is the server's, and the photo went to the queue on its own.
     expect(host!.textContent).toContain("Saved to the SMITH · Smith Residence log");
     expect(phone.queued).toEqual(["photo-east-wall.png"]);
-    expect(host!.textContent).not.toContain("Nothing was saved yet");
+    expect(host!.textContent).not.toContain("Forge did not confirm a change");
   });
 });

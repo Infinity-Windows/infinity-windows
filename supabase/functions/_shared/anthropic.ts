@@ -49,11 +49,23 @@ export interface AnthropicUsage {
   outputTokens: number | null;
 }
 
-/** Pull `usage` off a Messages API response, tolerating its absence. */
-function readUsage(data: { usage?: unknown }): AnthropicUsage {
-  const u = (data.usage ?? {}) as { input_tokens?: unknown; output_tokens?: unknown };
+/**
+ * Pull `usage` off a Messages API response, tolerating its absence.
+ *
+ * With prompt caching the API splits what was sent three ways: tokens read
+ * from the cache (a tenth of the input price), tokens written to it (a
+ * quarter more) and the rest at full price. The spend ledger keeps one input
+ * count and prices it at the full rate, so the count reported here is the
+ * BILLED equivalent: 10,000 tokens read from the cache count as 1,000. That
+ * keeps the dollars exact; it means input_tokens in the ledger is no longer
+ * the size of the prompt.
+ */
+export function readUsage(data: { usage?: unknown }): AnthropicUsage {
+  const u = (data.usage ?? {}) as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === "number" ? v : null);
-  return { inputTokens: num(u.input_tokens), outputTokens: num(u.output_tokens) };
+  const input = num(u.input_tokens);
+  const cached = (num(u.cache_creation_input_tokens) ?? 0) * 1.25 + (num(u.cache_read_input_tokens) ?? 0) * 0.1;
+  return { inputTokens: input === null && !cached ? null : Math.round((input ?? 0) + cached), outputTokens: num(u.output_tokens) };
 }
 
 interface AnthropicChatOptions {
@@ -345,7 +357,12 @@ export interface AnthropicToolResult {
 interface AnthropicToolChatOptions {
   /** Cumulative usage, including completed rounds before a later failure. */
   onUsage?: (usage: AnthropicUsage) => void;
+  /** The part of the instructions that is the same for every question from
+   * the same kind of person. It is cached, with the tool list ahead of it. */
   system: string;
+  /** What changes per person or per question (today's date, their state, a
+   * draft). Sent after the cached part so it never spoils it. */
+  systemTail?: string;
   /** Same shape anthropicChat takes — plain user/assistant string turns. The
    * loop itself pushes richer (content-block) turns internally as tools run. */
   messages: AnthropicMessage[];
@@ -387,7 +404,17 @@ export async function anthropicToolChat(
       body: JSON.stringify({
         model: opts.model ?? ANTHROPIC_MODEL,
         max_tokens: opts.maxTokens ?? 2048,
-        system: opts.system,
+        // Prompt caching (2026-12-04). A question cost about 7 cents, nearly
+        // all of it the same instructions and tool list sent again on every
+        // lookup round. The first mark lets every question reuse those; the
+        // top-level one caches the conversation so far, so the second and
+        // later rounds of ONE question reuse the first. Entries last five
+        // minutes from their last use.
+        system: [
+          { type: "text", text: opts.system, cache_control: { type: "ephemeral" } },
+          ...(opts.systemTail ? [{ type: "text", text: opts.systemTail }] : []),
+        ],
+        cache_control: { type: "ephemeral" },
         messages,
         // `strict` is the OpenAI adapter's flag; the Messages API gets its own shape.
         tools: opts.tools.map(({ name, description, input_schema }) => ({ name, description, input_schema })),

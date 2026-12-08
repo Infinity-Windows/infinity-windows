@@ -56,6 +56,20 @@ export function dateInZone(iso: string, timeZone: string): string {
   const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
 }
+/**
+ * Today and the two weeks around it with their weekdays, for the prompt. A
+ * model that works a weekday out from a date gets it wrong (it called Monday
+ * 2026-12-07 a Saturday, 2026-12-06), so it is handed the calendar instead.
+ */
+export function calendarForPrompt(today: string): string {
+  const base = Date.parse(today + 'T12:00:00Z');
+  const line = (offset: number) => {
+    const d = new Date(base + offset * 86_400_000);
+    return `${d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })} ${d.toISOString().slice(0, 10)}`;
+  };
+  const days = Array.from({ length: 22 }, (_, i) => i - 7).filter((o) => o !== 0).map(line).join(', ');
+  return `Current date: ${line(0)} (today). Calendar, the only source for a weekday (never work one out yourself; if a date is not listed, give the date without a weekday): ${days}.`;
+}
 /** Resolve calendar midnight in the specified zone, including DST, independently of server TZ. */
 export function midnightInZone(day: string, timeZone: string): string {
   if (!validDay(day)) throw new Error('Use valid dates in YYYY-MM-DD format.');

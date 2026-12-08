@@ -90,8 +90,8 @@ Weather: Hot). The reply to the person stays in their language. Their own
 words are not lost: the Ask message that fed the entry keeps the recording
 and the transcript, and the entry names those messages as its evidence
 (`source_request_ids`). Until the receipt says saved, the model calls it a
-draft ("en el borrador"), never recorded or saved — the phone prints
-"Nothing was saved yet" under such words.
+draft ("en el borrador"), never recorded or saved — the phone prints its
+"Nothing changed" status line under such words.
 
 ## Evidence (local, synthetic only)
 

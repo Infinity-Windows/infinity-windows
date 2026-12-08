@@ -218,6 +218,9 @@ describe("the probe list covers the schema", () => {
     // A counter bumped when a person's clock/timers change, so Forge AI can
     // tell a stale request. No time, work or words of its own.
     "ai_clock_epochs.profile_id",
+    // The phone number a login proved is theirs, for texting Forge (R2). A
+    // credential for that login and nothing else: no work, time or pay.
+    "phone_links.profile_id",
     // A device's push endpoint. The device is gone with the login.
     "push_subscriptions.profile_id",
     // "I dismissed that chip." Per-person UI state.

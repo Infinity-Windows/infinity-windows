@@ -16,8 +16,8 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 
 - Work (`/`)
 - Schedule (`/my-schedule`)
+- Ask AI (tap opens the assistant, hold records a message)
 - Capture (quick-capture sheet)
-- Ask (`/ask`)
 - More (opens the drawer)
 
 **Menu drawer:**
@@ -123,8 +123,8 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 
 - Work (`/`)
 - Schedule (`/my-schedule`)
+- Ask AI (tap opens the assistant, hold records a message)
 - Capture (quick-capture sheet)
-- Ask (`/ask`)
 - More (opens the drawer)
 
 **Menu drawer:**
@@ -239,8 +239,8 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 
 - Work (`/`)
 - Schedule (`/my-schedule`)
+- Ask AI (tap opens the assistant, hold records a message)
 - Capture (quick-capture sheet)
-- Ask (`/ask`)
 - More (opens the drawer)
 
 **Menu drawer:**
@@ -366,8 +366,8 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 
 - Work (`/`)
 - Schedule (`/my-schedule`)
+- Ask AI (tap opens the assistant, hold records a message)
 - Capture (quick-capture sheet)
-- Ask (`/ask`)
 - More (opens the drawer)
 
 **Menu drawer:**

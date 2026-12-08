@@ -3,6 +3,7 @@ import { callerSupabaseClient, verifyCaller } from "../_shared/auth.ts";
 import { corsHeaders, jsonResponse, requireOpenAI, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } from "../_shared/openai.ts";
 import { reserveAiSpend, releaseAiSpend, settleAiSpend, notifyOwnersOfSpend, AUDIO_MICROS_PER_SECOND } from "../_shared/spendGuard.ts";
 import { withSentry, reportCaughtError } from "../_shared/sentry.ts";
+import { ACTIVITY_SPANISH } from "../_shared/activityNames.ts";
 import { DICTATION_MAX_BYTES, DICTATION_MAX_SECONDS, dictationExtension, readDictationBody } from "../_shared/dictation.ts";
 
 // Only returns words. Saving those words still uses the original field's own
@@ -42,20 +43,43 @@ Deno.serve(withSentry("transcribe-description", async req => {
     if (gate.alert) await notifyOwnersOfSpend(gate.alert, gate.alertProfileIds, {supabaseUrl: SUPABASE_URL, serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY});
     if (!gate.allowed) return jsonResponse({error: "dictation_limit"}, 429, cors);
     reservation = gate.reservationId;
-    const upload = new FormData();
-    upload.append("file", audio, `description.${extension}`);
-    upload.append("model", "gpt-transcribe");
+    // What the assistant's microphone is most likely to hear and most often
+    // gets wrong: the Workday's activity names, and the job and unit numbers
+    // of the job this person is clocked in on ("RO checked on unit 1-1" came
+    // back as "RL check on unit 11", 2026-12-06). Their own open shift only.
+    const jobWords: string[] = [];
     if (language === "auto") {
-      upload.append("languages[]", "en");
-      upload.append("languages[]", "es");
-    } else upload.append("language", language);
-    for (const term of ["sill pan", "rough opening", "flashing tape", "jamb", "shim", "glazing", "weep hole"])
-      upload.append("keywords[]", term);
-    upload.append("response_format", "json");
-    const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-      method: "POST", headers: {Authorization: `Bearer ${key}`}, body: upload,
-      signal: AbortSignal.timeout(60_000),
-    });
+      try {
+        const shift = await service.from("time_shifts").select("project_id, projects(name, job_code)").eq("profile_id", auth.user.id).eq("status", "open").is("clock_out_at", null).order("clock_in_at", {ascending: false}).limit(1).maybeSingle();
+        const project = shift.data?.projects as {name?: string | null; job_code?: string | null} | null | undefined;
+        if (shift.data?.project_id) {
+          const units = await service.from("project_openings").select("opening_code").eq("project_id", shift.data.project_id).order("opening_code").limit(30);
+          jobWords.push(...[project?.name, project?.job_code].filter((v): v is string => !!v), ...(units.data ?? []).map((u: {opening_code: string}) => `unit ${u.opening_code}`));
+        }
+      } catch { /* the words are a help, never a requirement */ }
+      jobWords.push("RO checked", "Staging", "Flashing", "Setting frame", "Sealing", "QC / adjustments", "Repairs", "RO framing", "Setup", "Hauling", "Unloading product", "Cleanup", "toolbox talk", "daily log");
+      // Spanish speakers say the Workday's Spanish names for the same work.
+      jobWords.push(...["RO checked", "Staging", "Flashing", "Setting frame", "Sealing", "Setup", "Hauling", "Cleanup"].map((name) => ACTIVITY_SPANISH[name]).filter(Boolean), "registro diario");
+    }
+    const send = (extra: string[]) => {
+      const upload = new FormData();
+      upload.append("file", audio, `description.${extension}`);
+      upload.append("model", "gpt-transcribe");
+      if (language === "auto") {
+        upload.append("languages[]", "en");
+        upload.append("languages[]", "es");
+      } else upload.append("language", language);
+      for (const term of ["sill pan", "rough opening", "flashing tape", "jamb", "shim", "glazing", "weep hole", ...extra])
+        upload.append("keywords[]", term.slice(0, 60));
+      upload.append("response_format", "json");
+      return fetch("https://api.openai.com/v1/audio/transcriptions", {
+        method: "POST", headers: {Authorization: `Bearer ${key}`}, body: upload,
+        signal: AbortSignal.timeout(60_000),
+      });
+    };
+    let response = await send(jobWords);
+    // A provider that will not take the longer list still transcribes the memo.
+    if (!response.ok && response.status === 400 && jobWords.length) response = await send([]);
     if (!response.ok) throw new Error(`transcription_provider_${response.status}`);
     const result = await response.json();
     const duration = Number(result.usage?.type === "duration" ? result.usage.seconds : result.duration);

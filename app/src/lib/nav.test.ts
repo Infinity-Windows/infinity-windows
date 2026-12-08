@@ -117,13 +117,13 @@ describe("bottomBarForRole (phone bottom bar)", () => {
   describe("the new design's bar (K1.1)", () => {
     const roles = ["installer", "foreman", "supervisor", "owner"] as const;
 
-    it("is Work · Schedule · Capture · Ask · More for every role", () => {
+    it("is Work · Schedule · assistant · Capture · More for every role", () => {
       for (const role of roles) {
         const tabs = bottomBarForRole(role, "new");
-        expect(tabs.map((t) => t.kind)).toEqual(["link", "link", "capture", "link", "menu"]);
+        expect(tabs.map((t) => t.kind)).toEqual(["link", "link", "assistant", "capture", "menu"]);
         const links = tabs.filter((t): t is Extract<typeof t, { kind: "link" }> => t.kind === "link");
-        expect(links.map((t) => t.label)).toEqual(["Work", "Schedule", "Ask"]);
-        expect(links.map((t) => t.to)).toEqual(["/", "/my-schedule", "/ask"]);
+        expect(links.map((t) => t.label)).toEqual(["Work", "Schedule"]);
+        expect(links.map((t) => t.to)).toEqual(["/", "/my-schedule"]);
         expect(links.every((t) => t.i18nKey), `${role}'s new bar speaks both languages`).toBe(true);
       }
     });

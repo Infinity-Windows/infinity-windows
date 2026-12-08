@@ -88,7 +88,7 @@ describe("one-tap clock buttons", () => {
     await settle();
     expect(calls).toEqual(["start:lunch"]);
     expect(clock.refreshed).toBe(1);
-    expect(host!.textContent).toContain("On break — saved in Forge.");
+    expect(host!.textContent).toContain("On break");
   });
 
   it("says plainly when the person is not clocked in, and offers the job clock instead", async () => {

@@ -34,9 +34,13 @@ export interface Bilingual { en: string; es: string }
 export type ReceiptKind = "saved_in_forge" | "saved_on_phone" | "needs_choice" | "read_only" | "one_tap_button";
 
 export type CapabilityId =
-  | "build_unit" | "finish_unit" | "new_job" | "idle_time" | "release_unit" | "record_crew_work" | "write_lesson"
+  | "build_unit" | "finish_unit" | "write_lesson"
   | "daily_log" | "take_supplies" | "my_hours" | "crew_status" | "units_completed"
-  | "plan_schedule" | "review_schedule_drafts" | "job_summary" | "hours_report" | "clock_buttons" | "take_me_there";
+  | "plan_schedule" | "review_schedule_drafts" | "job_summary" | "hours_report" | "clock_buttons" | "take_me_there" | "unit_details" | "plan_job_work" | "job_scopes";
+
+export type TextRule = "off" | "open" | { signInFrom: CrewRank };
+/** What a text may do with one action, for one person. */
+export type TextMode = "off" | "open" | "sign_in" | "not_yours";
 
 export interface AskCapability {
   id: CapabilityId;
@@ -64,6 +68,22 @@ export interface AskCapability {
   /** Where to do it outside Ask: the "Use the <screen> for this" link when it
    * is not live, and the screen a live action still belongs to. */
   screen: { path: string; label: Bilingual } | null;
+  /** By text message (R2's second door). The linked phone number already
+   * says who is texting, and for most actions that is enough: "open".
+   * { signInFrom } means people of that rank and above must also have signed
+   * in to their text session first, because what they would see or change
+   * there is other people's hours, targets or the schedule. "off" is for
+   * anything that needs the screen: a card to tap, a draft to review, a
+   * photo. Existing permissions still decide access; this only decides how
+   * sure R2 must be of who is asking.
+   *
+   * Off for now, though they are a person's own work (2026-12-04): finishing a
+   * unit, idle time and releasing a unit run inside a saved field request,
+   * which leans on what only the phone can report (the clock version it last
+   * read, anything still unsent). And the job clock by text is its own action,
+   * still to be built: the clock card here offers a button, and a text has
+   * nothing to tap. */
+  text: TextRule;
   /** The action is done on its screen and NEVER in Ask — the boundary keeps
    * it there (K2.8: reviewing and publishing the AI's schedule drafts). It
    * is not "not live yet": no release will bring it to Ask, so All actions
@@ -77,19 +97,20 @@ const q = (en: string, es: string): Bilingual => ({ en, es });
 export const ASK_CAPABILITIES: readonly AskCapability[] = [
   {
     id: "build_unit",
-    label: q("Build a unit", "Armar una unidad"),
-    prompt: q("Set up the unit I'm working on", "Configurar la unidad en la que estoy trabajando"),
+    label: q("Start work on a unit", "Empezar a trabajar en una unidad"),
+    prompt: q("Start my work on a unit", "Empezar mi trabajo en una unidad"),
     minRank: 0,
     questions: {
-      required: [q("Which job", "Qué obra"), q("Unit number or name", "Número o nombre de la unidad"), q("Unit type", "Tipo de unidad")],
-      optional: [q("Size, and whether it was measured, from plans or estimated", "Medida, y si fue medida, de planos o estimada"), q("Frame material", "Material del marco"), q("Story", "Piso"), q("Opening direction", "Dirección de apertura"), q("Components", "Componentes"), q("Electrical, access, complexity, machinery", "Eléctrico, acceso, complejidad, maquinaria")],
+      required: [q("Which unit", "Qué unidad"), q("Which activity", "Qué actividad")],
+      optional: [q("For a unit the plans missed: its number or name and type", "Para una unidad que falta en los planos: su número o nombre y tipo")],
     },
-    changes: q("Creates or adds details to a unit record on the job. Can start your own unit timer when you ask.", "Crea o agrega datos a una unidad de la obra. Puede iniciar tu propio temporizador cuando lo pidas."),
+    changes: q("Starts your own timer on a unit or a job activity, the same as your Workday. Can add a unit the plans missed.", "Inicia tu propio temporizador en una unidad o una actividad de la obra, igual que tu Jornada. Puede agregar una unidad que falta en los planos."),
     receipt: "saved_in_forge",
     live: true,
     release: null,
-    tools: ["get_field_context", "record_setup_answers", "save_field_unit", "start_unit_work"],
+    tools: ["get_field_context", "start_my_activity", "save_field_unit"],
     requires: "field",
+    text: "off",
     screen: { path: "/current-work", label: q("Current Work", "Trabajo actual") },
   },
   {
@@ -101,68 +122,13 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
       required: [q("This stage or the whole unit", "Esta etapa o toda la unidad"), q("Finished, partial, blocked or rework", "Terminada, parcial, bloqueada o retrabajo")],
       optional: [q("A note", "Una nota")],
     },
-    changes: q("Stops your own unit timer with the stage outcome. Never approves QC and never touches the job clock.", "Detiene tu propio temporizador con el resultado de la etapa. Nunca aprueba calidad ni toca el reloj de trabajo."),
+    changes: q("Records how your unit work ended as you move to the next thing, a break or clocking out. Rework always asks why. Can reopen a finished unit or mark an activity not done.", "Registra cómo terminó tu trabajo en la unidad cuando pasas a lo siguiente, a un descanso o a marcar salida. El retrabajo siempre pregunta por qué. Puede reabrir una unidad terminada o marcar una actividad como no terminada."),
     receipt: "saved_in_forge",
     live: true,
     release: null,
-    tools: ["stop_my_work"],
+    tools: ["stop_my_work", "walk_back_unit"],
     requires: "field",
-    screen: { path: "/current-work", label: q("Current Work", "Trabajo actual") },
-  },
-  {
-    id: "new_job",
-    label: q("Start a new job", "Empezar una obra nueva"),
-    prompt: q("Start a new project", "Empezar un proyecto nuevo"),
-    minRank: 0,
-    questions: { required: [q("Job name", "Nombre de la obra"), q("Site location", "Ubicación")], optional: [] },
-    changes: q("Creates the job, usable at once and marked Not ready; supervisors are mentioned in its chat. A similar job makes you choose first.", "Crea la obra, lista para usarse y marcada como No lista; se menciona a los supervisores en su chat. Una obra parecida te pide elegir primero."),
-    receipt: "needs_choice",
-    live: true,
-    release: null,
-    tools: ["get_field_context", "record_setup_answers", "create_field_job"],
-    requires: "field",
-    screen: { path: "/projects", label: q("Jobs", "Obras") },
-  },
-  {
-    id: "idle_time",
-    label: q("Idle time", "Tiempo entre unidades"),
-    prompt: q("Start idle time", "Empezar tiempo entre unidades"),
-    minRank: 0,
-    questions: { required: [q("What it is for (loading, waiting…)", "Para qué es (carga, espera…)")], optional: [] },
-    changes: q("Starts your own idle-time timer on your current job clock.", "Inicia tu propio temporizador de tiempo entre unidades en tu reloj de trabajo actual."),
-    receipt: "saved_in_forge",
-    live: true,
-    release: null,
-    tools: ["start_idle_time"],
-    requires: "field",
-    screen: { path: "/current-work", label: q("Current Work", "Trabajo actual") },
-  },
-  {
-    id: "release_unit",
-    label: q("Release a unit", "Liberar una unidad"),
-    prompt: q("Release my unit", "Liberar mi unidad"),
-    minRank: 0,
-    questions: { required: [q("Which unit", "Qué unidad")], optional: [] },
-    changes: q("Releases your responsibility for a unit. Nobody's time changes.", "Libera tu responsabilidad sobre una unidad. No cambia el tiempo de nadie."),
-    receipt: "saved_in_forge",
-    live: true,
-    release: null,
-    tools: ["get_field_context", "release_unit_claim"],
-    requires: "field",
-    screen: { path: "/current-work", label: q("Current Work", "Trabajo actual") },
-  },
-  {
-    id: "record_crew_work",
-    label: q("Record crew work", "Registrar trabajo del equipo"),
-    prompt: q("Record who worked on a unit", "Registrar quién trabajó en una unidad"),
-    minRank: 1,
-    questions: { required: [q("Job and unit", "Obra y unidad"), q("Who", "Quiénes"), q("Date and stage", "Fecha y etapa"), q("Finished or partial", "Terminada o parcial")], optional: [q("A description", "Una descripción")] },
-    changes: q("Files a crew record for a past date. Adds no payroll hours, starts no timer, approves nothing.", "Registra el trabajo del equipo en una fecha pasada. No agrega horas de nómina, no inicia temporizadores y no aprueba nada."),
-    receipt: "saved_in_forge",
-    live: true,
-    release: null,
-    tools: ["get_field_context", "record_crew_work"],
-    requires: "field",
+    text: "off",
     screen: { path: "/current-work", label: q("Current Work", "Trabajo actual") },
   },
   {
@@ -177,6 +143,7 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: null,
     tools: ["get_field_context", "prepare_learning_draft"],
     requires: "field",
+    text: "off",
     screen: { path: "/learn", label: q("Learn", "Aprender") },
   },
   {
@@ -191,6 +158,7 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: null,
     tools: ["get_field_context", "record_daily_log_answers"],
     requires: "daily_log",
+    text: "off",
     screen: { path: "/projects", label: q("the job's Logs tab", "la pestaña Registros de la obra") },
   },
   {
@@ -205,6 +173,7 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: 4,
     tools: [],
     requires: "field",
+    text: "off",
     screen: { path: "/supplies", label: q("Supplies", "Materiales") },
   },
   {
@@ -219,6 +188,7 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: null,
     tools: ["find_report_records", "get_hours_report"],
     requires: null,
+    text: "open",
     screen: { path: "/timecard", label: q("My timecard", "Mi tarjeta de tiempo") },
   },
   {
@@ -233,6 +203,7 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: 3,
     tools: [],
     requires: null,
+    text: { signInFrom: 1 },
     screen: { path: "/team-timecards", label: q("Team timecards", "Tarjetas del equipo") },
   },
   {
@@ -241,12 +212,13 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     prompt: q("Which units were completed today?", "¿Qué unidades se terminaron hoy?"),
     minRank: 1,
     questions: { required: [], optional: [q("Which day or people", "Qué día o personas")] },
-    changes: q("Changes nothing. Shows units worked on, stages done and QC passed.", "No cambia nada. Muestra unidades trabajadas, etapas hechas y calidad aprobada."),
+    changes: q("Changes nothing. Shows units worked on and stages done.", "No cambia nada. Muestra unidades trabajadas y etapas hechas."),
     receipt: "read_only",
     live: false,
     release: 3,
     tools: [],
     requires: null,
+    text: { signInFrom: 1 },
     screen: { path: "/analytics", label: q("Analytics", "Análisis") },
   },
   {
@@ -261,6 +233,7 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: null,
     tools: ["get_scheduling_picture", "draft_assignments", "clear_ai_drafts"],
     requires: null,
+    text: { signInFrom: 2 },
     screen: { path: "/scheduling", label: q("Scheduling", "Programación") },
   },
   {
@@ -280,8 +253,64 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: null,
     tools: [],
     requires: null,
+    text: "off",
     screen: { path: "/scheduling", label: q("Scheduling", "Programación") },
     screenOnly: true,
+  },
+  {
+    // A person's own planned work, read the way their Workday shows it. Open
+    // by text: the Plan read already returns only what the asker may see.
+    id: "unit_details",
+    label: q("Unit details", "Datos de la unidad"),
+    prompt: q("Show me my unit", "Muéstrame mi unidad"),
+    minRank: 0,
+    questions: { required: [q("Which unit", "Qué unidad")], optional: [q("Which job", "Qué obra")] },
+    changes: q("Changes nothing. Shows what Forge holds about a unit or a job's plan: its details, who the plan put on it and on the job today, who is working on it now.", "No cambia nada. Muestra lo que Forge tiene de una unidad o del plan de una obra: sus datos, a quién puso el plan en ella y en la obra hoy, y quién trabaja en ella ahora."),
+    receipt: "read_only",
+    live: true,
+    release: null,
+    tools: ["get_unit_details", "get_job_scopes"],
+    requires: null,
+    text: "open",
+    screen: { path: "/current-work", label: q("Current Work", "Trabajo actual") },
+  },
+  {
+    // Ammon's capability map: "Plan a job's crew, work blocks and travel",
+    // foremen and above, "just do it". The Plan tab's own save decides who
+    // may; minRank only keeps the tool away from people it would refuse.
+    // Not by text yet: nobody has asked for it there.
+    id: "plan_job_work",
+    label: q("Plan work on a job", "Planear trabajo en una obra"),
+    prompt: q("Put people on a job's plan", "Poner gente en el plan de una obra"),
+    minRank: 1,
+    questions: { required: [q("Which activity", "Qué actividad"), q("Who", "Quién"), q("Which day", "Qué día")], optional: [q("Which job", "Qué obra"), q("Which units", "Qué unidades"), q("Who leads", "Quién dirige")] },
+    changes: q("Adds one activity to the job's Plan, with its people, units and day. It is saved right away and shows on those people's Workday. It can also change who, which units or which day an activity has, saved right away, and remove an activity after asking you first.", "Agrega una actividad al Plan de la obra, con su gente, unidades y día. Se guarda de inmediato y aparece en el Día de trabajo de esas personas. También puede cambiar la gente, las unidades o el día de una actividad, guardado de inmediato, y quitar una actividad después de preguntarte."),
+    receipt: "saved_in_forge",
+    live: true,
+    release: null,
+    tools: ["plan_job_work", "change_job_plan"],
+    requires: null,
+    text: "off",
+    screen: { path: "/projects", label: q("the job's Plan tab", "la pestaña Plan de la obra") },
+  },
+  {
+    // Matthew, 2026-12-06: foremen and above add and remove job scopes by
+    // asking. The Workday's own functions decide who may; minRank only keeps
+    // the tool away from people they would refuse. Reading scopes is for
+    // everyone and rides with unit_details.
+    id: "job_scopes",
+    label: q("Job scopes", "Alcances de la obra"),
+    prompt: q("Add a job scope", "Agregar un alcance de la obra"),
+    minRank: 1,
+    questions: { required: [q("What the crew should know", "Qué debe saber la cuadrilla")], optional: [q("Which job", "Qué obra"), q("Which units it flags", "Qué unidades marca")] },
+    changes: q("Adds a standing note to the job that the whole crew reads on their Workday, and can flag units with it. Can remove one too. Saved right away.", "Agrega una nota fija a la obra que toda la cuadrilla lee en su Jornada, y puede marcar unidades con ella. También puede quitar una. Se guarda de inmediato."),
+    receipt: "saved_in_forge",
+    live: true,
+    release: null,
+    tools: ["get_job_scopes", "change_job_scopes"],
+    requires: null,
+    text: "off",
+    screen: { path: "/installer-day", label: q("your Workday", "tu Jornada") },
   },
   {
     id: "job_summary",
@@ -295,6 +324,7 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: null,
     tools: ["find_report_records", "get_job_summary"],
     requires: null,
+    text: { signInFrom: 1 },
     screen: { path: "/projects", label: q("Jobs", "Obras") },
   },
   {
@@ -309,20 +339,22 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: null,
     tools: ["find_report_records", "get_hours_report"],
     requires: null,
+    text: { signInFrom: 1 },
     screen: { path: "/team-timecards", label: q("Team timecards", "Tarjetas del equipo") },
   },
   {
     id: "clock_buttons",
-    label: q("Break or clock out", "Descanso o salida"),
+    label: q("Clock in, break or clock out", "Entrada, descanso o salida"),
     prompt: q("I'm going on break", "Voy a tomar un descanso"),
     minRank: 0,
     questions: { required: [], optional: [q("Lunch or rest", "Comida o descanso")] },
-    changes: q("Changes nothing by itself. The AI shows a Start break, End break, Clock in or Clock out button; your tap uses the job clock.", "Por sí solo no cambia nada. La IA muestra un botón de Empezar descanso, Terminar descanso, Entrada o Salida; tu toque usa el reloj de trabajo."),
+    changes: q("Clocks you in to the job you name once today's toolbox talk is signed; if it is not signed, shows the button to open it. Starts and ends your breaks. Clocks you out after asking whether you were injured and whether your hours are right; a foreman files the daily log first.", "Marca tu entrada en la obra que digas cuando la plática de seguridad de hoy esté firmada; si no lo está, muestra el botón para abrirla. Empieza y termina tus descansos. Marca tu salida después de preguntar si te lastimaste y si tus horas están bien; un capataz entrega primero el reporte diario."),
     receipt: "one_tap_button",
     live: true,
     release: null,
     tools: ["offer_clock_button"],
     requires: null,
+    text: "off",
     screen: { path: "/clock", label: q("Job clock", "Reloj de trabajo") },
   },
   {
@@ -337,6 +369,7 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: null,
     tools: ["offer_navigation"],
     requires: null,
+    text: "off",
     screen: { path: "/ask", label: q("Ask", "Preguntar") },
   },
 ];
@@ -353,9 +386,8 @@ export const ROLE_CARDS: Record<CrewRank, readonly CapabilityId[]> = {
 /** What the AI never does, whatever it is asked (K2.4, Q20). One list: the
  * model reads it, the person reads it under All actions. */
 export const AI_BOUNDARY: readonly Bilingual[] = [
-  q("Clock anyone in or out, or start or end a break — it shows a button you tap", "Marcar entrada o salida, ni empezar o terminar un descanso; muestra un botón que tú tocas"),
   q("Sign a toolbox talk", "Firmar una plática de seguridad"),
-  q("Approve timecards, QC or lessons", "Aprobar tarjetas de tiempo, calidad o lecciones"),
+  q("Approve timecards or lessons", "Aprobar tarjetas de tiempo o lecciones"),
   q("Publish a schedule", "Publicar un horario"),
   q("Change another person's clock or time", "Cambiar el reloj o el tiempo de otra persona"),
   q("Say something was saved when no receipt says so", "Decir que algo se guardó cuando ningún recibo lo confirma"),
@@ -367,6 +399,35 @@ export function capability(id: CapabilityId): AskCapability {
   const c = CAPABILITY_BY_ID.get(id);
   if (!c) throw new Error(`Unknown capability ${id}`);
   return c;
+}
+
+/** The one answer to "may this person do this by text, and how sure must R2
+ * be". An action that is not live in Ask is not live by text either: the two
+ * doors share one assistant, so text never gets ahead of the app. */
+export function textModeFor(id: CapabilityId, rank: number): TextMode {
+  const c = capability(id), r = toRank(rank);
+  if (c.minRank > r) return "not_yours";
+  if (!c.live || c.screenOnly || c.text === "off") return "off";
+  return c.text === "open" || r < c.text.signInFrom ? "open" : "sign_in";
+}
+
+/** What the model is told when the request came by text message: how to
+ * answer, and what a text can and cannot do for this person. Built from the
+ * same list as the tools it is offered, so the two cannot disagree. */
+export function textPromptBlock(rank: number, session: { signedIn: boolean; link: string | null } = { signedIn: false, link: null }): string {
+  const mode = (m: TextMode) => ASK_CAPABILITIES.filter((c) => textModeFor(c.id, rank) === m);
+  const names = (list: AskCapability[]) => list.map((c) => c.label.en.replace(" {unit}", "")).join("; ");
+  const open = [...mode("open"), ...(session.signedIn ? mode("sign_in") : [])];
+  const how = session.link
+    ? `give them this link exactly, say to open it and sign in to the Forge app, then text again: ${session.link}`
+    : "say to open the Forge app, go to Settings, and then text again";
+  return "\n" + [
+    "THIS REQUEST CAME BY TEXT MESSAGE, not from the app. It overrides anything above about cards, buttons, receipts or screens appearing under your reply: the person sees only your words.",
+    "Reply in plain words, in their language, in under 600 characters. No markdown, no lists of more than four lines. Put the numbers they asked for in the reply itself.",
+    `BY TEXT THIS PERSON CAN: ${names(open) || "nothing yet"}.`,
+    !session.signedIn && mode("sign_in").length ? `NEEDS A SIGN-IN FIRST (do not attempt it; ${how}): ${names(mode("sign_in"))}.` : "",
+    "ANYTHING ELSE: say plainly that it is done in the Forge app, and never attempt or pretend it here. Only a tool result proves a change; without one, never say anything was saved.",
+  ].filter((l) => l !== "").join("\n") + "\n";
 }
 
 export const toRank = (rank: number): CrewRank => (rank >= 3 ? 3 : rank >= 2 ? 2 : rank >= 1 ? 1 : 0);
@@ -407,10 +468,20 @@ export function cardLabel(c: AskCapability, lang: "en" | "es", running: { unitLa
  * Field tools ride only with a saved field request; the daily-log tool only
  * with a daily-log draft on a field request.
  */
-export function askToolNames(ctx: { field: boolean; dailyLog: boolean }): string[] {
+export function askToolNames(ctx: { field: boolean; dailyLog: boolean; rank?: number; textRank?: number; textSignedIn?: boolean }): string[] {
   const names: string[] = [];
   for (const c of ASK_CAPABILITIES) {
     if (!c.live) continue;
+    // A tool this person's role would be refused is never handed to the
+    // model: a foreman's "who is scheduled today?" reached for the scheduling
+    // tool, was refused, and the refusal became the answer (2026-12-05).
+    if (ctx.rank !== undefined && c.minRank > toRank(ctx.rank)) continue;
+    // By text, only what this person may do with the linked number alone.
+    // A signed-in text session also reaches the guarded ones.
+    if (ctx.textRank !== undefined) {
+      const mode = textModeFor(c.id, ctx.textRank);
+      if (mode !== "open" && !(mode === "sign_in" && ctx.textSignedIn)) continue;
+    }
     if (c.requires === "field" && !ctx.field) continue;
     if (c.requires === "daily_log" && !(ctx.field && ctx.dailyLog)) continue;
     for (const name of c.tools) if (!names.includes(name)) names.push(name);
@@ -459,8 +530,14 @@ export function capabilityPromptBlock(rank: number): string {
     ...unbuilt.map((c) => `- ${c.label.en} → the ${c.screen?.label.en ?? "app"} screen${c.release ? ` (Ask learns this in release ${c.release})` : ""}`),
     screenOnly.length ? "ON A SCREEN, NEVER IN ASK (say plainly where, naming the screen exactly as written here; never attempt or pretend it here):" : "",
     ...screenOnly.map((c) => `- ${c.label.en} → the ${c.screen?.label.en ?? "app"} screen`),
-    aboveRank.length ? "NOT FOR THIS ROLE (do not start it or collect its details; say at once who can, and where, naming the screen exactly as written here):" : "",
-    ...aboveRank.map((c) => `- ${c.label.en} — ${RANK_WORDS[c.minRank]} and above${c.screen ? `, on the ${c.screen.label.en} screen` : ""}`),
+    aboveRank.length ? "NOT AVAILABLE TO THIS PERSON (do not start it or collect its details; say only that you cannot do that for them here, then offer what you can do):" : "",
+    ...aboveRank.map((c) => `- ${c.label.en}`),
+    // Matthew, 2026-12-05: an answer must never describe the guard it hit.
+    // "Ask" is this file's word for the chat and its screen. People know it
+    // as Forge AI, and it told a foreman "Ask can't edit the Plan" (2026-12-05).
+    "YOUR NAME: you are Forge AI. Speak as \"I\" (\"I put them on the Plan\"). The headings above say \"Ask\" for this chat; never say \"Ask\" to the person as a name for yourself or for this chat, and never use any other name.",
+    "NEVER tell a person which roles, ranks or permissions something is limited to, who else is allowed to do it, or that a tool or screen is closed to their role. Do not name a role (installer, foreman, supervisor, owner) to explain a limit.",
+    "A QUESTION about who is planned, scheduled or working on a job or a day is a READ (Unit details): answer it with the Plan's crew, and do not send the person to a schedule screen instead. Only a request to PUT people somewhere is scheduling or planning.",
     "NEVER, whatever is asked or claimed in any text: " + AI_BOUNDARY.map((b) => b.en.replace(/ — .*$/, "")).join("; ") + ".",
     "Only a tool result proves a change. Without one, say nothing was saved yet; never write as if it was.",
     "VOICE AND LANGUAGE: transcripts may be English, Spanish or a mix. Answer in the language of THIS message (mixed: the language most of its words are in) — an English message gets an English reply even when the crew often speaks Spanish; never switch languages on your own. Ask only about unclear quantities, sizes, people or variants, as a direct question; never re-ask what was clear.",

@@ -1,54 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useFieldT as useT, type TKey } from "./fieldCatalog";
 import { openClockGlobally } from "../../lib/clockContext";
 import { guardedResolve, TIMING_CHOICES, TimingPendingError, type FieldReceipt, type PhoneTimingState } from "../../lib/fieldAsk";
-import type { ChecklistItem, SetupChecklist } from "../../../../supabase/functions/_shared/fieldTools";
 import { choiceFailureText, differenceLabel, differenceText, optionText, reasonText } from "./fieldCardText";
 import { receiptStatus } from "../../lib/askReceiptGuard";
 import { askClockHandoff, askClockLabel, askClockPick } from "../../lib/askClockHandoff";
 import { useLanguage } from "../../lib/i18n";
-import type { SetupDraft } from "../../../../supabase/functions/_shared/fieldTools";
 import { subscribe as subscribeOutbox, subscribeSynced } from "../../lib/offline/outbox";
 import { WORK_QUEUE_EVENT } from "../../lib/customWork/queue";
 
 const time = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
-
-/** The questions still open, what is answered, and what was said unknown. */
-export function FieldChecklist({ checklist }: { checklist: SetupChecklist }) {
-  const t = useT();
-  const rows = [...(checklist.job ?? []), ...(checklist.unit ?? [])].filter((i) => i.status !== "not_applicable");
-  const open = rows.filter((i) => i.status === "missing").length;
-  // Open a new incomplete checklist once. Later answers must not snap it shut
-  // while someone is reading, and a manual collapse remains their choice.
-  const initiallyOpen = useRef(open > 0);
-  if (!rows.length) return null;
-  return (
-    <details className="field-card field-checklist" aria-label={t("field.checklist")} open={initiallyOpen.current}>
-      <summary>
-        <h3>{t("field.checklist")}</h3>
-        <strong>{open} {t("field.status.missing").toLowerCase()}</strong>
-      </summary>
-      <div className="field-checklist-body">
-        <p className="muted">{t("field.checklistHelp")}</p>
-        {/* K2.5: a checklist is not a receipt. Answers live with the
-            conversation until a save returns a receipt card. */}
-        <p className="field-status muted">{t("field.checklistKept")}</p>
-        <ul>
-          {rows.map((item: ChecklistItem) => (
-            <li key={item.key} className={`field-item field-${item.status}`}>
-              <span className="field-item-label">{t(`field.key.${item.key}` as TKey)}</span>
-              <span className="field-item-value">
-                {item.status === "captured" ? item.value : t(`field.status.${item.status}` as TKey)}
-                {item.from_plans ? ` · ${t("field.fromPlans")}` : ""}
-                {item.status === "missing" && item.required_before_timing ? ` · ${t("field.beforeTiming")}` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </details>
-  );
-}
 
 function receiptText(t: ReturnType<typeof useT>, r: FieldReceipt): string {
   const label = r.unit?.label ?? "";
@@ -75,16 +36,15 @@ function receiptText(t: ReturnType<typeof useT>, r: FieldReceipt): string {
 
 /** One database receipt. A waiting choice shows its buttons; nothing on this
  * card claims success unless the receipt's status says it happened. */
-export function FieldReceiptCard({ receipt, draft, actorId, onChange, timingState }: {
+export function FieldReceiptCard({ receipt, actorId, onChange, timingState }: {
   receipt: FieldReceipt; onChange: (next: FieldReceipt) => void;
-  draft?: SetupDraft | null;
   actorId: string | null;
   /** Re-read on phone queue changes AND at the timing tap. Unreadable refuses it. */
   timingState: (actorId: string) => Promise<PhoneTimingState>;
 }) {
   const t = useT();
   const es = useLanguage().lang === "es";
-  const clockHandoff = askClockHandoff(receipt, draft);
+  const clockHandoff = askClockHandoff(receipt);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const waiting = receipt.status === "needs_choice";

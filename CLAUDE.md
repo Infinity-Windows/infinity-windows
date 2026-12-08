@@ -150,7 +150,20 @@ request (nothing to review); every other refusal stays queued for review.
 A test fails on an unregistered root. Registering means deciding whether the
 phone keeps it.
 
-**Forge AI field tools never confirm, and never make autonomous job-clock changes.** Choices
+**Forge AI field tools never confirm. The assistant does change the asker's OWN job
+clock** (clock in once the toolbox talk is signed, breaks, clock-out after its injury
+and hours questions; a foreman files the daily log first) — the owner's capability
+map, 2026-12-05. For clock in and clock out the model only names the action and the
+phone runs the clock's own path (`_shared/clockButtons.ts`,
+`components/ask/ClockButtons.tsx`). A break whose kind was said, and the end of a
+break, run in the Ask function as the caller before the reply is written
+(`clockAction` in `ask/core.ts`, the only function file allowed to call
+`start_break`/`end_break`), so the reply states the result. Starting work on a unit or
+a Workday activity is `start_my_activity` (`_shared/planWork.ts`), the Workday's own
+`custom_work_command` path. The older voice setup (the setup checklist, creating a
+job, the classic unit and prep timers, crew records, releasing a unit) was removed on
+2026-12-06; `save_field_unit` stays only to add a unit the plans missed. Never anyone
+else's clock. Choices
 are cards the person taps (`ai_field_resolve`); timing refuses on any clock
 version change since the phone's pre-Send read or anything still queued on the
 phone. A new field tool follows [`docs/ai-field-operations.md`](docs/ai-field-operations.md).

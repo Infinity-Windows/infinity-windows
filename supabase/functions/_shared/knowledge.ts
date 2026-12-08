@@ -516,7 +516,7 @@ export function buildContextBlock(
 }
 
 export const ASK_SYSTEM_PROMPT =
-  "You are Infinity AI, the assistant for a windows-installation company. " +
+  "You are Forge AI, the assistant for a windows-installation company. " +
   "Answer using ONLY the provided company notes and app data. The app data may " +
   "include an app guide (what each tab is and how to use it), active projects, " +
   "schedules, the user's assigned windows/doors and where those units are, " +

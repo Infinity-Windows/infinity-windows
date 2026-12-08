@@ -95,7 +95,7 @@ test("All actions says which actions still live on a screen, and what Forge AI n
   await expect(all).not.toContainText("Plan the schedule");
 });
 
-test("a reply that only sounds done gets Nothing was saved yet; a real receipt shows its status", async ({ page }) => {
+test("a reply that only sounds done gets Forge did not confirm a change; a real receipt shows its status", async ({ page }) => {
   await useSupabaseFixtures(page, { role: "installer" });
   await askAnswers(page, [
     { answer: "Done — I've saved unit 4 with those details." },
@@ -108,14 +108,14 @@ test("a reply that only sounds done gets Nothing was saved yet; a real receipt s
   // "bifold door" in the glossary first.
   await composer(page).fill("Build unit 4 as a bifold door");
   await composer(page).press("Enter");
-  await expect(page.locator(".field-nothing-saved")).toContainText("Nothing was saved yet");
+  await expect(page.locator(".field-reply-status.field-status-nothing_changed")).toContainText("Forge did not confirm a change");
 
   await composer(page).fill("Build unit 4 as a bifold door");
   await composer(page).press("Enter");
   const saved = page.locator(".field-receipt").first();
   await expect(saved).toContainText("Saved in Forge");
   await expect(saved).toContainText("Unit 4 saved.");
-  await expect(page.locator(".field-nothing-saved")).toHaveCount(1);
+  await expect(page.locator(".field-reply-status.field-status-nothing_changed")).toHaveCount(1);
 
   await composer(page).fill("Start unit 4");
   await composer(page).press("Enter");
@@ -123,7 +123,7 @@ test("a reply that only sounds done gets Nothing was saved yet; a real receipt s
   await expect(waiting).toContainText("Needs your choice");
   await expect(waiting).toContainText("nothing has changed yet");
   await expect(waiting.getByRole("button", { name: "End break and start" })).toBeVisible();
-  await expect(page.locator(".field-nothing-saved")).toHaveCount(1);
+  await expect(page.locator(".field-reply-status.field-status-nothing_changed")).toHaveCount(1);
 });
 
 test("going to lunch: a Start break button, and the tap uses the clock RPC", async ({ page }) => {

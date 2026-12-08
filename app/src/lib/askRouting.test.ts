@@ -10,7 +10,7 @@ describe("routing field work to Forge AI", () => {
       "what units are on this job?", "Start a new project", "I'm on idle time loading the truck", "Comienza la unidad 7",
       "Construye la unidad 5", "Crea una obra nueva", "detén mi temporizador", "join unit 3 as a helper",
       // The Build a unit card's own words, typed (live finding, 2026-09-24).
-      "Set up unit 2 on Smi", "Set up the unit I'm working on", "Configurar la unidad 4",
+      "Set up unit 2 on Smi", "Set up the unit I'm working on", "Configurar la unidad 4", "Start my work on a unit", "Empezar mi trabajo en una unidad",
       // Past work on a unit is the Record crew work card's job (same finding:
       // the eval's crew-record cases could never reach the tool by typing).
       "Ben and Ana installed unit 4 yesterday", "Frank worked on unit 7 on Monday", "Ana y Ben instalaron la unidad 4 ayer", "Trabajaron en la unidad 4",

@@ -14,6 +14,11 @@
 // It NEVER says "no work" for a phone that simply has no signal. Foremen and
 // above get a view-only Crew switch; editing stays in Scheduling.
 //
+// 2026-12-05 (Matthew): the job's Plan decides who is assigned, so a person's
+// own schedule is their Plan first, the same list the Workday calls Upcoming
+// work. What the Scheduling board holds for a job the Plan does not cover
+// (a delivery, a booking nobody has planned yet) still lists underneath.
+//
 // The classic My Schedule page is untouched apart from F2 (K-X2: old screens
 // frozen, fixes only); this is the new design's own tab.
 
@@ -36,6 +41,10 @@ import { listVehicleLinksForAssignments } from "../../lib/vehicles/api";
 import { vehicleTitle } from "../../lib/vehicles/display";
 import { assignmentChanged, crewmateNamesOn, formatUpdatedAt } from "../../lib/work/today";
 import { DirectionsButton } from "../../components/maps/DirectionsButton";
+import { readMyPlanWindow } from "../../lib/installerWorkflow/sharedPlan";
+import { AssignedPlan } from "./AssignedPlan";
+import { readCrewPlans } from "../../lib/installerWorkflow/crewPlans";
+import { CrewPlan } from "./CrewPlan";
 import { SCHEDULE_WINDOW_DAYS } from "./WorkScreen";
 import "./work.css";
 
@@ -75,10 +84,31 @@ export function Schedule() {
     queryFn: async () => (await listAssignments(today, to)).filter((a) => a.status === "published"),
     enabled: lead && view === "crew",
   });
+  // The Workday's own key and window while nothing further has been asked
+  // for, so the two screens share one saved copy.
+  const planTo = addDaysISO(today, Math.max(days, 13));
+  const plan = useQuery({
+    queryKey: ["myInstallerPlan", myId, today, planTo, undefined],
+    queryFn: () => readMyPlanWindow(today, planTo),
+    enabled: Boolean(myId),
+    refetchInterval: 15000,
+    retry: false,
+  });
+  const planned = useMemo(() => new Set((plan.data ?? []).filter((job) => job.blocks.length).map((job) => job.projectId)), [plan.data]);
+  const crewPlans = useQuery({
+    queryKey: ["crewPlans", today, planTo],
+    queryFn: () => readCrewPlans(today, planTo),
+    enabled: lead && view === "crew",
+    refetchInterval: 60_000,
+  });
+  const crewPlanned = useMemo(() => new Set((crewPlans.data?.jobs ?? []).map((job) => job.projectId)), [crewPlans.data]);
   const active = view === "crew" ? crew : mine;
   // Memoised, not `?? []` inline: a fresh empty array every render would make
   // every memo below recompute on the one-second clock.
-  const rows = useMemo<ScheduleAssignment[]>(() => active.data ?? [], [active.data]);
+  const rows = useMemo<ScheduleAssignment[]>(
+    () => (active.data ?? []).filter((a) => !a.project_id || !(view === "crew" ? crewPlanned : planned).has(a.project_id)),
+    [active.data, view, planned, crewPlanned],
+  );
   const agenda = useMemo(() => buildAgenda(rows, today, to), [rows, today, to]);
   const ids = useMemo(() => rows.map((a) => a.id), [rows]);
   const vehicles = useQuery({
@@ -135,6 +165,11 @@ export function Schedule() {
         </p>
       )}
 
+      {/* The whole row: on a wide screen the day cards tile two across, and the Plan's rows do not fit half of it. */}
+      {view === "mine" && myId && planned.size > 0 && <div style={{ gridColumn: "1 / -1" }}><AssignedPlan profileId={myId} today={today} through={planTo} plan={plan} /></div>}
+
+      {view === "crew" && crewPlanned.size > 0 && <div style={{ gridColumn: "1 / -1" }}><CrewPlan plans={crewPlans.data!} today={today} /></div>}
+
       {unreachable ? (
         <section className="ws-card">
           <p className="ws-meta" role="status" data-testid="schedule-unreachable">{t("work.today.unreachable")}</p>
@@ -143,7 +178,7 @@ export function Schedule() {
         <section className="ws-card">
           <p className="ws-meta">{t("crewStart.loading")}</p>
         </section>
-      ) : agenda.length === 0 ? (
+      ) : agenda.length === 0 ? (view === "mine" ? planned : crewPlanned).size > 0 ? null : (
         <section className="ws-card">
           <p className="ws-meta" data-testid="schedule-empty">
             {t("work.schedule.nothingThrough", { day: agendaDayLabel(to) })}

@@ -5768,7 +5768,8 @@ button.clock-out {
 /* K2.5: the receipt's real status, first and in words; the "nothing saved"
    line stands out by weight and a border, not colour alone. */
 .field-status { margin: 0 0 6px; font-size: 16px; }
-.field-nothing-saved { margin: 6px 0 0; padding: 8px 10px; border: 2px solid var(--accent); border-radius: 10px; font-size: 16px; }
+.field-reply-status { margin: 6px 0 0; }
+.field-reply-status.field-status-nothing_changed { padding: 8px 10px; border: 2px solid var(--accent); border-radius: 10px; }
 .field-card p { margin: 4px 0; }
 .field-receipt.field-needs_choice { border-color: var(--accent); border-width: 2px; }
 .field-receipt.field-stale,
@@ -5787,6 +5788,17 @@ button.clock-out {
 .field-differences div { display: flex; gap: 8px; }
 .field-differences dt { color: var(--text-secondary); }
 .field-differences dd { margin: 0; }
+.field-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.field-badge { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: var(--success, oklch(0.75 0.16 150)); border: 1px solid color-mix(in oklch, var(--success, oklch(0.75 0.16 150)) 45%, transparent); background: color-mix(in oklch, var(--success, oklch(0.75 0.16 150)) 12%, transparent); }
+.field-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 4px; }
+.field-actions:empty, .field-actions .field-options:empty { display: none; }
+/* In a reply the finished badges rise above the bubble; the rest stays under it.
+   The wrappers step aside so each item is placed by the message's own column. */
+.ask-msg > .field-actions, .ask-msg > .field-actions > .field-options { display: contents; }
+.ask-msg > .field-actions .field-badge:not(.is-pending):not(.is-warn) { order: -1; }
+.ask-msg > .field-badges-top { order: -1; }
+.field-badge.is-pending { color: var(--muted-foreground); border-color: var(--border); background: transparent; }
+.field-badge.is-warn { color: var(--primary); border-color: color-mix(in oklch, var(--primary) 45%, transparent); background: color-mix(in oklch, var(--primary) 10%, transparent); border-radius: 12px; }
 .field-unsent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; }
 .field-unsent-row span { flex: 1 1 160px; }
 .field-memo { margin: 4px 0; max-width: 100%; }
@@ -7041,6 +7053,417 @@ button.menu-fold .menu-pill-chevron { color: var(--accent); }
 
 /* ---- Capture quick-action bottom sheet ---- */
 .persistent-ask[hidden] { display: none !important; }
+
+/* The voice button (R2): Ask opened over whatever page the person is on, as
+   a chat-sized panel in the corner. The page behind stays usable (Matthew,
+   2026-12-04), so there is no backdrop and nothing outside the panel is
+   covered. On a phone there is no room beside it, so it fills the screen.
+
+   The panel is the conversation and nothing else: a slim title bar, the
+   messages, the input. Ask's page header, the Hex-Portal box and the action
+   cards stay on the Ask screen, where there is room for them. */
+.persistent-ask.ask-popup {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + var(--safe-bottom));
+  z-index: 70;
+  width: min(400px, calc(100vw - 32px));
+  height: min(600px, calc(100vh - 96px));
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.ask-popup .page.ask-page {
+  min-height: 100%;
+  margin: 0;
+  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ask-popup .ask-page > .page-header,
+.ask-popup .ask-page > .hex-learning-panel,
+.ask-popup .ask-page > .ask-actions { display: none; }
+.ask-popup-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -12px;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+.ask-popup-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--primary);
+}
+.ask-popup-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.ask-popup-close:hover { background: var(--muted); color: var(--foreground); }
+.ask-popup-close:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ask-popup .ask-page > .ask-thread { flex: 1; }
+/* A quiet conversation (Matthew, 2026-12-04): each message settles in once,
+   and while Forge AI works there are three dots, not a running commentary.
+   The "Looked up…" lines and the "Finding an answer…" words stay in the page
+   for a screen reader; they are only not drawn here. */
+.ask-popup .ask-msg { animation: ask-settle 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes ask-settle { from { opacity: 0; transform: translateY(6px); } }
+.ask-popup .ask-progress,
+.ask-popup .ask-jump-row,
+.ask-popup .ask-jump { display: none; }
+.ask-popup .ask-thread > [role="status"].ask-bubble {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  padding: 14px 16px;
+  font-size: 0;
+  animation: ask-settle 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.ask-popup .ask-thread > [role="status"].ask-bubble::before,
+.ask-popup .ask-thread > [role="status"].ask-bubble::after,
+.ask-popup .ask-thread > [role="status"].ask-bubble {
+  --dot: radial-gradient(circle, currentColor 3px, transparent 3.5px);
+}
+.ask-popup .ask-thread > [role="status"].ask-bubble::before {
+  content: "";
+  width: 34px;
+  height: 8px;
+  color: var(--muted-foreground);
+  background: var(--dot) 0 50% / 8px 8px no-repeat, var(--dot) 13px 50% / 8px 8px no-repeat, var(--dot) 26px 50% / 8px 8px no-repeat;
+  animation: ask-dots 1.2s ease-in-out infinite;
+}
+@keyframes ask-dots { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.ask-popup { scrollbar-width: thin; overscroll-behavior: contain; }
+@media (prefers-reduced-motion: reduce) {
+  .ask-popup .ask-msg,
+  .ask-popup .ask-thread > [role="status"].ask-bubble,
+  .ask-popup .ask-thread > [role="status"].ask-bubble::before { animation: none; }
+}
+/* Ask pins its input bar to the bottom of the SCREEN; in the panel it sticks
+   to the bottom of the panel instead, whatever the pinned rules above say. */
+.ask-popup .ask-page .ask-dock,
+.ask-popup .ask-page .ask-dock.is-pinned {
+  position: sticky !important;
+  inset: auto auto 0 auto !important;
+  width: auto !important;
+  /* The phone's pinned bar is centred with a transform; here it would push the box half off the panel. */
+  transform: none !important;
+  margin: auto -12px 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+:root[data-display-layout="phone"] .ask-popup .page.ask-page { padding-bottom: 0; min-height: 100%; }
+/* On a phone the chat is a pane over the page (Matthew, 2026-12-06): the page
+   stays visible above it and the bar, with the assistant button, below it. */
+:root[data-display-layout="phone"] .persistent-ask.ask-popup {
+  left: 8px;
+  right: 8px;
+  bottom: calc(var(--above-tabbar) + var(--visual-bottom-inset, 0px) + 30px);
+  width: auto;
+  height: min(62dvh, calc(100dvh - var(--above-tabbar) - var(--visual-bottom-inset, 0px) - var(--safe-top, 0px) - 46px));
+  z-index: 48;
+  border-radius: 20px;
+  animation: blurb-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* The floating Ask button is put away for now (Matthew, 2026-12-04), while
+   he and Ammon decide what the voice button and it are each worth. Hidden
+   here only: the component and its link stay as they were. */
+.ask-fab { display: none !important; }
+/* On every page: the chat button over the mic button, in the corner and
+   clear of the phone's tab bar. The mic is the big one, lowest, where a thumb
+   or a glove lands. While a spoken command is on its way the mic becomes a
+   pill that says so, and the chat button steps aside. */
+.voice-dock {
+  position: fixed;
+  right: 16px;
+  bottom: calc(3rem + 14px + var(--safe-bottom));
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+:root[data-display-layout="phone"] .voice-dock { bottom: calc(var(--above-tabbar) + 16px); }
+/* A page's first-visit tip card takes this same corner and sits above the
+   buttons. While one is up they ride above it, so the mic is never buried. */
+:root:has(.feature-tip) .voice-dock { bottom: calc(3rem + 14px + var(--safe-bottom) + 216px); transition: bottom 180ms ease; }
+:root[data-display-layout="phone"]:has(.feature-tip) .voice-dock { bottom: calc(var(--above-tabbar) + 16px + 216px); }
+/* New design, phone: the assistant button is in the bar, so the dock holds
+   only the Send / Cancel pill, centred over that button. */
+.voice-dock.is-centered { left: 0; right: 0; align-items: center; pointer-events: none; }
+.voice-dock.is-centered > * { pointer-events: auto; }
+.tab-assistant { position: relative; height: 3rem; background: none !important; outline: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+/* The orb: a lit sphere sitting on the bar's top edge, centred on its slot. */
+.assistant-orb {
+  --orb: 60px;
+  position: absolute;
+  left: 50%;
+  top: calc(50% - var(--orb) / 2 - 17px);
+  width: var(--orb);
+  height: var(--orb);
+  margin-left: calc(var(--orb) / -2);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  color: #fff;
+  /* A hold must be only a hold: no long-press menu, selection, scroll or tap flash. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1.2);
+}
+.assistant-orb-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--primary);
+  /* Steel: a machined, brushed bezel around a dark forged core. */
+  background:
+    radial-gradient(circle at 40% 30%, rgba(255, 255, 255, 0.16) 0, transparent 34%),
+    radial-gradient(circle at 50% 50%, oklch(0.24 0.012 250) 0, oklch(0.13 0.012 250) 62%, transparent 65%),
+    conic-gradient(from 205deg, #f3f5f7, #838b94 12%, #e3e7eb 24%, #59616a 38%, #cdd3d9 52%, #6f7780 66%, #eef1f4 80%, #7b838c 92%, #f3f5f7);
+  box-shadow:
+    0 0 0 4px var(--background),
+    inset 0 1px 1px rgba(255, 255, 255, 0.7),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.55),
+    0 10px 18px rgba(0, 0, 0, 0.55),
+    0 3px 16px oklch(0.68 0.24 30 / 0.28);
+  transition: filter 0.2s ease, color 0.2s ease;
+}
+.assistant-orb-face svg { filter: drop-shadow(0 0 6px oklch(0.68 0.24 30 / 0.75)); }
+.assistant-orb-halo {
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  opacity: 0;
+  /* Heat coming off the steel: forge orange to white-hot and back. */
+  background: conic-gradient(from 0deg, var(--primary), oklch(0.82 0.17 75), oklch(0.97 0.04 90), oklch(0.74 0.2 50), var(--primary));
+  filter: blur(9px);
+  transition: opacity 0.2s ease;
+}
+.assistant-orb:active { transform: scale(0.94); }
+.assistant-orb:focus-visible { outline: 2px solid var(--ring); outline-offset: 5px; }
+.assistant-orb.is-listening { transform: scale(1.22) translateY(-5px); }
+.assistant-orb.is-listening .assistant-orb-halo { opacity: 0.95; animation: orb-spin 1.6s linear infinite, orb-breathe 0.9s ease-in-out infinite alternate; }
+.assistant-orb.is-listening .assistant-orb-face { animation: orb-pulse 0.9s ease-in-out infinite alternate; }
+.assistant-orb.is-listening .assistant-orb-face, .assistant-orb.is-thinking .assistant-orb-face { color: oklch(0.97 0.04 90); }
+.assistant-orb.is-thinking .assistant-orb-halo { opacity: 0.6; animation: orb-spin 2.4s linear infinite; }
+.assistant-orb.is-open .assistant-orb-face { filter: saturate(0.75) brightness(0.9); }
+@keyframes orb-spin { to { transform: rotate(360deg); } }
+@keyframes orb-breathe { from { inset: -7px; } to { inset: -15px; } }
+@keyframes orb-pulse { to { filter: brightness(1.2); } }
+/* While holding: the timer and what letting go will do. */
+.assistant-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 26px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  animation: voice-pill-in 160ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.assistant-hint small { font-weight: 500; color: var(--muted-foreground); }
+.assistant-hint .voice-pill-dot { color: oklch(0.65 0.22 25); }
+.assistant-hint.is-cancel { border-color: var(--danger, oklch(0.6 0.2 25)); color: var(--danger, oklch(0.7 0.2 25)); }
+/* What was done or asked, over the button; a tap opens the chat. */
+.assistant-blurb {
+  position: relative;
+  width: min(calc(100vw - 24px), 420px);
+  margin-bottom: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+  animation: blurb-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.assistant-blurb-actions { padding: 0 12px 12px; }
+.assistant-blurb-actions:empty { display: none; }
+.assistant-blurb-actions button { width: 100%; min-height: 44px; }
+@keyframes blurb-in { from { opacity: 0; transform: translateY(14px) scale(0.96); } }
+.assistant-blurb-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 38px 12px 14px;
+  border: none;
+  border-radius: inherit;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.assistant-blurb-said { font-size: 12px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-blurb-text { font-size: 15px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.assistant-blurb-saved { font-size: 12px; font-weight: 700; color: var(--success, oklch(0.75 0.16 150)); }
+.assistant-blurb-x {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.assistant-fab-dots {
+  --dot: radial-gradient(circle, currentColor 3px, transparent 3.5px);
+  width: 34px;
+  height: 8px;
+  background: var(--dot) 0 50% / 8px 8px no-repeat, var(--dot) 13px 50% / 8px 8px no-repeat, var(--dot) 26px 50% / 8px 8px no-repeat;
+  animation: ask-dots 1.2s ease-in-out infinite;
+}
+.ask-ai-fab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px 0 14px;
+  border: 1px solid #8b939c;
+  border-radius: 999px;
+  cursor: pointer;
+  color: #f3f5f7;
+  font: inherit;
+  font-weight: 700;
+  background: linear-gradient(180deg, oklch(0.36 0.012 250), oklch(0.2 0.012 250));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 10px 24px rgba(0, 0, 0, 0.45), 0 3px 16px oklch(0.68 0.24 30 / 0.25);
+}
+.ask-ai-fab svg { color: var(--primary); filter: drop-shadow(0 0 5px oklch(0.68 0.24 30 / 0.7)); }
+.ask-ai-fab:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .assistant-orb, .assistant-orb-halo, .assistant-orb-face, .assistant-fab-dots, .assistant-hint, .assistant-blurb { animation: none !important; transition: none; }
+}
+.voice-fab,
+.chat-fab {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.voice-fab {
+  width: 56px;
+  height: 56px;
+  border: none;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), var(--shadow-glow);
+}
+.chat-fab {
+  width: 44px;
+  height: 44px;
+  margin-right: 6px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+}
+.voice-fab:active,
+.chat-fab:active { transform: scale(0.95); }
+.voice-fab:focus-visible,
+.chat-fab:focus-visible,
+.voice-pill button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.voice-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 56px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  animation: voice-pill-in 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes voice-pill-in { from { opacity: 0; transform: scale(0.92); } }
+.voice-pill-cancel {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.voice-pill-send {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.voice-pill-send:disabled { opacity: 0.6; cursor: default; }
+.voice-pill-time { min-width: 2.4em; font-variant-numeric: tabular-nums; text-align: left; }
+.voice-pill-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: voice-pill-pulse 1.1s ease-in-out infinite;
+}
+@keyframes voice-pill-pulse { 50% { opacity: 0.25; } }
+.voice-pill.is-working { width: 56px; justify-content: center; padding: 0; }
+.voice-pill-dots {
+  --dot: radial-gradient(circle, currentColor 3px, transparent 3.5px);
+  width: 34px;
+  height: 8px;
+  color: var(--muted-foreground);
+  background: var(--dot) 0 50% / 8px 8px no-repeat, var(--dot) 13px 50% / 8px 8px no-repeat, var(--dot) 26px 50% / 8px 8px no-repeat;
+  animation: ask-dots 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-pill, .voice-pill-dot, .voice-pill-dots { animation: none; }
+}
 .live-ask-mini {
   position: fixed;
   right: 16px;

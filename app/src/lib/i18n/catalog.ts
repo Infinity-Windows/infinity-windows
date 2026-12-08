@@ -256,6 +256,8 @@ export const CATALOG = {
   "clock.error.noCostCodes": { en: "No active cost code is available. Ask a supervisor to check the clock setup.", es: "No hay un código de costo activo. Pide a un supervisor que revise la configuración del reloj." },
   "clock.action.clockingIn": { en: "Clocking in…", es: "Marcando entrada…" },
   "clock.action.clockOut": { en: "Clock out", es: "Marcar salida" },
+  "clock.logFirst": { en: "Write today's daily log for this job first, then clock out. Your activity timer stops and you stay on the clock while you write it.", es: "Primero escribe el registro diario de hoy para esta obra y luego marca salida. El cronómetro de la actividad se detiene y sigues en el reloj mientras lo escribes." },
+  "clock.logFirst.write": { en: "Write the daily log", es: "Escribir el registro diario" },
   "clock.action.clockingOut": { en: "Clocking out…", es: "Marcando salida…" },
   "clock.action.goOnBreak": { en: "Go on break", es: "Tomar un descanso" },
   "clock.action.resumeWork": { en: "Resume work", es: "Volver al trabajo" },
@@ -5276,6 +5278,7 @@ export const CATALOG = {
   "ask.suggestion.nextUnit": { en: "My next unit", es: "Mi próxima unidad" },
   "ask.somethingWentWrong": { en: "Something went wrong. Try again.", es: "Algo salió mal. Intenta de nuevo." },
   "ask.title": { en: "Company brain", es: "Cerebro de la empresa" },
+  "ask.popup.close": { en: "Close Forge AI and go back to the page", es: "Cerrar Forge AI y volver a la página" },
   "ask.back": { en: "Back", es: "Atrás" },
   "ask.from": { en: "From: {source}", es: "De: {source}" },
   "ask.alsoWrittenDown": { en: "Also written down:", es: "También anotado:" },
@@ -5519,6 +5522,43 @@ export const CATALOG = {
   // since 2026-09-25 so every role can reach it: it sat on the Roster, which
   // has been supervisor-only since #610, so installers and foremen could not
   // set one at all. The English is word for word what it always said.
+  // Linking your own phone so Forge can answer your texts as you (R2). On
+  // Settings beside the PIN, for the same reason: every role needs it.
+  "phoneLink.heading": { en: "Text Forge from your phone", es: "Escríbele a Forge desde tu teléfono" },
+  "phoneLink.help": {
+    en: "Link your number and Forge will know a text from it is you.",
+    es: "Vincula tu número y Forge sabrá que un mensaje desde él es tuyo.",
+  },
+  "phoneLink.numberLabel": { en: "Your mobile number", es: "Tu número de celular" },
+  "phoneLink.consent": {
+    // What a carrier's reviewer looks for at the point of opt-in (A2P 10DLC):
+    // the brand as registered, the kinds of message, how often, the rates
+    // line, STOP and HELP, and that agreeing is not a condition of anything.
+    // List only messages Forge really sends; a new kind needs this reworded.
+    en: "I agree to receive text messages from Forge Windows and Doors at this number: sign-in codes and replies to what I text Forge. Message frequency varies. Message and data rates may apply. Reply STOP to end them or HELP for help. Agreeing is optional and is not needed to use Forge.",
+    es: "Acepto recibir mensajes de texto de Forge Windows and Doors en este número: códigos para iniciar sesión y respuestas a lo que yo le escriba a Forge. La frecuencia de los mensajes varía. Pueden aplicarse cargos por mensajes y datos. Responde STOP para dejar de recibirlos o HELP para obtener ayuda. Aceptar es opcional y no hace falta para usar Forge.",
+  },
+  "phoneLink.privacy": { en: "Privacy policy", es: "Política de privacidad" },
+  "phoneLink.terms": { en: "Texting terms", es: "Términos de mensajes" },
+  "phoneLink.sendCode": { en: "Text me a code", es: "Envíame un código" },
+  "phoneLink.codeLabel": { en: "Enter the code we texted to {phone}", es: "Escribe el código que enviamos a {phone}" },
+  "phoneLink.codePlaceholder": { en: "6 digits", es: "6 dígitos" },
+  "phoneLink.confirm": { en: "Confirm", es: "Confirmar" },
+  "phoneLink.startOver": { en: "Use a different number", es: "Usar otro número" },
+  "phoneLink.linked": { en: "Linked: {phone}", es: "Vinculado: {phone}" },
+  "phoneLink.remove": { en: "Remove", es: "Quitar" },
+  "phoneLink.sessionOpen": { en: "Texting is signed in until {time}. Go back to your messages and text Forge again.", es: "Los mensajes tienen sesión iniciada hasta las {time}. Vuelve a tus mensajes y escríbele a Forge otra vez." },
+  "phoneLink.reason.not_linked": { en: "Link your number here first, then open the link from the text again.", es: "Primero vincula tu número aquí y luego abre otra vez el enlace del mensaje." },
+  "phoneLink.reason.bad_number": { en: "That doesn't look like a mobile number. Check it and try again.", es: "Eso no parece un número de celular. Revísalo e inténtalo de nuevo." },
+  "phoneLink.reason.consent_needed": { en: "Tick the box to agree to texts first.", es: "Primero marca la casilla para aceptar los mensajes." },
+  "phoneLink.reason.number_not_ready": { en: "Forge's phone number isn't approved yet, so no code can be sent. Try again once texting is announced.", es: "El número de teléfono de Forge aún no está aprobado, así que no se puede enviar un código. Inténtalo cuando se anuncie la mensajería." },
+  "phoneLink.reason.number_in_use": { en: "That number is already linked to someone else. Ask a supervisor if that's wrong.", es: "Ese número ya está vinculado a otra persona. Avísale a un supervisor si es un error." },
+  "phoneLink.reason.wait": { en: "A code was just sent. Wait a minute before asking for another.", es: "Acabamos de enviar un código. Espera un minuto antes de pedir otro." },
+  "phoneLink.reason.send_failed": { en: "The text couldn't be sent. Check the number, or try again later.", es: "No se pudo enviar el mensaje. Revisa el número o inténtalo más tarde." },
+  "phoneLink.reason.code_expired": { en: "That code is no longer good. Use a different number, or start again for a new code.", es: "Ese código ya no sirve. Usa otro número o empieza de nuevo para recibir un código nuevo." },
+  "phoneLink.reason.wrong_code": { en: "That code isn't right. Check the text and try again.", es: "Ese código no es correcto. Revisa el mensaje e inténtalo de nuevo." },
+  "phoneLink.reason.not_allowed": { en: "This login can't link a phone.", es: "Esta cuenta no puede vincular un teléfono." },
+  "phoneLink.reason.failed": { en: "That didn't go through. Check your signal and try again.", es: "No se pudo completar. Revisa tu señal e inténtalo de nuevo." },
   "pin.setter.heading": { en: "PIN lock", es: "Bloqueo con PIN" },
   "pin.setter.help": {
     en: "With a PIN, Forge asks for it each time it opens.",
@@ -5543,6 +5583,16 @@ export const CATALOG = {
   "nav.work": { en: "Work", es: "Trabajo" },
   "nav.schedule": { en: "Schedule", es: "Horario" },
   "nav.ask": { en: "Ask", es: "Preguntar" },
+  "nav.assistant": { en: "Ask AI", es: "Pregunta a la IA" },
+  "nav.assistant.a11y": { en: "Ask AI. Tap to open the chat. Hold to talk, release to send.", es: "Pregunta a la IA. Toca para abrir el chat. Mantén presionado para hablar, suelta para enviar." },
+  "nav.assistant.listening": { en: "Listening", es: "Escuchando" },
+  "nav.assistant.thinking": { en: "Working", es: "Trabajando" },
+  "nav.assistant.release": { en: "Release to send", es: "Suelta para enviar" },
+  "nav.assistant.cancel": { en: "Release to cancel", es: "Suelta para cancelar" },
+  "nav.assistant.slide": { en: "slide away to cancel", es: "desliza para cancelar" },
+  "nav.assistant.tooShort": { en: "Hold the button while you talk, then let go to send.", es: "Mantén presionado el botón mientras hablas y suelta para enviar." },
+  "nav.assistant.openChat": { en: "Open the chat", es: "Abrir el chat" },
+  "nav.assistant.dismiss": { en: "Dismiss", es: "Cerrar" },
   "nav.more": { en: "More", es: "Más" },
   "nav.more.a11y": { en: "Open more", es: "Abrir más" },
   // K1.1: the top-bar clock badge that opens break / clock out from any screen.

@@ -372,6 +372,8 @@ export type BottomTab =
       i18nKey?: TKey;
     }
   | { kind: "capture" }
+  /** The assistant, centre of the new design's bar: tap opens it, hold records. */
+  | { kind: "assistant" }
   | { kind: "clock" }
   | {
       kind: "link";
@@ -413,8 +415,10 @@ export function bottomBarForRole(
     return [
       { kind: "link", id: "work", to: "/", label: "Work", end: true, readyBadge: true, i18nKey: "nav.work" },
       { kind: "link", id: "schedule", to: "/my-schedule", label: "Schedule", i18nKey: "nav.schedule" },
+      // Matthew, 2026-12-06: the assistant is the centre button (it replaces
+      // the Ask tab and the two floating buttons); Capture takes Ask's place.
+      { kind: "assistant" },
       { kind: "capture" },
-      { kind: "link", id: "ask", to: "/ask", label: "Ask", i18nKey: "nav.ask" },
       { kind: "menu", label: "More", i18nKey: "nav.more" },
     ];
   }

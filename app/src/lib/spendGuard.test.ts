@@ -39,6 +39,8 @@ describe("costMicros", () => {
 
   it("treats missing token counts as zero rather than NaN", () => {
     expect(costMicros("claude-sonnet-5", null, undefined)).toBe(0);
+    // Haiku 5.5 is listed, so trying it is not priced as an unknown model.
+    expect(costMicros("claude-haiku-5-5", 34_000, 470)).toBe(3_635);
   });
 });
 

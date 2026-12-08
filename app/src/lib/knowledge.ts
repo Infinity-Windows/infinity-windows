@@ -89,6 +89,8 @@ export interface AskResult {
    * none, which is most questions.
    */
   toolActivity?: string[];
+  /** Proof lines for changes Forge saved outside the field receipts (a job's Plan). */
+  saved?: string[];
   /** Field work receipts and the setup checklist, straight from the database. */
   field?: FieldReply;
   /** One-tap job-clock buttons the model offered (K2.4); the tap does the work. */
@@ -99,6 +101,13 @@ export interface AskResult {
    * checks it belongs to its draft, account and conversation before use. */
   dailyLog?: unknown;
 }
+
+/** The screen the person was on when they opened the assistant from the
+ * voice button (Layout sets and clears it). Sent with each request so "this
+ * job" or "this page" means something; the server treats it as context only. */
+export interface AskPage { path: string; title: string }
+let askPage: AskPage | null = null;
+export function setAskPage(page: AskPage | null) { askPage = page; }
 
 /** Ask the cloud `ask` function for a real, grounded answer. Throws on any
  * failure so the caller can fall back to the bundled offline brain. */
@@ -112,6 +121,7 @@ export async function askInfinity(
     body: {
       question, history, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       ...(field ? { field } : {}),
+      ...(askPage ? { page: askPage } : {}),
       // K2.3: a question asked from a job/unit screen carries that tag even
       // when it is not a field request, so the answer is about that job.
       ...(extra.contextTag ? { context_tag: extra.contextTag } : {}),
@@ -134,11 +144,12 @@ export async function askInfinity(
     ...(data?.limited ? { limited: true } : {}),
     ...(typeof data?.note === "string" && data.note ? { note: data.note } : {}),
     ...(toolActivity.length > 0 ? { toolActivity } : {}),
+    ...(Array.isArray(data?.saved) && data.saved.length > 0 ? { saved: (data.saved as unknown[]).filter((l): l is string => typeof l === "string").slice(0, 8) } : {}),
     ...(readClockButtons(data?.buttons).length > 0 ? { buttons: readClockButtons(data?.buttons) } : {}),
     ...(navigation ? { navigation } : {}),
     ...(data?.daily_log && typeof data.daily_log === "object" ? { dailyLog: data.daily_log } : {}),
     ...(data?.field && typeof data.field === "object" && typeof data.field.request_id === "string"
-      ? { field: { request_id: data.field.request_id, receipts: Array.isArray(data.field.receipts) ? data.field.receipts : [], checklist: data.field.checklist ?? null, draft: data.field.draft, learning: data.field.learning ?? null, replayed: data.field.replayed === true } }
+      ? { field: { request_id: data.field.request_id, receipts: Array.isArray(data.field.receipts) ? data.field.receipts : [], learning: data.field.learning ?? null, replayed: data.field.replayed === true } }
       : {}),
   };
 }
