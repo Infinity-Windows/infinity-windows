@@ -35,3 +35,13 @@ begin
   perform pg_temp.dry_run_expect_error('the same message id is taken once',
     $q$insert into public.sms_messages_seen (provider, message_id) values ('twilio', 'dry-run-SM1')$q$, 'sms_messages_seen_pkey');
 end $$;
+
+-- 20261209000000_r2_text_memory.sql: the memory columns exist and a login
+-- cannot read them.
+do $$
+begin
+  perform pg_temp.dry_run_check('text memory columns exist',
+    (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'phone_links' and column_name in ('recent_turns', 'recent_at')) = 2);
+  perform pg_temp.dry_run_check('a login cannot read text memory',
+    not has_column_privilege('authenticated', 'public.phone_links', 'recent_turns', 'select'));
+end $$;
