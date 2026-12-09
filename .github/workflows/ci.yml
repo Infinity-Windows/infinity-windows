@@ -9,8 +9,9 @@ on:
 jobs:
   release-baseline:
     name: Pin current production release for installed-app checks
-    # Integration PRs run offline checks without fetching the live release.
-    if: github.event_name != 'pull_request' || github.base_ref == 'master'
+    # Only work headed for production reads the live release: a pull request
+    # into master, or master itself. Main and its pull requests do not.
+    if: github.base_ref == 'master' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     outputs:
       build_ref: ${{ steps.pin.outputs.build_ref }}
@@ -245,10 +246,16 @@ jobs:
   trip-browser:
     name: Forge workflow on phone and desktop
     needs: release-baseline
-    # A failed prerequisite must fail this required browser check, not skip it.
-    if: ${{ always() && (github.event_name != 'pull_request' || github.base_ref == 'master') }}
+    # Runs for every pull request and push, so a stale browser test shows up
+    # before the merge and not after it. always(): the baseline job is skipped
+    # off master, and a failed one must fail this check, not skip it.
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     env:
+      # '1' only for production-bound work (a pull request into master, or
+      # master itself). The installed-app upgrade steps test against the live
+      # release and run only then; main and its pull requests skip them.
+      IW_PROD: ${{ (github.base_ref == 'master' || github.ref == 'refs/heads/master') && '1' || '0' }}
       # Public production can differ from the PR event's cached base revision.
       # Capture it once, validate it, and keep that immutable full SHA.
       IW_PWA_OLD_REF: ${{ needs.release-baseline.outputs.build_ref }}
@@ -258,6 +265,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Require a validated production baseline
+        if: env.IW_PROD == '1'
         env:
           BASELINE_JOB_RESULT: ${{ needs.release-baseline.result }}
         run: |
@@ -312,6 +320,7 @@ jobs:
           for attempt in $(seq 1 30); do
             if curl --fail --silent --output /dev/null http://localhost:5183/; then
               echo "IW_E2E_BUILT=1" >> "$GITHUB_ENV"
+              echo "IW_READY=1" >> "$GITHUB_ENV"
               exit 0
             fi
             sleep 1
@@ -319,13 +328,18 @@ jobs:
           cat "$RUNNER_TEMP/e2e-preview.log"
           echo "::error::The built app did not start on port 5183"
           exit 1
+      # Every test step below runs even when an earlier one failed (IW_READY is
+      # set once the app is built and served), so one run reports every stale
+      # test instead of stopping at the first.
       # Uses the existing fixture-only server, never the shared database.
       - name: Verify saved reviews preserve DB2 clock and photo access
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         working-directory: .
         run: |
           node scripts/verify-values-idb.mjs
           node scripts/verify-values-idb.mjs --webkit
       - name: Dormant activity journal preserves native storage on phone browsers
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         # Reads source modules: dev server (see the step so named below).
         env:
           IW_E2E_BUILT: "0"
@@ -334,10 +348,12 @@ jobs:
           npm run e2e -- work-capture-journal.spec.ts
           npm run e2e -- work-capture-journal.spec.ts --browser=webkit
       - name: Private work evidence and preserved Summary on phone browsers
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         run: |
           npm run e2e -- work-data.spec.ts
           npm run e2e -- work-data.spec.ts --browser=webkit
       - name: Company configuration and exact-job management on phone browsers
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         run: |
           npm run e2e -- work-configuration.spec.ts
           npm run e2e -- work-configuration.spec.ts --browser=webkit
@@ -348,6 +364,7 @@ jobs:
       # file still run in order. A file that turns out to need the machine to
       # itself moves to its own step rather than this dropping back to one.
       - name: Main browser suite, four files at a time
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         run: npm run e2e -- qc-history.spec.ts monday-files.spec.ts schedule-time-conflicts.spec.ts usability-foundations.spec.ts display-layout.spec.ts trip-sheet.spec.ts travel-crew.spec.ts workflow-plans.spec.ts schedule-remove-day.spec.ts schedule-ai-review.spec.ts crew-start-bar.spec.ts crew-end-time.spec.ts crew-unit-records.spec.ts custom-work.spec.ts timecard-weekly.spec.ts unassigned-time.spec.ts project-hours.spec.ts time-entry-export.spec.ts /daily-logs.spec.ts global-capture.spec.ts photos-upload.spec.ts honest-sync.spec.ts dictation.spec.ts monthly-salary.spec.ts servicing.spec.ts time-off.spec.ts hex-portal.spec.ts ask-reporting.spec.ts app-updates.spec.ts using-forge.spec.ts --workers=4
       # These read the app's own source modules out of the dev server
       # (import("/src/lib/...")) to drive a store or a queue directly, and a
@@ -359,31 +376,39 @@ jobs:
       # the name daily-logs.spec.ts, which is why that one now starts with a
       # slash.
       - name: Specs that read source modules, on the dev server
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         env:
           IW_E2E_BUILT: "0"
           IW_MAP_PORT: "5184"
         run: npm run e2e -- ai-daily-logs.spec.ts training-importer.spec.ts
       - name: Daily-log progress reports and pre-save photo capture
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         run: npm run e2e -- daily-logs-progress.spec.ts
-      - run: npm run e2e -- opening-sheet.spec.ts -g "Install memo:"
+      - if: ${{ !cancelled() && env.IW_READY == '1' }}
+        run: npm run e2e -- opening-sheet.spec.ts -g "Install memo:"
       # The clock-in specs sat outside every list here, so one went red when
       # Current Work took over the landing (#598) and nobody saw it. A step of
       # their own, so a branch appending to the long list above doesn't collide
       # with this one.
-      - run: npm run e2e -- clock-in-once.spec.ts crew-clock.spec.ts
+      - if: ${{ !cancelled() && env.IW_READY == '1' }}
+        run: npm run e2e -- clock-in-once.spec.ts crew-clock.spec.ts
       - name: Failed clock refresh recovers in Chromium and Safari
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         run: |
           npm run e2e -- clock-refresh.spec.ts
           npm run e2e -- clock-refresh.spec.ts --browser=webkit
       - name: Receipt images open full screen in Chromium and Safari
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         run: |
           npm run e2e -- receipt-viewer.spec.ts receipts.spec.ts pdf-receipts.spec.ts photos-kind.spec.ts
           npm run e2e -- receipt-viewer.spec.ts --browser=webkit
       - name: Job overview stays inside phone screens in Chromium and Safari
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         run: |
           npm run e2e -- job-phone-layout.spec.ts
           npm run e2e -- job-phone-layout.spec.ts --browser=webkit
       - name: Manual job address and GPS on Chromium and Safari
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         run: |
           npm run e2e -- job-location.spec.ts
           npm run e2e -- job-location.spec.ts --browser=webkit
@@ -400,19 +425,22 @@ jobs:
       # they can lose a saved punch or send it as the next person even while
       # the ordinary clock screen tests remain green.
       - name: Expired sign-ins and shared-phone queues, on the dev server
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         # Reads source modules: dev server (see the step so named above).
         env:
           IW_E2E_BUILT: "0"
           IW_MAP_PORT: "5184"
         run: npm run e2e -- offline-session.spec.ts outbox-owner.spec.ts
       - name: Monthly values worker and owner flows on phone browsers
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         run: |
           npm run e2e -- monthly-values-reviews.spec.ts
           npm run e2e -- monthly-values-reviews.spec.ts --browser=webkit
       # Who a job bills to: the job page field and the two Job timecards
       # columns the Friday invoice script reads (20261034000000). Its own step
       # for the reason given above.
-      - run: npm run e2e -- bill-to.spec.ts
+      - if: ${{ !cancelled() && env.IW_READY == '1' }}
+        run: npm run e2e -- bill-to.spec.ts
       # The INSTALLED app: two production builds with their service workers,
       # from the pinned deployed build to this one — reopened
       # with no signal, and reopened after the deploy by a phone still holding
@@ -420,21 +448,24 @@ jobs:
       # has no worker at all, and none of them saw 2026-09-25 coming. Its own
       # step, like the clock-in one. Fetch the captured production commit because
       # the checkout is shallow and the harness builds it (pwaHarness.ts).
-      - run: git fetch --depth=1 origin "$IW_PWA_OLD_REF"
+      - if: ${{ !cancelled() && env.IW_READY == '1' && env.IW_PROD == '1' }}
+        run: git fetch --depth=1 origin "$IW_PWA_OLD_REF"
       - name: Verify the fetched immutable baseline
+        if: ${{ !cancelled() && env.IW_READY == '1' && env.IW_PROD == '1' }}
         run: test "$(git rev-parse "$IW_PWA_OLD_REF^{commit}")" = "$IW_PWA_OLD_REF"
       # A PR must still upgrade the currently deployed release. A master push
       # can legitimately deploy itself while this longer browser job runs.
       - name: Refuse a changed production release before PR upgrade checks
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && env.IW_READY == '1' && env.IW_PROD == '1' && github.event_name == 'pull_request' }}
         run: |
           curl --fail --show-error --silent --connect-timeout 10 --max-time 20 --header "Cache-Control: no-cache" "https://app.forgewd.com/version.json?ci-release=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-before-upgrade" -o "$RUNNER_TEMP/production-version-before-upgrade.json"
           python3 ../scripts/pwa-release-baseline.py "$RUNNER_TEMP/production-version-before-upgrade.json" --expect "$IW_PWA_OLD_REF"
       - name: Full installed-app suite from pinned deployed build
+        if: ${{ !cancelled() && env.IW_READY == '1' && env.IW_PROD == '1' }}
         run: npx playwright test --config playwright.pwa.config.ts
       - name: Preserve current-baseline upgrade evidence
         uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && env.IW_PROD == '1'
         with:
           name: pwa-current-builds-and-results
           path: |
@@ -445,15 +476,19 @@ jobs:
           retention-days: 7
       # The field app is iPhone-first. Keep the empty-boot recovery check on
       # WebKit too; module-script/load ordering matters to this watchdog.
-      - run: npx playwright test --config playwright.pwa.config.ts --browser webkit empty-boot.pwa.ts
+      - if: ${{ !cancelled() && env.IW_READY == '1' && env.IW_PROD == '1' }}
+        run: npx playwright test --config playwright.pwa.config.ts --browser webkit empty-boot.pwa.ts
       # Signing today's toolbox talk with no signal, and the clock-in behind
       # it (2026-09-25). Its own step for the same reason as the one above.
-      - run: npm run e2e -- offline-toolbox-signing.spec.ts
+      - if: ${{ !cancelled() && env.IW_READY == '1' }}
+        run: npm run e2e -- offline-toolbox-signing.spec.ts
       - name: Searchable job dropdowns on phones
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         run: |
           npm run e2e -- job-search-select.spec.ts supplies-rows.spec.ts
           npm run e2e -- job-search-select.spec.ts --browser=webkit
       - name: Ask issue reporting, supplies and release-specific model screens
+        if: ${{ !cancelled() && env.IW_READY == '1' }}
         env:
           VITE_LIVE_ASK_PILOT: "true"
           IW_MAP_PORT: "5199"
@@ -748,6 +783,10 @@ jobs:
 
   supabase-tooling:
     name: Supabase merge tooling
+    # Switched off 2026-12-09 (Matt): the two-project merge these scripts plan
+    # is not expected to happen, and the job failed on every new table. The
+    # scripts and their tests are kept; delete this line to run them again.
+    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
