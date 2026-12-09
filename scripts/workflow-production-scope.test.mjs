@@ -23,12 +23,25 @@ const check = (expression, event, base, ref, expected) => {
   checks++;
 };
 
-for (const [file, name] of [['ci', 'release-baseline'], ['ci', 'trip-browser'], ['verify-invariants', 'invariants']]) {
+for (const [file, name] of [['ci', 'release-baseline'], ['verify-invariants', 'invariants']]) {
   const expression = condition(job(read(file), name));
   check(expression, 'pull_request', 'integrations', 'refs/pull/1/merge', false);
   check(expression, 'pull_request', 'master', 'refs/pull/1/merge', true);
   check(expression, 'push', '', 'refs/heads/master', true);
   check(expression, 'schedule', '', 'refs/heads/master', true);
+}
+// The browser job runs everywhere; only its installed-app upgrade steps are
+// production-only, through IW_PROD.
+{
+  const browser = job(read('ci'), 'trip-browser');
+  for (const [event, base, ref] of [['pull_request', 'main', 'refs/pull/1/merge'], ['pull_request', 'master', 'refs/pull/1/merge'], ['push', '', 'refs/heads/main']]) check(condition(browser), event, base, ref, true);
+  const prod = browser.match(/IW_PROD: \$\{\{ (.+) \}\}/)?.[1];
+  assert.ok(prod, 'browser job says what is production-bound');
+  check(prod, 'pull_request', 'main', 'refs/pull/1/merge', '0');
+  check(prod, 'push', '', 'refs/heads/main', '0');
+  check(prod, 'pull_request', 'master', 'refs/pull/1/merge', '1');
+  check(prod, 'push', '', 'refs/heads/master', '1');
+  assert.match(browser, /Full installed-app suite from pinned deployed build\r?\n        if: .*env\.IW_PROD == '1'/);
 }
 const drift = read('migration-drift');
 const probe = drift.match(/- name: Is everything already on master live in production\?[\s\S]*?\n        if: (.+)/)?.[1]?.trim();
