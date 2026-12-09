@@ -766,3 +766,7 @@ section[aria-label="Unit inventory"] .report-check-cell{width:32px;padding:5px 7
 .unit-inventory-scroll>table>tbody>tr[data-pinned=true]>:is(td,th) {
  position:relative; top:auto; transform:translateY(var(--unit-pin-shift,0px)); z-index:4;
 }
+/* Older tracking and untimed clock time read apart from the Workday's activity timers. */
+[data-tracking="old"] .job-code-label, .clocked-tracking-key [data-tracking="old"] { color:#b45309; }
+[data-tracking="untimed"] .job-code-label, .clocked-tracking-key [data-tracking="untimed"] { color:var(--muted); font-style:italic; }
+.clocked-tracking-key { font-size:12px; margin:6px 0; }
