@@ -57,9 +57,9 @@ Deno.serve(withSentry("transcribe-description", async req => {
           jobWords.push(...[project?.name, project?.job_code].filter((v): v is string => !!v), ...(units.data ?? []).map((u: {opening_code: string}) => `unit ${u.opening_code}`));
         }
       } catch { /* the words are a help, never a requirement */ }
-      jobWords.push("RO checked", "Staging", "Flashing", "Setting frame", "Sealing", "QC / adjustments", "Repairs", "RO framing", "Setup", "Hauling", "Unloading product", "Cleanup", "toolbox talk", "daily log");
+      jobWords.push("RO checked", "Staging", "Flashing", "Setting frame", "Setting glass", "Rubber gaskets / sealing", "Sealing", "QC / adjustments", "Repairs", "RO framing", "Setup", "Hauling", "Unloading product", "Cleanup", "toolbox talk", "daily log");
       // Spanish speakers say the Workday's Spanish names for the same work.
-      jobWords.push(...["RO checked", "Staging", "Flashing", "Setting frame", "Sealing", "Setup", "Hauling", "Cleanup"].map((name) => ACTIVITY_SPANISH[name]).filter(Boolean), "registro diario");
+      jobWords.push(...["RO checked", "Staging", "Flashing", "Setting frame", "Setting glass", "Rubber gaskets / sealing", "Sealing", "Setup", "Hauling", "Cleanup"].map((name) => ACTIVITY_SPANISH[name]).filter(Boolean), "registro diario");
     }
     const send = (extra: string[]) => {
       const upload = new FormData();

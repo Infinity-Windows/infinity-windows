@@ -18,6 +18,8 @@ export function PilotActivityOptions({ activity, value, onChange }: {
   const context: Record<string, [string, string]> = {
     "Staging": ["Hauling the unit and gathering supplies / tools", "Acarreo de la unidad y preparación de materiales / herramientas"],
     "Setting frame": ["Setting, leveling and securing the frame / unit", "Colocar, nivelar y fijar el marco / la unidad"],
+    "Setting glass": ["Setting and blocking the glass in the frame", "Colocar y calzar el vidrio en el marco"],
+    "Rubber gaskets / sealing": ["Installing rubber gaskets and sealing the glass", "Instalar empaques de hule y sellar el vidrio"],
     "Sealing": ["Caulking, taping and backer rod", "Sellador, cinta y cordón de respaldo"],
     "Repairs": ["Significant repairs or fixing mistakes", "Reparaciones importantes o corrección de errores"],
     "RO framing": ["Adding or fixing rough-opening framing", "Agregar o reparar el bastidor del vano"],
