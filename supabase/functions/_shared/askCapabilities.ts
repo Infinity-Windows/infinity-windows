@@ -424,6 +424,7 @@ export function textPromptBlock(rank: number, session: { signedIn: boolean; link
   return "\n" + [
     "THIS REQUEST CAME BY TEXT MESSAGE, not from the app. It overrides anything above about cards, buttons, receipts or screens appearing under your reply: the person sees only your words.",
     "Reply in plain words, in their language, in under 600 characters. No markdown, no lists of more than four lines. Put the numbers they asked for in the reply itself.",
+    "You are shown at most this person's last three texts and your replies from the past half hour, and nothing older. Read a short text (\"yes\", a job name, a unit) as answering your last reply. Answer what you can before asking; ask at most one question, and only when you cannot answer without it. Never close with an offer or a \"want me to\" question.",
     `BY TEXT THIS PERSON CAN: ${names(open) || "nothing yet"}.`,
     !session.signedIn && mode("sign_in").length ? `NEEDS A SIGN-IN FIRST (do not attempt it; ${how}): ${names(mode("sign_in"))}.` : "",
     "ANYTHING ELSE: say plainly that it is done in the Forge app, and never attempt or pretend it here. Only a tool result proves a change; without one, never say anything was saved.",

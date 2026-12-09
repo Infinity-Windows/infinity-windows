@@ -26,8 +26,8 @@
 //   carries no time and it resends on a slow answer, so without that memory a
 //   resent or replayed webhook would be answered, and one day acted on, twice.
 //
-// WHAT IT DOES NOT DO YET, on purpose:
-// - Keep a conversation: each text is answered on its own.
+// - It remembers little and briefly: the last three exchanges, trimmed, for
+//   half an hour, so a short reply can answer R2's last text. STOP clears it.
 //
 // Auth: verify_jwt = false, because a provider's webhook carries no Supabase
 // login. The credential is the provider's signature over the raw body, checked
@@ -42,7 +42,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { clientActingAs } from "../_shared/actAs.ts";
 import { SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL } from "../_shared/openai.ts";
-import { TEXT_SIGN_IN_PATH } from "../_shared/phoneLink.ts";
+import { isStopWord, rememberText, TEXT_SIGN_IN_PATH, textHistory } from "../_shared/phoneLink.ts";
 import { reportCaughtError, withSentry } from "../_shared/sentry.ts";
 import { type InboundText, SMS_PROVIDERS } from "../_shared/sms.ts";
 import { runAssistant } from "../ask/core.ts";
@@ -64,19 +64,31 @@ async function replyTo(text: InboundText, req: Request, anonKey: string, appUrl:
     const seen = await service.from("sms_messages_seen").insert({ provider: text.provider, message_id: text.id });
     if (seen.error?.code === "23505") return null;
     if (seen.error) throw seen.error;
-    const { data: link, error } = await service.from("phone_links").select("profile_id, session_until").eq("phone", text.from).not("verified_at", "is", null).maybeSingle();
+    const { data: link, error } = await service.from("phone_links").select("profile_id, session_until, recent_turns, recent_at").eq("phone", text.from).not("verified_at", "is", null).maybeSingle();
     if (error) throw error;
     if (!link) return UNLINKED;
     if (!text.text.trim()) return NO_WORDS;
+    const links = () => service.from("phone_links");
+    // The provider sends its own goodbye and would block ours.
+    if (isStopWord(text.text)) {
+      await links().update({ recent_turns: [], recent_at: null }).eq("profile_id", link.profile_id);
+      return null;
+    }
+    const history = textHistory(link.recent_turns, link.recent_at, Date.now());
     const acting = await clientActingAs(service, link.profile_id, SUPABASE_URL, anonKey);
     // No session means the login is gone or its access was pulled: to this door, an unknown number.
     if (!acting) return UNLINKED;
     try {
-      const result = await runAssistant({ client: acting.client, userId: link.profile_id, body: { question: text.text }, report, door: "text",
+      const result = await runAssistant({ client: acting.client, userId: link.profile_id, body: { question: text.text, history }, report, door: "text",
         // Signed in means they opened the texted link in the app, as themselves, within the last working day.
         textSession: { signedIn: !!link.session_until && Date.parse(link.session_until) > Date.now(), link: appUrl ? appUrl.replace(/\/+$/, "") + TEXT_SIGN_IN_PATH : null } });
       const words = [result.body.answer, result.body.note, result.body.error].find((part) => typeof part === "string" && part.trim());
-      return typeof words === "string" ? words.trim().slice(0, MAX_REPLY) : TROUBLE;
+      if (typeof words !== "string") return TROUBLE;
+      const said = words.trim().slice(0, MAX_REPLY);
+      // Losing the memory costs a clarifying text, never the answer.
+      const kept = await links().update({ recent_turns: rememberText(link.recent_turns, history.length > 0, text.text, said), recent_at: new Date().toISOString() }).eq("profile_id", link.profile_id);
+      if (kept.error) await report(new Error("sms_memory_failed"));
+      return said;
     } finally {
       await acting.done();
     }
