@@ -404,7 +404,7 @@ test("a daily log written with no signal is kept on the phone, not lost", async 
   await expect(page.getByText("Saved on your phone — it'll send itself.")).toBeVisible();
 });
 
-test("clocking off a job nobody logged today offers the log, once", async ({ page }) => {
+test("a foreman who has not logged today writes the daily log before clocking out", async ({ page }) => {
   await useSupabaseFixtures(page, { role: "foreman" });
   await useProjectFixture(page);
   await stubGeolocationDenied(page);
@@ -453,17 +453,13 @@ test("clocking off a job nobody logged today offers the log, once", async ({ pag
 
   await page.goto("/");
   await page.getByRole("button", { name: "On the clock" }).click();
-  // Two things say "Clock out" — the home card and the sheet's own button.
-  // The sheet's is the one that punches.
-  await page.getByLabel("Time clock").getByRole("button", { name: "Clock out" }).click();
-  await expect.poll(() => clockedOut).toBe(1);
-
-  // The day just ended on a job with no log, and a foreman is still holding
-  // the phone. One offer, with the job named, and a way to say no.
-  await expect(page.getByText("Log today for BLACK22?")).toBeVisible();
-  await page.getByRole("button", { name: "Write it" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  // A foreman's own part of today's log comes first (lib/dailyLogHold.ts): the
+  // sheet offers the log where Clock out would be, and nothing is punched.
+  const sheet = page.getByLabel("Time clock");
+  await expect(sheet.getByRole("button", { name: "Clock out" })).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Write the daily log" }).click();
   await expect(page.getByLabel("Notes")).toBeVisible();
+  expect(clockedOut).toBe(0);
 });
 
 test("an installer clocking out is offered the daily report", async ({ page }) => {

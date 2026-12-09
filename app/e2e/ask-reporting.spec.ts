@@ -21,14 +21,14 @@ for (const language of ['en','es'] as const) test(`offline operational question 
  await useSupabaseFixtures(page,{role:'foreman',language});await page.goto('/ask');await expect(page.locator('.ask-input input')).toBeVisible();await context.setOffline(true);const input=page.locator('.ask-input input');await input.fill(language==='en'?'How many hours did our crew work?':'¿Cuántas horas trabajó nuestra cuadrilla?');await input.press('Enter');
  await expect(page.locator('.ask-thread')).toContainText(language==='en'?'Connect to the internet':'Conéctate a internet');
  await expect(page.locator('.ask-thread')).toContainText(language==='en'?'Cached records may be incomplete':'Los datos guardados pueden estar incompletos');
- await expect(page.locator('.ask-thread')).toContainText(language==='en'?'Not sent yet — kept on this phone':'Aún no enviado; guardado en este teléfono');
+ await expect(page.locator('.ask-thread')).toContainText(language==='en'?'Not sent yet':'Aún no enviado');
  await expect(page.locator('.ask-report')).toHaveCount(0);
 });
 test('offline unit setup keeps the field-work connection guidance',async({page,context})=>{
  await useSupabaseFixtures(page,{role:'installer'});await page.goto('/ask');await expect(page.locator('.ask-input input')).toBeVisible();await context.setOffline(true);const input=page.locator('.ask-input input');await input.fill('Start unit 4');await input.press('Enter');
  await expect(page.locator('.ask-thread')).toContainText('Forge AI needs a connection for job and unit work');
  await expect(page.locator('.ask-thread')).toContainText('Your message is kept here.');
- await expect(page.getByText('Not sent yet — kept on this phone',{exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Not sent yet',exact:true})).toBeVisible();
  await expect(page.locator('.ask-report')).toHaveCount(0);
 });
 test('installer can reach the server for a permitted personal report',async({page})=>{
