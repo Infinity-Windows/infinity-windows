@@ -98,6 +98,17 @@ export function lastClockCheck(): ClockCheck | null {
   }
 }
 
+/**
+ * The server's clock as this device reads it: its own clock less the offset it
+ * last measured. Activity timers stamp and count with this (2026-12-09), so a
+ * timer reads the same on every device and beside one R2 started, whatever a
+ * phone's clock says. With no measurement yet it is the device's clock.
+ */
+export function serverNowMs(deviceMs = Date.now(), check = lastClockCheck()): number {
+  return check ? deviceMs - check.skewMs : deviceMs;
+}
+export const serverNowIso = (deviceMs = Date.now()) => new Date(serverNowMs(deviceMs)).toISOString();
+
 /** For tests. */
 export function forgetClockCheck(): void {
   memoryCheck = null;

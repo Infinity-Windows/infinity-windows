@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PILOT_ACTIVITIES } from "./pilotActivities";
-import { buildPlanBlock, matchPerson, PLAN_ACTIVITIES, planWorkExecutor } from "../../../../supabase/functions/_shared/planWork";
+import { buildPlanBlock, matchPerson, PLAN_ACTIVITIES, planWorkExecutor, spokenUnitForms } from "../../../../supabase/functions/_shared/planWork";
 
 const crew = [{ id: "p1", name: "Ivan Installer" }, { id: "p2", name: "Ike Installer" }];
 function fakeForge(saveError: { code?: string; message?: string } | null = null) {
@@ -159,4 +159,14 @@ describe("job scopes through the assistant", () => {
     expect(JSON.parse(out).saved).not.toBe(true);
     expect(out).not.toMatch(/foreman/i);
   });
+});
+
+it("reads a unit the way crews say it: digit by digit is dashed, a number is a number", () => {
+  expect(spokenUnitForms("one one")[0]).toBe("1-1");
+  expect(spokenUnitForms("unit one dash one")[0]).toBe("1-1");
+  expect(spokenUnitForms("uno dos")[0]).toBe("1-2");
+  expect(spokenUnitForms("eleven")[0]).toBe("11");
+  expect(spokenUnitForms("twenty one")[0]).toBe("21");
+  expect(spokenUnitForms("11")).toEqual(["11"]);
+  expect(spokenUnitForms("1-1")).toEqual(["1-1", "1 1"]);
 });

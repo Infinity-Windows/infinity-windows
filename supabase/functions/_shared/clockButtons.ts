@@ -35,6 +35,9 @@ export interface ClockButton {
   project?: { id: string; label: string } | null;
   /** clock_in only: the general job work they said they are starting on; the phone starts it with the clock. */
   activity?: string | null;
+  /** clock_in only: the unit activity they asked to start on that job. Set by
+   * Forge, never by the model; the phone starts it once the clock lands. */
+  unit?: { id: string; label: string; activity: string } | null;
   /** Forge already did it, as the person, before the reply was written
    * (breaks, 2026-12-06): the phone shows a badge and runs nothing.
    * "log_first": a clock-out held until the day's log is filed; the phone
@@ -81,12 +84,15 @@ export function clockButtonFromInput(input: unknown): ClockButton | null {
   const project = a.action === "clock_in" && p && typeof p.id === "string" && /^[0-9a-f-]{36}$/i.test(p.id) && typeof p.label === "string"
     ? { id: p.id, label: p.label.slice(0, 120) } : null;
   const activity = project && CLOCK_IN_ACTIVITIES.includes(a.activity as (typeof CLOCK_IN_ACTIVITIES)[number]) ? a.activity as string : null;
+  const u = project && a.unit && typeof a.unit === "object" ? a.unit as Record<string, unknown> : null;
+  const unit = u && typeof u.id === "string" && /^[0-9a-f-]{36}$/i.test(u.id) && typeof u.label === "string" && typeof u.activity === "string"
+    ? { id: u.id, label: u.label.slice(0, 60), activity: u.activity.slice(0, 60) } : null;
   // The model's call carries the answers flat; a stored reply carries `out`.
   const o = a.out && typeof a.out === "object" ? a.out as Record<string, unknown> : a;
   const note = typeof o.injury_note === "string" ? o.injury_note.trim().slice(0, 1000) : "";
   const out = a.action === "clock_out" && typeof o.injured === "boolean" && typeof o.hours_right === "boolean" && (!o.injured || note)
     ? { injured: o.injured, injury_note: o.injured ? note : null, hours_right: o.hours_right } : null;
-  return { action: a.action as ClockButtonAction, break_type: breakType, ...(project ? { project } : {}), ...(activity ? { activity } : {}), ...(out ? { out } : {}) };
+  return { action: a.action as ClockButtonAction, break_type: breakType, ...(project ? { project } : {}), ...(activity ? { activity } : {}), ...(unit ? { unit } : {}), ...(out ? { out } : {}) };
 }
 
 export interface ClockButtonState { buttons: ClockButton[] }

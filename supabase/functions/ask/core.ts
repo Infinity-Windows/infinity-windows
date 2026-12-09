@@ -7,7 +7,7 @@ import { LEARNING_SYSTEM_PROMPT, LEARNING_TOOLS, LEARNING_TOOL_NAMES } from "../
 import { askToolNames, capabilityPromptBlock, textPromptBlock, toolDefsFor } from "../_shared/askCapabilities.ts";
 import { loadPersonState, personStatePrompt, readPage } from "../_shared/personState.ts";
 import { UNIT_DETAILS_TOOL, UNIT_DETAILS_TOOL_NAME, unitDetailsExecutor } from "../_shared/unitPlan.ts";
-import { PLAN_ACTIVITIES, PLAN_TOOL_NAMES, PLAN_TOOLS, planSavedLine, planWorkExecutor } from "../_shared/planWork.ts";
+import { PLAN_ACTIVITIES, PLAN_TOOL_NAMES, PLAN_TOOLS, planSavedLine, planWorkExecutor, type UnitCarry } from "../_shared/planWork.ts";
 import { spanishActivityLine } from "../_shared/activityNames.ts";
 import { clockButtonActivityLine, clockButtonExecutor, newClockButtonState, OFFER_CLOCK_BUTTON_TOOL, OFFER_CLOCK_BUTTON_TOOL_NAME } from "../_shared/clockButtons.ts";
 import { navigationActivityLine, OFFER_NAVIGATION_TOOL, OFFER_NAVIGATION_TOOL_NAME } from "../_shared/askNavigation.ts";
@@ -1493,14 +1493,23 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
       // By text the offered list is the wall, not a suggestion: a tool the
       // model names anyway is refused here, before any executor sees it.
       const offered = new Set(tools.map((t) => t.name));
-      const executeTool = (name: string, input: unknown) => door === "text" && !offered.has(name)
+      // "Switch me to Oakridge and start flashing on 1-1": the timer tool
+      // cannot start work on a job the clock is not on yet, so the unit rides
+      // on that job's clock-in button, whichever tool the model called first.
+      const carried: UnitCarry[] = [];
+      const attachCarried = () => { for (const c of carried) {
+        const button = clockButtons.buttons.find((b) => b.action === "clock_in" && b.project?.id === c.projectId);
+        if (button && !button.activity) button.unit = { id: c.unitId, label: c.unit, activity: c.activity };
+      } };
+      const executeTool = (name: string, input: unknown) => Promise.resolve(runTool(name, input)).then((out) => { attachCarried(); return out; });
+      const runTool = (name: string, input: unknown) => door === "text" && !offered.has(name)
         ? Promise.resolve({ content: "That is not available by text. Tell the person to use the Forge app.", is_error: true })
         : name === OFFER_CLOCK_BUTTON_TOOL_NAME
         ? clockAction(name, input)
         : name === OFFER_NAVIGATION_TOOL_NAME
         ? navigationTool(name, input)
         : PLAN_TOOL_NAMES.has(name)
-        ? planWorkExecutor(scopedClient, readPage(body.page)?.path ?? null, todayLocal, undefined, userId)(name, input).then((out) => { const line = planSavedLine(out.content); if (line) saved.push(line); return out; })
+        ? planWorkExecutor(scopedClient, readPage(body.page)?.path ?? null, todayLocal, undefined, userId, (c) => carried.push(c))(name, input).then((out) => { const line = planSavedLine(out.content); if (line) saved.push(line); return out; })
         : name === UNIT_DETAILS_TOOL_NAME
         ? unitDetailsExecutor(scopedClient, userId, readPage(body.page)?.path ?? null, todayLocal)(name, input)
         : dailyTool && DAILY_LOG_TOOL_NAMES.has(name)

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { forgetClockCheck, recordClockCheck } from "../clockSkew";
+import { seconds } from "./model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./api", () => ({ sendWorkCommand: vi.fn(), getWorkUnit: vi.fn() }));
 import { getWorkUnit, sendWorkCommand } from "./api";
@@ -342,4 +344,14 @@ describe("Unit complete survives weak signal and reloads", () => {
     expect(getWorkUnit).not.toHaveBeenCalled();
     expect(readWorkQueue("worker-a")[0].error).toContain("Only the author");
   });
+});
+
+it("stamps and counts timers by the server's clock, whatever this phone's clock says", async () => {
+  recordClockCheck(1_000_000, 1_000_000 - 40_000); // this phone runs 40 s ahead
+  try {
+    const { serverNowIso, serverNowMs } = await import("../clockSkew");
+    expect(serverNowMs(2_000_000)).toBe(1_960_000);
+    const running = { started_at: serverNowIso(2_000_000), ended_at: null } as never;
+    expect(seconds(running, serverNowMs(2_060_000))).toBe(60);
+  } finally { forgetClockCheck(); }
 });

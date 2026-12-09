@@ -1,3 +1,4 @@
+import { serverNowIso, serverNowMs } from "../../lib/clockSkew";
 import { closePreviewSession, useWorkdayPreview } from "./workdayPreview";
 import { WorkdayJobs } from "../work/WorkdayJobs";
 import { JobPlansButton } from "../../components/work/JobPlansButton";
@@ -136,7 +137,7 @@ function PreviewDay({ sandbox, person, day, planBlock, planName, embedded, jobPi
             } : {}),
         }));
     }, completeUnit: async (openingId, note) => {
-        const at = Date.now();
+        const at = serverNowMs();
         setSessions(old => old.map(session =>
             !session.ended_at && session.project_id === sandbox.id && session.unit_id === openingId
                 ? closePreviewSession({ ...session, description: note || session.description }, at, true) : session));
@@ -149,7 +150,7 @@ function PreviewDay({ sandbox, person, day, planBlock, planName, embedded, jobPi
         begin(choice, unit);
     } };
     function begin(choice: Choice, unit: string | undefined) {
-        const at = Date.now();
+        const at = serverNowMs();
         const session: WorkSession = {
             id: crypto.randomUUID(), profile_id: person, project_id: choice.scope === "company" ? null : sandbox.id,
             unit_id: unit ?? null, shift_id: "preview", stage: choice.scope === "unit" ? choice.activity : "Idle time",
@@ -245,7 +246,7 @@ function LiveDay({ sandbox, planBlock, embedded, jobPicker }: {
             const opening = openings.data?.find(o => o.id === id && o.project_id === sandbox.id);
             if (!opening)
                 throw new Error("This opening is unavailable. Reload before starting work.");
-            const unit = { created_by: sandbox.actorId, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...assignmentUnit(opening, work.units, crypto.randomUUID()) };
+            const unit = { created_by: sandbox.actorId, created_at: serverNowIso(), updated_at: serverNowIso(), ...assignmentUnit(opening, work.units, crypto.randomUUID()) };
             task = { id: `${unit.id}:${c.activity}`, unit, opening, stage: c.activity, assignmentIds: [] };
         }
         const idForSession = crypto.randomUUID();
@@ -266,7 +267,7 @@ function LiveDay({ sandbox, planBlock, embedded, jobPicker }: {
         completeUnit: (openingId, note) => run(async () => {
             const opening = openings.data?.find(o => o.id === openingId && o.project_id === sandbox.id);
             if (!opening) throw new Error("This opening is unavailable. Reload before completing it.");
-            const at = new Date().toISOString();
+            const at = serverNowIso();
             const unit = {
                 created_by: sandbox.actorId, created_at: at, updated_at: at,
                 ...assignmentUnit(opening, work.units, crypto.randomUUID()),
@@ -292,7 +293,7 @@ function LiveDay({ sandbox, planBlock, embedded, jobPicker }: {
             // A running timer already marked done would finish the activity again when it stops.
             const mine = work.active;
             if (mine?.workday_done_at && mine.stage === activity && work.units.some(unit => unit.id === mine.unit_id && unit.opening_id === openingId))
-                await work.command("workday_activity", { id: mine.id, at: new Date().toISOString(), done: false }, { background: true });
+                await work.command("workday_activity", { id: mine.id, at: serverNowIso(), done: false }, { background: true });
             await work.command("plan_activity_done", { project_id: sandbox.id, opening_id: openingId, activity, done: false }, { background: true });
         }, finishBlocked), start: (c, id, previousNote) => {
             const tapMs = Date.now();
@@ -323,7 +324,7 @@ function LiveDay({ sandbox, planBlock, embedded, jobPicker }: {
                             if (!stillSignedInAs(actorMark, sandbox.actorId) || startedShift.profile_id !== sandbox.actorId
                                 || startedShift.project_id !== projectId || startedShift.status !== "open" || startedShift.break_started_at)
                                 throw new Error("The paid shift no longer matches the selected work.");
-                            const startedAt = workStartTime(tapMs, startedShift.clock_in_at);
+                            const startedAt = workStartTime(serverNowMs(tapMs), startedShift.clock_in_at);
                             await recordStart(c, id, previousNote, startedShift.id, projectId, startedAt, true);
                         } : undefined,
                     },
@@ -342,7 +343,7 @@ function LiveDay({ sandbox, planBlock, embedded, jobPicker }: {
             // clock-in BEFORE the shift began, and Forge refuses it ("Clock in or
             // resume your job clock", seen 2026-11-20 with a 2.6 s gap). Work on a
             // shift cannot start before the shift does.
-            const startedAt = workStartTime(tapMs, shift.clock_in_at);
+            const startedAt = workStartTime(serverNowMs(tapMs), shift.clock_in_at);
             await recordStart(c, id, previousNote, shift.id, projectId, startedAt);
         }); } };
     const shift = work.clock.shift;
@@ -431,7 +432,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
     // The unit whose details are open in the popup, from the add-unit list.
     const [infoUnit, setInfoUnit] = useState<string>();
     const [choice, setChoice] = useState<Choice | null>(null), [selected, setSelected] = useState<string | null>(null), [notes, setNotes] = useState<Record<string, string>>({}), [now, setNow] = useState(Date.now);
-    useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+    useEffect(() => { const timer = setInterval(() => setNow(serverNowMs()), 1000); return () => clearInterval(timer); }, []);
     const openings = useQuery({
         queryKey: ["openings", sandbox.id],
         queryFn: () => listOpenings(sandbox.id),
@@ -714,7 +715,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
     }, [active, machineryRunning]);
     const toggleMachinery = () => {
         if (!active) return;
-        const at = Date.now();
+        const at = serverNowMs();
         void actions.update({ id: active.id, at: new Date(at).toISOString(), machinery_ms: machineryElapsed(at), machinery_running: !machineryRunning });
     };
     // Undo is for whoever could have done it: a foreman, or the person whose
@@ -724,7 +725,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         && (canOverride || jobSessions.some(session => session.profile_id === person && session.stage === picked.activity
             && unitState.openingOf(session) === detailOpening.id && (!!session.workday_done_at || session.outcome === "finished")));
     const reopenActivity = (openingId: string) => {
-        const mark = { opening_id: openingId, activity: picked.activity, done_at: new Date().toISOString(), done: false };
+        const mark = { opening_id: openingId, activity: picked.activity, done_at: serverNowIso(), done: false };
         setUndone(old => [...old, mark]);
         if (active?.workday_done_at && activeMatches && activeOpening?.id === openingId)
             void actions.update({ id: active.id, at: mark.done_at, done: false });
@@ -732,7 +733,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
     };
     const markDone = () => {
         if (active?.unit_id && !active.workday_done_at) {
-            void actions.update({ id: active.id, at: new Date().toISOString(), done: true });
+            void actions.update({ id: active.id, at: serverNowIso(), done: true });
         }
     };
     const detailsKey = `${picked.scope}:${selected}:${picked.activity}`;
@@ -979,7 +980,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         <PilotActivityOptions activity={picked.activity} value={pilotOptions[detailsKey] ?? {}} onChange={options => setPilotOptions(old => ({ ...old, [detailsKey]: options }))}/><Fields opening={detailOpening} activity={picked.activity} note={notes[`${selected}:${picked.activity}`] ?? ""} change={note => setNotes(old => ({ ...old, [`${selected}:${picked.activity}`]: note }))}
         saveNote={() => {
           const note = activeNote();
-          if (canFinish && active && note) void actions.update({ id: active.id, at: new Date().toISOString(), note });
+          if (canFinish && active && note) void actions.update({ id: active.id, at: serverNowIso(), note });
         }}/><div className="wd-detail-actions">{canFinish && picked.scope === "unit" && !active?.workday_done_at && <button className="wd-finish" disabled={actions.blocked}
         onClick={markDone}>
         {text("Activity Done", "Actividad terminada")}

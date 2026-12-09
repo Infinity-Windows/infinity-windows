@@ -1,3 +1,4 @@
+import { serverNowMs } from "../clockSkew";
 export type WorkFacts = Partial<
   Record<"width_in" | "height_in" | "weight_lb" | "equipment_minutes", number>
 > &
@@ -192,7 +193,7 @@ export function areaSqf(u: WorkUnit): number | null {
     ? (w * h) / 144
     : null;
 }
-export function seconds(s: WorkSession, now = Date.now()): number {
+export function seconds(s: WorkSession, now = serverNowMs()): number {
   return Math.max(
     0,
     ((s.ended_at ? Date.parse(s.ended_at) : now) - Date.parse(s.started_at)) /

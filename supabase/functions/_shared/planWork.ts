@@ -98,7 +98,7 @@ export const START_ACTIVITY_TOOL = {
   description: "Start the asker's OWN timer on a Workday activity, as soon as they ask ('start RO checked on 1-1', 'I'm flashing 2-3 now', 'switch me to cleanup'). " +
     "Unit work (Staging, RO checked, Flashing…) needs the unit; general job work (Setup, Hauling, Cleanup…) takes none. Starting ends whatever they had running. " +
     "This is the tool for every unit on a job's plans; never ask for a unit's type or details first. They must be clocked in on the job and off break: if they asked for that in the same message, do the clock first, then this. " +
-    "Their words come through speech-to-text, so match what they meant: 'unit 11' or 'one dash one' is unit 1-1 when the job has one; 'RL check' or 'arrow check' is RO checked.",
+    "Their words come through speech-to-text, so match what they meant: 'one one' or 'one dash one' is unit 1-1 and 'eleven' is unit 11: pass the unit as they said it and the tool matches it; 'RL check' or 'arrow check' is RO checked.",
   input_schema: {
     type: "object",
     properties: {
@@ -159,6 +159,35 @@ type UnitRow = { label?: string | null; map_code?: string | null; opening_id?: s
 
 const norm = (v: unknown) => typeof v === "string" ? v.trim().toLowerCase().replace(/\s+/g, " ") : "";
 const bare = (v: unknown) => norm(v).replace(/\b(unit|number|dash|hyphen)\b/g, "").replace(/[^a-z0-9]/g, "") || "\u0000";
+
+const DIGIT_WORDS: Record<string, string> = { zero: "0", oh: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+  cero: "0", uno: "1", dos: "2", tres: "3", cuatro: "4", cinco: "5", seis: "6", siete: "7", ocho: "8", nueve: "9" };
+const TEEN_WORDS: Record<string, string> = { ten: "10", eleven: "11", twelve: "12", thirteen: "13", fourteen: "14", fifteen: "15", sixteen: "16", seventeen: "17", eighteen: "18", nineteen: "19",
+  diez: "10", once: "11", doce: "12", trece: "13", catorce: "14", quince: "15" };
+const TENS_WORDS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+/** The ways a spoken unit may be written on the plans, likeliest first. Crews
+ * say a dashed unit digit by digit and a plain number as a number (Ammon,
+ * 2026-12-09): "one one" is 1-1, "eleven" is 11, "twenty one" is 21. */
+export function spokenUnitForms(said: string): string[] {
+  const words = norm(said).replace(/[-–—]/g, " ").split(" ").filter((w) => w && !/^(unit|number|dash|hyphen|unidad|numero|número|guion|guión)$/.test(w));
+  const parts: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i], tens = TENS_WORDS[w];
+    if (tens && DIGIT_WORDS[words[i + 1]] && words[i + 1] !== "oh") parts.push(String(tens + Number(DIGIT_WORDS[words[++i]])));
+    else parts.push(tens ? String(tens) : DIGIT_WORDS[w] ?? TEEN_WORDS[w] ?? w);
+  }
+  return [...new Set([parts.join("-"), parts.join(" "), norm(said)])].filter(Boolean);
+}
+/** The rows one spoken unit names: an exact reading first, then with the dash dropped. */
+function unitRows<T extends { label?: unknown; map_code?: unknown }>(rows: readonly T[], said: string): T[] {
+  const forms = spokenUnitForms(said);
+  for (const form of forms) {
+    const hit = rows.filter((row) => norm(row.label) === form || norm(row.map_code) === form);
+    if (hit.length) return hit;
+  }
+  // Speech-to-text drops the dash: "11" or "1 1" is unit 1-1 when exactly one unit reads that way.
+  return rows.filter((row) => forms.some((form) => bare(row.label) === bare(form) || bare(row.map_code) === bare(form)));
+}
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
 const isSunday = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay() === 0;
 
@@ -214,9 +243,7 @@ async function findJob(client: Reader, said: unknown, pagePath: string | null): 
 function findUnits(job: Job, said: string[]): { ids: string[]; labels: string[] } | Out {
   const ids: string[] = [], labels: string[] = [];
   for (const one of said) {
-    let rows = job.units.filter((row) => norm(row.label) === norm(one) || norm(row.map_code) === norm(one));
-    // Speech-to-text drops the dash: "11" or "1 1" is unit 1-1 when exactly one unit reads that way.
-    if (!rows.length) rows = job.units.filter((row) => bare(row.label) === bare(one) || bare(row.map_code) === bare(one));
+    const rows = unitRows(job.units, one);
     if (rows.length !== 1 || !rows[0].opening_id) return ask("which_units", `Unit "${one}" did not match one unit on ${job.jobName}'s plans. Say so and ask which unit.`);
     if (!ids.includes(rows[0].opening_id)) { ids.push(rows[0].opening_id); labels.push(String(rows[0].label ?? rows[0].map_code ?? one)); }
   }
@@ -355,7 +382,10 @@ async function walkBack(client: Reader, pagePath: string | null, a: Record<strin
 
 const KIND_LABEL: Record<string, string> = { window: "Window", door: "Door", curtain_wall: "Curtain wall", storefront: "Storefront" };
 
-async function startActivity(client: Reader, pagePath: string | null, a: Record<string, unknown>, newId: () => string, userId: string | null): Promise<Out> {
+/** A unit activity the phone starts by itself once its clock-in or job switch lands. */
+export type UnitCarry = { projectId: string; unitId: string; unit: string; activity: string };
+
+async function startActivity(client: Reader, pagePath: string | null, a: Record<string, unknown>, newId: () => string, userId: string | null, carry?: (c: UnitCarry) => void): Promise<Out> {
   const activity = String(a.activity ?? "");
   const unitWork = (PLAN_ACTIVITIES.unit as readonly string[]).includes(activity);
   if (!unitWork && !(PLAN_ACTIVITIES.general as readonly string[]).includes(activity)) return ask("which_activity", "Ask which activity.");
@@ -363,17 +393,23 @@ async function startActivity(client: Reader, pagePath: string | null, a: Record<
   const open = await client.from("time_shifts").select("id, project_id, break_started_at").eq("profile_id", userId).eq("status", "open").is("clock_out_at", null).order("clock_in_at", { ascending: false }).limit(1).maybeSingle();
   if (open.error) throw open.error;
   const shift = open.data as { id: string; project_id: string | null; break_started_at: string | null } | null;
-  if (!shift) return ask("not_clocked_in", "They are not clocked in. If they asked to clock in, do that with the clock tool; the activity starts once they are on the clock. Otherwise say they need to clock in first.");
-  if (shift.break_started_at) return ask("on_break", "They are on a break. If they asked to come back, end the break with the clock tool first, then call this again in this same turn. Otherwise say the break has to end first.");
+  const named = typeof a.job === "string" && !!a.job.trim();
+  if (!shift && !(named && unitWork && carry)) return ask("not_clocked_in", "They are not clocked in. If they asked to clock in, do that with the clock tool; the activity starts once they are on the clock. Otherwise say they need to clock in first.");
+  if (shift?.break_started_at) return ask("on_break", "They are on a break. If they asked to come back, end the break with the clock tool first, then call this again in this same turn. Otherwise say the break has to end first.");
   const job = await findJob(client, a.job, a.job ? pagePath : null);
   if (isOut(job)) return job;
-  if (job.projectId !== shift.project_id) return ask("other_job", `They are clocked in on a different job than ${job.jobName}. Switching jobs is clock_in with the new job; say so and ask whether to switch.`);
+  // The job clock is the phone's to move (toolbox talk, switch), after the
+  // reply shows. So work on another job cannot start here: a unit activity
+  // rides on the clock-in button and the phone starts it once the clock lands.
+  const elsewhere = !shift || job.projectId !== shift.project_id;
+  const otherJob = ask("other_job", `They are clocked in on a different job than ${job.jobName}. Switching jobs is clock_in with the new job${unitWork ? "" : ", passing this activity with it"}; if they asked to switch in this message do that now, otherwise ask whether to switch.`);
+  if (elsewhere && !(unitWork && carry)) return otherJob;
   let unitId: string | null = null, unit: string | null = null;
   if (unitWork) {
     const said = String(a.unit ?? "").trim();
     if (!said) return ask("which_units", "Ask which unit.");
     // A unit the plans missed (added by hand or by save_field_unit) has a work record and no map unit.
-    const added = job.units.filter((row) => !row.opening_id && row.unit_id && (norm(row.label) === norm(said) || bare(row.label) === bare(said)));
+    const added = unitRows(job.units.filter((row) => !row.opening_id && row.unit_id), said);
     const units = added.length === 1 ? { ids: [] as string[], labels: [String(added[0].label)] } : findUnits(job, [said]); if (isOut(units)) return units;
     const openingId = units.ids[0] ?? null; unit = units.labels[0];
     if (!openingId) unitId = added[0].unit_id ?? null;
@@ -387,8 +423,14 @@ async function startActivity(client: Reader, pagePath: string | null, a: Record<
       const opening = await client.from("project_openings").select("unit_details").eq("id", openingId).maybeSingle();
       unitId = newId();
       const made = await client.rpc("custom_work_command", { p_id: newId(), p_action: "unit", p_data: { id: unitId, revision: 0, project_id: job.projectId, opening_id: openingId, label: unit, type_label: KIND_LABEL[opening.data?.unit_details?.kind] ?? "Unknown", facts: {}, reason: "" } });
-      if (made.error) return ask("refused", "Forge could not set that unit up for timing. Say so plainly.");
+      if (made.error) return elsewhere ? otherJob : ask("refused", "Forge could not set that unit up for timing. Say so plainly.");
     }
+  }
+  if (elsewhere || !shift) {
+    if (!unitId || !unit || !carry) return otherJob;
+    carry({ projectId: job.projectId, unitId, unit, activity });
+    const move = shift ? "switch" : "clock in";
+    return ask("clock_first", `They are ${shift ? "clocked in on a different job" : "not clocked in"}. If this message asked to ${move} to ${job.jobName}, call the clock tool with clock_in for ${job.jobName} now (unless you already did in this turn): their phone does the ${move} and then starts ${activity} on unit ${unit} by itself, so do not call this tool again. Reply with ONE short sentence: "${shift ? "Switching you to" : "Clocking you in to"} ${job.jobName} and starting ${activity} on unit ${unit}." If they did not ask to ${move}, ask whether to.`);
   }
   const running = await client.from("custom_work_sessions").select("id, unit_id, stage, description").eq("profile_id", userId).is("ended_at", null).limit(1).maybeSingle();
   if (running.error) throw running.error;
@@ -445,7 +487,7 @@ async function jobScopes(client: Reader, pagePath: string | null, name: string, 
   return { content: JSON.stringify({ status: "scope_added", saved: true, job: job.jobName, text, flags_units: units.labels, guidance: `It worked: the scope is on ${job.jobName} and the crew sees it on their Workday${units.labels.length ? `, with unit ${units.labels.join(", ")} flagged` : ""}. Say so in a few words.` }) };
 }
 
-export function planWorkExecutor(client: Reader, pagePath: string | null, today: string, newId: () => string = () => crypto.randomUUID(), userId: string | null = null) {
+export function planWorkExecutor(client: Reader, pagePath: string | null, today: string, newId: () => string = () => crypto.randomUUID(), userId: string | null = null, carry?: (c: UnitCarry) => void) {
   return async (name: string, input: unknown): Promise<Out> => {
     const a = (input ?? {}) as Record<string, unknown>;
     if (name === GET_SCOPES_TOOL_NAME || name === CHANGE_SCOPES_TOOL_NAME) {
@@ -453,7 +495,7 @@ export function planWorkExecutor(client: Reader, pagePath: string | null, today:
       catch { return { content: "Forge could not be reached just now. Nothing changed. Say so plainly.", is_error: true }; }
     }
     if (name === START_ACTIVITY_TOOL_NAME) {
-      try { return await startActivity(client, pagePath, a, newId, userId); }
+      try { return await startActivity(client, pagePath, a, newId, userId, carry); }
       catch { return { content: "Forge could not be reached just now. Nothing changed. Say so plainly.", is_error: true }; }
     }
     if (name === WALK_BACK_TOOL_NAME) {
