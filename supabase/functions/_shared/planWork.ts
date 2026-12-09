@@ -16,7 +16,7 @@
  * is the app's copy; planWork.test.ts fails if the two drift apart. */
 export const PLAN_ACTIVITIES = {
   general: ["Setup", "Loading product", "Travel", "Travel with product", "Unloading product", "Hauling", "Safety / game plan", "Consulting / planning", "Waiting / blocked", "Cleanup"],
-  unit: ["Staging", "RO checked", "Flashing", "Setting frame", "Sealing", "QC / adjustments", "Repairs", "RO framing", "Problem-solving", "Cutting down / Building"],
+  unit: ["Staging", "RO checked", "Flashing", "Setting frame", "Setting glass", "Rubber gaskets / sealing", "Sealing", "QC / adjustments", "Repairs", "RO framing", "Problem-solving", "Cutting down / Building"],
 } as const;
 
 export const PLAN_WORK_TOOL_NAME = "plan_job_work";
