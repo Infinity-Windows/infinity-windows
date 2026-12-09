@@ -51,12 +51,8 @@ html[data-design="new"] .app-rail { background: #12171b; }
 html[data-design="new"] :is(button, a, input, select, textarea):focus-visible { outline: 2px solid #ffac76; outline-offset: 3px; }
 html[data-design="new"] .tabbar { background: #12171b; border-color: var(--border); }
 html[data-design="new"] .work-screen { gap: 12px; max-width: 1040px; padding-top: 16px; }
-.steel-work-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.steel-eyebrow { margin: 0 0 4px; font-size: 11px; font-weight: 750; letter-spacing: .12em; color: var(--muted); }
-.steel-work-heading h1 { margin: 0; font: 750 28px/1.15 var(--font-body, sans-serif); letter-spacing: -.025em; }
-html[data-design="new"] .steel-work-heading > .ws-btn { flex: none; width: auto; font-size: 14px; }
 html[data-design="new"] .work-screen .ws-card { padding: 12px 14px; border-radius: 14px; background: var(--card); gap: 8px; }
-html[data-design="new"] .work-screen :is(.ws-h2, .ws-unit-title) { font-family: var(--font-body, sans-serif); }
+html[data-design="new"] .work-screen .ws-h2 { font-family: var(--font-body, sans-serif); }
 html[data-design="new"] .work-screen .ws-btn { min-height: 44px; border-radius: 9px; }
 html[data-design="new"] :is(.work-screen .ws-btn--primary, .rail-capture, .capture-fab) {
   background: var(--steel-button); color: #101418; border: 1px solid #ff955d;
@@ -113,7 +109,7 @@ html[data-design="new"] .ws-saved-unit { padding: 12px 0; border-bottom: 1px sol
 @media (min-width: 700px) {
   html[data-design="new"] .work-screen:not(.ws-installer) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   html[data-design="new"] .work-screen > * { min-width: 0; }
-  html[data-design="new"] .work-screen > :is(.steel-work-heading, .ws-clock, .ws-today, .ws-unit, .ws-heads-ups) { grid-column: 1 / -1; }
+  html[data-design="new"] .work-screen > :is(.ws-today, .ws-heads-ups) { grid-column: 1 / -1; }
 }
 @media (min-width: 860px) {
   html[data-design="new"] { --nav-width: 216px; }
@@ -123,7 +119,6 @@ html[data-design="new"] .ws-saved-unit { padding: 12px 0; border-bottom: 1px sol
   .steel-mobile-brand { display: flex; align-items: center; }
   .steel-header-status .sync-pill-text { display: none; }
   .steel-header-status .sync-pill { min-width: 44px; min-height: 44px; justify-content: center; }
-  .steel-work-heading h1 { font-size: 25px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-design="new"] .work-screen * { scroll-behavior: auto; }

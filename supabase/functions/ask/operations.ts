@@ -52,16 +52,19 @@ export function reportingExecutor(client: SupabaseClient, userId: string, rank: 
         return { content: JSON.stringify({ reportId: report.id, generatedAt:report.generatedAt, scope:report.scope, accessScope:report.accessScope, totals:report.totals, groups:report.groups.slice(0,60), groupCount:report.groups.length, people:report.people, jobs:report.jobs, downloads:'The report card has real CSV and printable PDF controls. All rows are on the card, even if groups here are abbreviated.' }) };
       }
       if (name === 'get_job_summary') {
-        if (rank < 1) throw new Error('Whole-job labor summaries require foreman access. You can request your own hours.');
+        // An installer gets the same card about the job (stages, recent
+        // logs) with their OWN hours on it; the crew's labor total and the
+        // labor targets stay foreman and up (Matt, 2026-12-04).
+        const own = rank < 1;
         if (!validId(args.projectId)) throw new Error('Find the exact job before requesting its summary.');
         const projectId = args.projectId;
         const {data:project,error} = await client.from('projects').select('id,name,job_code,status').eq('id',projectId).is('deleted_at',null).maybeSingle();
         if (error || !project) throw new Error('The job is unavailable or you do not have access.');
         const unavailable: string[] = [];
-        const scope: ReportScope = { from:null,through:null,timeZone,profileIds:null,projectIds:[projectId],groupBy:'job',includeProjects:true };
+        const scope: ReportScope = { from:null,through:null,timeZone,profileIds:own ? [userId] : null,projectIds:[projectId],groupBy:'job',includeProjects:true };
         const rows = await readReportShifts(client,scope);
         const [target,stages,logs] = await Promise.all([
-          client.from('project_labor_targets').select('projected_hours,goal_hours,square_feet').eq('project_id',projectId).maybeSingle(),
+          own ? Promise.resolve({ data:null, error:null }) : client.from('project_labor_targets').select('projected_hours,goal_hours,square_feet').eq('project_id',projectId).maybeSingle(),
           client.from('project_stage_progress').select('stage_key,completed,note,updated_at').eq('project_id',projectId),
           client.from('daily_logs').select('id,log_date,headline,notes').eq('project_id',projectId).order('log_date',{ascending:false}).order('id').limit(10),
         ]);
@@ -69,7 +72,7 @@ export function reportingExecutor(client: SupabaseClient, userId: string, rank: 
         if (stages.error) unavailable.push('Stage progress could not be read.');
         if (logs.error) unavailable.push('Daily logs could not be read.');
         unavailable.push('This summary does not yet read unit maps, materials, QC, service records or upcoming crews. Daily logs cover only the latest 10 records.');
-        const report: JobSummaryArtifact = { kind:'job_summary',id:crypto.randomUUID(),generatedAt:new Date().toISOString(),project,
+        const report: JobSummaryArtifact = { kind:'job_summary',id:crypto.randomUUID(),generatedAt:new Date().toISOString(),project,accessScope:own ? 'self' : 'team',
           labor:buildTimeReport(rows,scope,Date.now(),'summary',rank).totals,
           targets:target.error ? null : target.data,
           stages:stages.error ? [] : stages.data ?? [],logs:logs.error ? [] : logs.data ?? [],unavailable };

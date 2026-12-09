@@ -12,9 +12,11 @@ import { coversPlanSlot, planBoundary, type PlanBlock } from "../../lib/installe
 import { ActivityIcon, activityLabel } from "../installerPilot/workdayActivities";
 import type { ScheduleAssignment } from "../../lib/schedule/types";
 
-export function AssignedPlan({ profileId, today, plan, scheduled = [], previewSessions, previewUnitCompletion, liveWork }: {
+export function AssignedPlan({ profileId, today, through: lastDay, plan, scheduled = [], previewSessions, previewUnitCompletion, liveWork }: {
   profileId: string;
   today: string;
+  /** The last day listed. Two weeks unless the Schedule tab has reached further. */
+  through?: string;
   plan: UseQueryResult<PlannedJob[]>;
   /**
    * This person's published schedule for the same two weeks. A job on the
@@ -33,7 +35,7 @@ export function AssignedPlan({ profileId, today, plan, scheduled = [], previewSe
     workUnit.project_id === unit.projectId && workUnit.opening_id === unit.id);
   const es = lang === "es";
   const title = es ? "Próximos trabajos" : "Upcoming work";
-  const through = addDaysISO(today, 13);
+  const through = lastDay ?? addDaysISO(today, 13);
   if (plan.isError && !plan.data) return (
     <section className="ws-card" aria-label={title}>
       <p role="status">{es ? "No se pudo cargar el plan." : "Couldn’t load assigned work."}</p>

@@ -19,6 +19,9 @@ import {
   MicOff,
   Radio,
   Square,
+  ArrowUp,
+  MessageCircle,
+  X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { getMyProfile, getRealProfile, listMyOpeningsAllJobs, listProfiles } from "../lib/install/api";
@@ -37,13 +40,14 @@ import { useRealtimeMyOpenings } from "../lib/useRealtimeOpenings";
 import { signOutOnRequest } from "../lib/signOut";
 import { ToastHost } from "./ToastHost";
 import { UndoToast } from "./UndoToast";
-import { SummonBell } from "./SummonBell";
 import { InfinityLogo } from "./brand/InfinityLogo";
 import { AppMenu } from "./nav/AppMenu";
 import { AppMenuDrawer } from "./nav/AppMenuDrawer";
 import { CaptureSheet } from "./nav/CaptureSheet";
 import { DailyLogNudge } from "./dailyLogs/DailyLogNudge";
 import { GlobalAskFab } from "./nav/GlobalAskFab";
+import { setAskPage } from "../lib/knowledge";
+import type { QuickNote, QuickVoiceControls, QuickVoiceState } from "../pages/AskInfinity";
 import { ScanFab } from "./nav/ScanFab";
 import { FeatureTip } from "./assistant/FeatureTip";
 import { SyncStatusPill } from "./offline/SyncStatusPill";
@@ -72,6 +76,7 @@ const TAB_ICONS: Record<string, ReactNode> = {
   jobs: <LayoutGrid size={20} />,
   photos: <Camera size={20} />,
 };
+const BlurbActions = lazy(() => import("./ask/ClockButtons").then((m) => ({ default: m.BlurbActions })));
 const PersistentAskInfinity = lazy(() => import("../pages/AskInfinity").then((m) => ({ default: m.AskInfinity })));
 const idleLiveAsk: LiveAskShellState = { status: "idle", saving: false, needsClock: false, clockHandoff: null, muted: false, expiring: false, navigation: null };
 
@@ -104,6 +109,80 @@ export function Layout() {
   const showLiveMini = !isAsk && realMe.data?.role === "owner" && liveAsk.status !== "idle" && !(liveAsk.status === "ended" && liveAsk.detail === "user");
   const liveControls = useRef<LiveAskShellControls | null>(null);
   useEffect(() => { if (isAsk) setAskMounted(true); }, [isAsk]);
+  // Forge AI from any page (R2), two ways in. The chat button opens Ask OVER
+  // the page as a panel. The mic button takes a spoken command at once with
+  // the panel still shut, so the page stays in view: the button itself shows
+  // the recording and the wait, and the panel opens when there is an answer
+  // to read (or the recording went wrong). Both are the same always-mounted
+  // Ask, so the conversation is the one on the Ask screen. The page the
+  // person was on rides with each request.
+  const [askPopup, setAskPopup] = useState(false), [listen, setListen] = useState(0);
+  // Ask working with its panel shut: the mic was pressed and nothing is ready to read yet.
+  const [quiet, setQuiet] = useState(false);
+  const [quickVoice, setQuickVoice] = useState<QuickVoiceState>({ voice: "idle", seconds: 0, thinking: false });
+  const quickControls = useRef<QuickVoiceControls | null>(null);
+  const askShown = isAsk || askPopup;
+  const notePage = useCallback(() => {
+    setAskPage({ path: location.pathname, title: document.querySelector("main h1")?.textContent ?? document.title });
+    setAskMounted(true);
+  }, [location.pathname]);
+  const openChat = useCallback(() => { notePage(); setQuiet(false); setAskPopup(true); setBlurbRef.current?.(null); }, [notePage]);
+  const speak = useCallback(() => { spoke.current = false; notePage(); setQuiet(true); setListen((n) => n + 1); }, [notePage]);
+  const setBlurbRef = useRef<((note: null) => void) | null>(null);
+  const cancelSpeak = useCallback(() => { quickControls.current?.cancel(); setQuiet(false); }, []);
+  // Kept in refs as well, so the answer's arrival reads them as they are now.
+  const quietNow = useRef(false), voiceNow = useRef<QuickVoiceState["voice"]>("idle");
+  quietNow.current = quiet;
+  // True once this press's recording has actually begun: until then nothing
+  // Ask shows can be an answer to it.
+  const spoke = useRef(false);
+  // New design on a phone: the assistant lives in the bar, not in floating buttons.
+  const barAssistant = isNewDesign && layout === "phone";
+  const barNow = useRef(false);
+  barNow.current = barAssistant;
+  // Hold to talk, release to send. A release that comes before the recorder
+  // has started is too short to be a message: it is dropped, with a hint.
+  const releasedEarly = useRef(false);
+  const [blurb, setBlurb] = useState<QuickNote | null>(null);
+  setBlurbRef.current = setBlurb;
+  const onQuickVoice = useCallback((next: QuickVoiceState) => {
+    voiceNow.current = next.voice;
+    if (next.voice !== "idle") spoke.current = true;
+    if (next.voice === "recording" && releasedEarly.current) {
+      releasedEarly.current = false;
+      quickControls.current?.cancel(); setQuiet(false);
+      setBlurb({ text: t("nav.assistant.tooShort") });
+    }
+    setQuickVoice(next);
+  }, [t]);
+  const [holdAway, setHoldAway] = useState(false);
+  const holdStart = useCallback(() => { releasedEarly.current = false; setBlurb(null); speak(); }, [speak]);
+  const holdEnd = useCallback((cancelled: boolean) => {
+    if (cancelled) { cancelSpeak(); return; }
+    if (voiceNow.current === "recording") quickControls.current?.send();
+    else releasedEarly.current = true;
+  }, [cancelSpeak]);
+  // The reply blurb steps aside by itself; the conversation keeps it.
+  useEffect(() => {
+    // One that still needs a tap (sign today's talk) stays until it is dismissed.
+    if (!blurb || blurb.buttons?.some((b) => b.action === "clock_in" && b.project)) return;
+    const id = window.setTimeout(() => setBlurb(null), 14000);
+    return () => window.clearTimeout(id);
+  }, [blurb]);
+  // Not while the person is still speaking: an old conversation coming back
+  // as Ask loads is not an answer to what they are saying.
+  const needsPanel = useCallback((note?: QuickNote) => {
+    if (!quietNow.current || !spoke.current || voiceNow.current === "starting" || voiceNow.current === "recording") return;
+    setQuiet(false);
+    // In the bar the answer shows as a blurb over the button, and the page
+    // stays in view; a tap on the blurb opens the chat.
+    if (barNow.current && note?.text) setBlurb(note); else setAskPopup(true);
+  }, []);
+  const closeVoice = useCallback(() => { setAskPopup(false); setAskPage(null); }, []);
+  // Moving to another page shuts the panel; a spoken command already on its
+  // way carries on, and its answer opens the panel on the new page.
+  useEffect(() => { closeVoice(); }, [location.pathname, closeVoice]);
+  const quickBusy = quiet && (quickVoice.voice !== "idle" || quickVoice.thinking);
   const onLiveState = useCallback((next: LiveAskShellState) => {
     setLiveAsk((old) => Object.keys(next).every((key) =>
       old[key as keyof LiveAskShellState] === next[key as keyof LiveAskShellState]) ? old : next);
@@ -396,7 +475,6 @@ export function Layout() {
     <div className="app-shell">
       <ToastHost />
       <UndoToast />
-      <SummonBell />
       <div className="app-frame">
         <aside className="app-rail" aria-label="Primary">
           {isNewDesign ? <SteelBrand /> : <Link to="/" className="rail-brand" aria-label="Forge Windows home">
@@ -481,9 +559,10 @@ export function Layout() {
             </div>
           ) : null}
           <AppUpdates />
-          {(askMounted || isAsk) && <div hidden={!isAsk} aria-hidden={!isAsk} className="persistent-ask">
-            <Suspense fallback={isAsk ? <p>Opening Ask Infinity…</p> : null}>
-              <PersistentAskInfinity active={isAsk} onLiveState={onLiveState} registerLiveControls={registerLiveControls} />
+          {(askMounted || isAsk) && <div hidden={!askShown} aria-hidden={!askShown} className={(askPopup || quiet) && !isAsk ? "persistent-ask ask-popup" : "persistent-ask"}>
+            <Suspense fallback={askShown ? <p>Opening Ask Infinity…</p> : null}>
+              <PersistentAskInfinity active={askShown || quiet} onLiveState={onLiveState} registerLiveControls={registerLiveControls} popup={(askPopup || quiet) && !isAsk} onClosePopup={closeVoice} listen={listen}
+                onQuickVoice={onQuickVoice} quickVoiceControls={quickControls} onNeedsPanel={needsPanel} panelOpen={askShown} />
             </Suspense>
           </div>}
           <Outlet />
@@ -494,7 +573,39 @@ export function Layout() {
           Ask is a bar tab there, and a second door stacked over it was fat.
           It stays on the desktop layout, whose rail has no bar, and on the
           classic design everywhere. */}
-      {!showLiveMini && !(isNewDesign && layout === "phone") && <GlobalAskFab />}
+      {!showLiveMini && !isNewDesign && <GlobalAskFab />}
+      {/* On every page and every layout, phones included: speaking is the
+          point of it there. Hidden while Ask itself is on screen, which has
+          its own microphone. */}
+      {!showLiveMini && !askShown && <div className={barAssistant ? "voice-dock is-centered" : "voice-dock"}>
+        {!quickBusy && !isNewDesign && <button type="button" className="chat-fab" onClick={openChat} aria-label={es ? "Abrir el chat de Forge AI" : "Open Forge AI chat"}><MessageCircle size={18} aria-hidden="true" /></button>}
+        {barAssistant ? (quiet && (quickVoice.voice === "starting" || quickVoice.voice === "recording")
+          ? <p className={`assistant-hint${holdAway ? " is-cancel" : ""}`} role="status">
+            <span className="voice-pill-dot" aria-hidden="true" />
+            <span className="voice-pill-time">{Math.floor(quickVoice.seconds / 60)}:{String(quickVoice.seconds % 60).padStart(2, "0")}</span>
+            {holdAway ? t("nav.assistant.cancel") : <>{t("nav.assistant.release")} <small>· {t("nav.assistant.slide")}</small></>}
+          </p>
+          : blurb && !quickBusy ? <div className="assistant-blurb" role="status">
+            <button type="button" className="assistant-blurb-main" onClick={openChat} aria-label={t("nav.assistant.openChat")}>
+              {blurb.said && <span className="assistant-blurb-said">{blurb.said}</span>}
+              <span className="assistant-blurb-text">{blurb.text}</span>
+              {blurb.saved && <span className="assistant-blurb-saved">{blurb.saved}</span>}
+            </button>
+            <button type="button" className="assistant-blurb-x" onClick={() => setBlurb(null)} aria-label={t("nav.assistant.dismiss")}><X size={14} aria-hidden="true" /></button>
+            {blurb.buttons && blurb.buttons.length > 0 && <div className="assistant-blurb-actions"><Suspense fallback={null}><BlurbActions buttons={blurb.buttons} /></Suspense></div>}
+          </div> : null)
+        : quiet && (quickVoice.voice === "starting" || quickVoice.voice === "recording") ? <div className="voice-pill">
+          <button type="button" className="voice-pill-cancel" onClick={cancelSpeak} aria-label={es ? "Cancelar la grabación" : "Cancel the recording"}><X size={16} aria-hidden="true" /></button>
+          <button type="button" className="voice-pill-send" disabled={quickVoice.voice !== "recording"} onClick={() => quickControls.current?.send()}
+            aria-label={es ? `Enviar, ${quickVoice.seconds} segundos grabados` : `Send, ${quickVoice.seconds} seconds recorded`}>
+            <span className="voice-pill-dot" aria-hidden="true" />
+            <span className="voice-pill-time">{Math.floor(quickVoice.seconds / 60)}:{String(quickVoice.seconds % 60).padStart(2, "0")}</span>
+            <ArrowUp size={18} strokeWidth={2.6} aria-hidden="true" />
+          </button>
+        </div> : quickBusy ? <div className="voice-pill is-working" role="status" aria-label={es ? "Forge AI está trabajando" : "Forge AI is working"}><span className="voice-pill-dots" aria-hidden="true" /></div>
+          : isNewDesign ? <button type="button" className="ask-ai-fab" onClick={openChat}><Sparkles size={18} aria-hidden="true" /> {t("nav.assistant")}</button>
+          : <button type="button" className="voice-fab" onClick={speak} aria-label={es ? "Hablar con Forge AI" : "Talk to Forge AI"}><Mic size={22} aria-hidden="true" /></button>}
+      </div>}
       <ScanFab />
       {showLiveMini && (
         <div className={`live-ask-mini${captureOpen ? " capture-open" : ""}`} role="region" aria-label={es ? "Conversación en vivo" : "Live conversation"}>
@@ -538,6 +649,15 @@ export function Layout() {
                 ariaExpanded={menuOpen}
               />
             );
+          }
+          if (tab.kind === "assistant") {
+            const state = quiet && (quickVoice.voice === "starting" || quickVoice.voice === "recording") ? "listening" : quickBusy ? "thinking" : "idle";
+            return <AssistantTab key="assistant" state={state} open={askPopup} onTap={askPopup ? closeVoice : openChat} onHold={holdStart} onRelease={holdEnd} onAway={setHoldAway}
+              label={t(state === "listening" ? "nav.assistant.listening" : state === "thinking" ? "nav.assistant.thinking" : "nav.assistant.a11y")} />;
+          }
+          if (tab.kind === "capture" && isNewDesign) {
+            return <TabButton key="capture" label={t("capture.tab")} icon={<Plus size={20} />} active={captureOpen} onClick={openCapture}
+              ariaLabel={t("capture.a11y.open")} ariaExpanded={captureOpen} />;
           }
           if (tab.kind === "capture") {
             return (
@@ -594,6 +714,52 @@ export function Layout() {
         footer={viewAsPicker}
       />
       <OnboardingWizard open={wizardOpen} onClose={closeOnboardingWizard} />
+    </div>
+  );
+}
+
+/**
+ * The assistant, centre of the new design's bar (Matthew, 2026-12-06). A tap
+ * opens the chat pane (a second tap closes it); a hold records while the
+ * finger is down and the release sends it, unless the finger slid away first. Pointer events only, the same on iPhone and Android: the long-press
+ * menu, text selection and scrolling are all switched off on the button, and
+ * a press shorter than HOLD_MS is a tap.
+ */
+const HOLD_MS = 350;
+/** How far a finger may drift off the button before the release cancels. */
+const AWAY_PX = 70;
+function AssistantTab({ state, open, onTap, onHold, onRelease, onAway, label }: {
+  state: "idle" | "listening" | "thinking"; open: boolean; onTap: () => void; onHold: () => void;
+  onRelease: (cancelled: boolean) => void; onAway: (away: boolean) => void; label: string;
+}) {
+  const timer = useRef<number | null>(null), holding = useRef(false), away = useRef(false);
+  const clear = () => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null; return true; } return false; };
+  useEffect(() => () => { clear(); }, []);
+  const isAway = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) > AWAY_PX;
+  };
+  const end = (cancelled: boolean) => { if (!holding.current) return; holding.current = false; away.current = false; onAway(false); onRelease(cancelled); };
+  return (
+    <div className="tab tab-assistant">
+      <button type="button" className={`assistant-orb is-${state}${open ? " is-open" : ""}`} aria-label={label} aria-expanded={open}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || state !== "idle") return;
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          clear();
+          timer.current = window.setTimeout(() => { timer.current = null; holding.current = true; onHold(); }, HOLD_MS);
+        }}
+        onPointerMove={(e) => { if (!holding.current) return; const now = isAway(e); if (now !== away.current) { away.current = now; onAway(now); } }}
+        onPointerUp={(e) => { if (clear()) onTap(); else end(isAway(e)); }}
+        onPointerCancel={() => { clear(); end(true); }}
+        onContextMenu={(e) => e.preventDefault()}
+        // A keyboard or screen-reader activation arrives as a click with no pointer behind it.
+        onClick={(e) => { if (e.detail === 0) onTap(); }}>
+        <span className="assistant-orb-halo" aria-hidden="true" />
+        <span className="assistant-orb-face" aria-hidden="true">
+          {state === "listening" ? <Mic size={24} /> : state === "thinking" ? <span className="assistant-fab-dots" /> : open ? <X size={24} /> : <Sparkles size={24} />}
+        </span>
+      </button>
     </div>
   );
 }

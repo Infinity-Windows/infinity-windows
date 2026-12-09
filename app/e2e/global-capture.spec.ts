@@ -130,9 +130,11 @@ test("an installer finds Capture on every screen, and sees an installer's tiles"
   await expect(sheet(page)).toBeVisible();
 
   // Daily reporting is available to installers alongside the other captures.
-  for (const tile of ["Take a photo", "Add a receipt", "Open gallery", "Scan a unit"]) {
+  for (const tile of ["Take a photo", "Add a receipt", "Open gallery"]) {
     await expect(sheet(page).getByText(tile, { exact: true })).toBeVisible();
   }
+  // The Scan tile is retired with QR codes (owner's feature review, 2026-12-02).
+  await expect(sheet(page).getByText("Scan a unit", { exact: true })).toHaveCount(0);
   await expect(sheet(page).getByText("Daily log", { exact: true })).toBeVisible();
 
   mkdirSync(SHOTS, { recursive: true });
@@ -605,7 +607,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1024, height: 768 
       const jobs = await sheet(page).locator(".capture-project").boundingBox();
       const actions = await sheet(page).locator(".capture-actions").boundingBox();
       expect(actions!.x).toBeGreaterThan(jobs!.x + jobs!.width);
-      await expect(sheet(page).getByText("Scan a unit", { exact: true })).toBeInViewport();
+      await expect(sheet(page).getByText("Open gallery", { exact: true })).toBeInViewport();
     }
     expect(await sheet(page).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const jobName = sheet(page).locator(".capture-project-name").first();

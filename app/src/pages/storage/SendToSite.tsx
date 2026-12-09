@@ -235,14 +235,13 @@ export function SendToSite() {
             ) : null}
             <button
               className="button-like active-pill"
-              disabled={!!block || !lead || finalize.isPending || loading}
-              title={block ?? (lead ? t("storage.sendToSite.finalizeHintLead") : t("storage.sendToSite.finalizeHintNotLead"))}
+              disabled={!!block || finalize.isPending || loading}
+              title={block ?? t("storage.sendToSite.finalizeHintLead")}
               onClick={() => finalize.mutate()}
             >
               {finalize.isPending ? t("storage.sendToSite.finalizing") : t("storage.sendToSite.finalizeButton")}
             </button>
           </div>
-          {!lead ? <p className="muted">{t("storage.sendToSite.foremanFinalizes")}</p> : null}
           <p className="muted">
             <Link to={scopeHref({ projectId, pendingName: null })}>{t("storage.sendToSite.openLedger", { job: code })}</Link>
           </p>

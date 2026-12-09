@@ -291,14 +291,17 @@ export function TeamTimecards() {
     () =>
       rosterAll.filter((r) => {
         const p = crew.data?.find((p) => p.id === r.id);
-        return p?.active && !isRemovedProfile(p);
+        // A foreman clocks installers and themselves (clock_in_for agrees);
+        // a supervisor, anyone.
+        return p?.active && !isRemovedProfile(p)
+          && (isSup || p.role === "installer" || p.id === me.data?.id);
       }).map((r) => ({
         id: r.id,
         name: r.name,
         onClock: Boolean(r.open),
         openProjectId: r.open?.project_id ?? null,
       })),
-    [rosterAll, crew.data],
+    [rosterAll, crew.data, isSup, me.data?.id],
   );
   // …but the two "select" buttons act on what is ON SCREEN. Handing them the
   // whole roster meant a supervisor filtered down to one name could tick, and
@@ -419,6 +422,7 @@ export function TeamTimecards() {
           personName={selectedName}
           isLead
           isSup={isSup}
+          canExport={isSup || selectedId === me.data?.id}
           canEdit={canEditTimecard(effectiveRole, me.data?.id, selectedRole, selectedId)}
           canApprove={canApproveTimecard(effectiveRole, selectedRole)}
           initialRangeMode={rangeMode === "all" ? "pay" : rangeMode}
@@ -488,6 +492,9 @@ export function TeamTimecards() {
       {jobExportOpen && <TimeEntryExportDialog byJob people={crew.data} fromDate={dateFieldValue(week.start)} throughDate={dateFieldValue(addDays(week.end, -1))} onClose={() => setJobExportOpen(false)} />}
 
       <div className="row-gap" style={{ alignItems: "center", flexWrap: "wrap" }}>
+        {/* Team exports are supervisors and up since 2026-12-04 (owner's
+            capability map); a foreman still reads the hours on screen. */}
+        {isSup && <>
         <button className="button-like" onClick={() => setEntriesExportOpen(true)}>{t("timeexport.customDates")}</button>
         <button className="button-like" onClick={() => setJobExportOpen(true)}>{t("timeexport.jobsTitle")}</button>
         <button
@@ -533,6 +540,7 @@ export function TeamTimecards() {
         >
           Copy for Sheets
         </button>
+        </>}
         {pendingCount > 0 && (
           <span className="tcx-chip sky" style={{ marginLeft: "auto" }}>
             {t("timecard.weeksPending", { n: pendingCount })}
@@ -775,9 +783,10 @@ export function TeamTimecards() {
         />
       </div>
 
-      {/* Bulk live clock-in/out remains supervisor-only; weekly review and
-          existing-entry corrections have their own per-person permissions. */}
-      {isSup && (
+      {/* Bulk live clock-in/out: supervisors, and since 2026-12-04 foremen for
+          installers and themselves (crewMembers is already narrowed to that).
+          Weekly review and corrections keep their own per-person permissions. */}
+      {isLead && (
         <div className="row-gap" style={{ marginTop: 10, flexWrap: "wrap" }}>
           <button
             className="button-like"
@@ -808,7 +817,7 @@ export function TeamTimecards() {
       {(crew.isLoading || teamShifts.isLoading) && <SkeletonList rows={4} />}
       {teamShifts.isError && <p role="alert">{formatApiError(teamShifts.error)}</p>}
       <p className="muted">{t("timereport.rosterHelp")}</p>
-      <div className={isSup ? "tcx-roster picking" : "tcx-roster"}>
+      <div className={isLead ? "tcx-roster picking" : "tcx-roster"}>
         {roster.map((r) => {
           const live = r.open;
           const row = (
@@ -847,11 +856,11 @@ export function TeamTimecards() {
           );
           return (
             <div key={r.id} className="tcx-person-review">
-            <div className={isSup ? "tcx-row-pick" : undefined}>
+            <div className={isLead ? "tcx-row-pick" : undefined}>
               {/* 48px of tap target, its own label: a checkbox inside the row
                   button would be a control inside a control, and on a phone
                   the wrong one wins. */}
-              {isSup && crewMembers.some((m) => m.id === r.id) && <label className="tcx-check">
+              {isLead && crewMembers.some((m) => m.id === r.id) && <label className="tcx-check">
                 <input
                   type="checkbox"
                   aria-label={t("crewclock.select.person", { name: r.name })}
@@ -879,7 +888,7 @@ export function TeamTimecards() {
           below it to stay pinned to the bottom of the screen while a long
           roster scrolls (the same shape the schedule board's publish bar
           uses). */}
-      {isSup && (
+      {isLead && (
         <CrewClockBar
           members={crewMembers}
           selected={selected}

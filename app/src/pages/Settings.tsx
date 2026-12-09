@@ -5,6 +5,7 @@ import { BackChip } from "../components/BackChip";
 import { Link } from "react-router-dom";
 import { BuildIdentityCard } from "../components/BuildIdentityCard";
 import { PermissionsSettings } from "../components/permissions/PermissionsSettings";
+import { PhoneLinkCard } from "../components/PhoneLinkCard";
 import { PinSetter } from "../components/PinGate";
 import { SkeletonCard } from "../components/ui/States";
 
@@ -124,6 +125,15 @@ export function Settings() {
           {t("pin.setter.help")}
         </p>
         <PinSetter />
+      </section>
+
+      {/* Your own phone number for texting Forge (R2). Every role, like the PIN. */}
+      <section className="detail-card" style={{ marginBottom: 12 }}>
+        <h2 style={{ marginTop: 0, fontSize: 18 }}>{t("phoneLink.heading")}</h2>
+        <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+          {t("phoneLink.help")}
+        </p>
+        <PhoneLinkCard />
       </section>
 
       <section className="detail-card" style={{ marginBottom: 12 }}>

@@ -1294,12 +1294,10 @@ see Start day). Waiting on an outside cause — material, equipment, an
 opening not ready — is not prep time; it is a Block on the unit. Walk-over
 time between units stays on the unit (Chain).
 
-**Next up** — what the Work screen offers as your unit, decided in one place
-(`lib/work/nextUp.ts`) in a fixed order: the unit already running; else
-yesterday's unfinished; else one assigned to you (today's job first); else
-one available on today's job; else — and only then — a blank New unit, whose
-number is checked against the job's saved units as it is typed so a twin is
-joined rather than made. A session-blocked unit is never offered.
+**Next up** — retired 2026-12-04 with the older Work layout. It was the one
+unit the Work screen offered you (running, else yesterday's unfinished, else
+assigned, else available, else a blank New unit). The Workday shows the job's
+scopes instead and the person picks.
 
 **Heads-up** — a rule-based one-line notice on Work with a door, at most
 three, never a feed and never a push: the toolbox talk not signed while on

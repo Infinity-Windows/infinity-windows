@@ -3,8 +3,8 @@
 // WHY THIS EXISTS (standard-tracking-jobs grill, 2026-09-02): most of the
 // install crew reads Spanish more comfortably than English. This slice seeds the
 // CREW FLOW — the morning-to-install loop a person actually lives in on a phone:
-// the clock-in sheet, My Work, the summon strip, the install sheet's top-level
-// actions, and the photo capture sheet. It is NOT the whole app; the rest is
+// the clock-in sheet, My Work, the install sheet's top-level actions, and the
+// photo capture sheet. It is NOT the whole app; the rest is
 // slice 7. Adding a key is one entry with both languages — that is the contract:
 // every string ships in English AND Spanish from the start, never English alone
 // (CatalogEntry requires `es`, so an English-only entry will not compile).
@@ -47,9 +47,6 @@ export const SAFETY_KEYS = [
   "opening.action.signToolbox",
   "opening.action.signTalkHeading",
   "opening.action.signTalkFirst",
-  "work.toolbox.refused",
-  "work.prep.locked",
-  "work.prep.refused",
   "currentWork.signTalkFirst",
   // Wave O: the names of the safety cards themselves. A crew member reads these
   // to decide whether the card in their wallet is the one being asked for, and
@@ -82,15 +79,9 @@ export const SAFETY_KEYS = [
   "toolbox.status.refused",
   "crewclock.in.offline",
   "toolbox.wrongDay",
-  // Release 1's Start day (K1.3): the lines that tell a person the talk
-  // comes first, or that paid time already started and the talk is owed, and
-  // the lock on unit work until it is signed. Same family as
-  // clockblock.signFirst; a bilingual crew member checks them in the pilot week.
-  "work.clock.willOpenTalk",
-  "work.clock.paidFromTap",
-  "work.toolbox.finish",
-  "work.toolbox.finishHelp",
-  "work.toolbox.locked",
+  // Release 1's Work screen: the heads-up that today's talk is still
+  // unsigned. Same family as clockblock.signFirst; a bilingual crew member
+  // checks it in the pilot week.
   "work.headsUp.toolbox",
 ] as const;
 
@@ -265,6 +256,8 @@ export const CATALOG = {
   "clock.error.noCostCodes": { en: "No active cost code is available. Ask a supervisor to check the clock setup.", es: "No hay un código de costo activo. Pide a un supervisor que revise la configuración del reloj." },
   "clock.action.clockingIn": { en: "Clocking in…", es: "Marcando entrada…" },
   "clock.action.clockOut": { en: "Clock out", es: "Marcar salida" },
+  "clock.logFirst": { en: "Write today's daily log for this job first, then clock out. Your activity timer stops and you stay on the clock while you write it.", es: "Primero escribe el registro diario de hoy para esta obra y luego marca salida. El cronómetro de la actividad se detiene y sigues en el reloj mientras lo escribes." },
+  "clock.logFirst.write": { en: "Write the daily log", es: "Escribir el registro diario" },
   "clock.action.clockingOut": { en: "Clocking out…", es: "Marcando salida…" },
   "clock.action.goOnBreak": { en: "Go on break", es: "Tomar un descanso" },
   "clock.action.resumeWork": { en: "Resume work", es: "Volver al trabajo" },
@@ -709,111 +702,6 @@ export const CATALOG = {
     en: "Forgot the shims on the left side…",
     es: "Olvidé las cuñas del lado izquierdo…",
   },
-
-  // ---- Summon strip -----------------------------------------------------
-  "summon.a11y.live": { en: "Live summons", es: "Llamadas activas" },
-  "summon.status.expired": { en: "Expired", es: "Vencida" },
-  "summon.status.answered": { en: "You answered", es: "Respondiste" },
-  "summon.status.open": { en: "SUMMON", es: "LLAMADA" },
-  "summon.status.covered": { en: "Summon covered", es: "Llamada cubierta" },
-  "summon.action.answer": { en: "Answer", es: "Responder" },
-  "summon.action.decline": { en: "Decline", es: "Rechazar" },
-  "summon.declined": {
-    en: "Declined — it's off your screen. No points change.",
-    es: "Rechazada — ya no está en tu pantalla. Tus puntos no cambian.",
-  },
-
-  // ---- Call for hands: the job-level summon surface (slice 4) -----------
-  "callhands.button": { en: "Call for hands", es: "Pedir manos" },
-  "callhands.subtitle": {
-    en: "Ring the crew clocked into this job.",
-    es: "Llama a la cuadrilla marcada en este trabajo.",
-  },
-  "callhands.howMany": { en: "How many helpers?", es: "¿Cuántos ayudantes?" },
-  "callhands.whatFor": {
-    en: "What do you need? (optional)",
-    es: "¿Qué necesitas? (opcional)",
-  },
-  "callhands.whereAmI": {
-    en: "Where are you on the job? (optional)",
-    es: "¿Dónde estás en el trabajo? (opcional)",
-  },
-  "callhands.ring": {
-    en: "Ring the crew — need {count}",
-    es: "Llamar a la cuadrilla — necesito {count}",
-  },
-  "callhands.ringing": { en: "Ringing the crew…", es: "Llamando a la cuadrilla…" },
-  "callhands.liveHeader": {
-    en: "Call for hands — {count}/{needed}",
-    es: "Pedir manos — {count}/{needed}",
-  },
-  "callhands.answeredWord": { en: "answered", es: "respondieron" },
-  "callhands.coveredWord": { en: "covered", es: "cubierto" },
-  "callhands.end": { en: "End call", es: "Terminar llamada" },
-  "callhands.answer": {
-    en: "Answer — help out (+10 pts)",
-    es: "Responder — ayudar (+10 pts)",
-  },
-  "callhands.joining": { en: "Joining…", es: "Uniéndote…" },
-  "callhands.cantHelp": { en: "Can't help", es: "No puedo ayudar" },
-  "callhands.cantHelpNoted": {
-    en: "Can't help — noted",
-    es: "No puedo ayudar — anotado",
-  },
-  "callhands.sayingSo": { en: "Saying so…", es: "Avisando…" },
-  "callhands.complete": {
-    en: "Complete — back to my work",
-    es: "Listo — volver a mi trabajo",
-  },
-  "callhands.stamping": { en: "Stamping…", es: "Registrando…" },
-  "callhands.cantMakeIt": {
-    en: "Can't make it — give my seat back",
-    es: "No puedo ir — libera mi lugar",
-  },
-  "callhands.backingOut": { en: "Backing out…", es: "Retirándote…" },
-  "callhands.cantCome": { en: "Can't come:", es: "No pueden venir:" },
-  "callhands.onTheWay": { en: "on the way", es: "en camino" },
-  "callhands.done": { en: "done", es: "listo" },
-  "callhands.backedOut": { en: "backed out", es: "se retiró" },
-  "callhands.helperMin": {
-    en: "{count} helper-min total",
-    es: "{count} min de ayuda en total",
-  },
-  "callhands.lockedViewAs": {
-    en: "You're viewing as someone else — these buttons act as your real account, so they're off.",
-    es: "Estás viendo como otra persona — estos botones actúan como tu cuenta real, así que están desactivados.",
-  },
-
-  // ---- Call for hands: reach-further picker (job-level-summons slice 4) --
-  "callhands.reach.title": {
-    en: "Reach more people",
-    es: "Llamar a más personas",
-  },
-  "callhands.reach.hint": {
-    en: "The crew clocked into this job already gets the call. Add anyone else here.",
-    es: "La cuadrilla marcada en este trabajo ya recibe la llamada. Agrega aquí a cualquier otra persona.",
-  },
-  "callhands.reach.onClockNow": {
-    en: "On the clock now",
-    es: "En turno ahora",
-  },
-  "callhands.reach.onJob": { en: "on {job}", es: "en {job}" },
-  "callhands.reach.offClock": { en: "off the clock", es: "fuera de turno" },
-  "callhands.reach.search": {
-    en: "Search anyone by name",
-    es: "Buscar a cualquiera por nombre",
-  },
-  "callhands.reach.add": { en: "Add", es: "Agregar" },
-  "callhands.reach.remove": { en: "Remove", es: "Quitar" },
-  "callhands.reach.nobodyElse": {
-    en: "Nobody else is on the clock right now — search a name to add anyone.",
-    es: "Nadie más está en turno ahora — busca un nombre para agregar a cualquiera.",
-  },
-  "callhands.reach.chosen": {
-    en: "Also ringing ({count})",
-    es: "También llamando ({count})",
-  },
-  "callhands.reach.someone": { en: "Someone", es: "Alguien" },
 
   // ---- Opening / install sheet: top-level actions -----------------------
   "opening.action.clockIn": { en: "Clock in", es: "Marcar entrada" },
@@ -2420,11 +2308,6 @@ export const CATALOG = {
   "capture.tile.galleryHint": {
     en: "Browse the photo & receipt library",
     es: "Explora las fotos y los recibos",
-  },
-  "capture.tile.scan": { en: "Scan a unit", es: "Escanear una unidad" },
-  "capture.tile.scanHint": {
-    en: "Look up a unit by its QR/ID",
-    es: "Busca una unidad por su QR o ID",
   },
 
   // After a photo queues.
@@ -4245,8 +4128,8 @@ export const CATALOG = {
   "supplies.subtitle": { en: "Find it, take it, log it — three taps.", es: "Encuéntralo, tómalo, regístralo — tres toques." },
   "supplies.warehouse": { en: "Warehouse", es: "Almacén" },
   "supplies.howItWorks": {
-    en: "Every supply has one home spot, so you always know where to go. Tap Take, say how many and which job — that's the whole log. The count is an estimate, not a promise: it drops when people take, and counting the shelf is what sets it right. Foremen can still request material for a job ahead of time under Request, and a take that matches a request ticks it off on its own.",
-    es: "Cada suministro tiene un lugar fijo, así siempre sabes a dónde ir. Toca Tomar, di cuántos y para qué trabajo — eso es todo el registro. El conteo es un estimado, no una promesa: baja cuando la gente toma, y contar el estante es lo que lo corrige. Los capataces todavía pueden solicitar material para un trabajo por adelantado en Solicitar, y una toma que coincide con una solicitud la marca sola.",
+    en: "Every supply has one home spot, so you always know where to go. Tap Take, say how many and which job — that's the whole log. The count is an estimate, not a promise: it drops when people take, and counting the shelf is what sets it right. Anyone can still request material for a job ahead of time under Request, and a take that matches a request ticks it off on its own.",
+    es: "Cada suministro tiene un lugar fijo, así siempre sabes a dónde ir. Toca Tomar, di cuántos y para qué trabajo — eso es todo el registro. El conteo es un estimado, no una promesa: baja cuando la gente toma, y contar el estante es lo que lo corrige. Cualquiera todavía puede solicitar material para un trabajo por adelantado en Solicitar, y una toma que coincide con una solicitud la marca sola.",
   },
   "supplies.onTheShelf": { en: "On the shelf", es: "En el estante" },
   "supplies.searchPlaceholder": { en: "Search supplies — caulk, screws…", es: "Buscar suministros — sellador, tornillos…" },
@@ -5221,10 +5104,8 @@ export const CATALOG = {
   "storage.sendToSite.nothingLeft": { en: "Nothing of {job} is left in the warehouse.", es: "No queda nada de {job} en el almacén." },
   "storage.sendToSite.moveToBoneyard": { en: "Move leftovers to the Boneyard", es: "Mover lo que sobra al Boneyard" },
   "storage.sendToSite.finalizeHintLead": { en: "Close this job's material story; it moves to warehouse history", es: "Cerrar la historia de material de este trabajo; se mueve al historial del almacén" },
-  "storage.sendToSite.finalizeHintNotLead": { en: "A foreman or above finalizes", es: "Un capataz o superior finaliza" },
   "storage.sendToSite.finalizing": { en: "Finalizing…", es: "Finalizando…" },
   "storage.sendToSite.finalizeButton": { en: "Unit Movement Finalized", es: "Movimiento de unidades finalizado" },
-  "storage.sendToSite.foremanFinalizes": { en: "A foreman or above finalizes a job.", es: "Un capataz o superior finaliza un trabajo." },
   "storage.sendToSite.openLedger": { en: "Open {job}'s materials ledger", es: "Abrir el registro de materiales de {job}" },
 
   // pages/storage/ContainerViewer.tsx
@@ -5366,6 +5247,7 @@ export const CATALOG = {
   "ask.report.openJob": { en: "Open job", es: "Abrir obra" },
   "ask.report.snapshot": { en: "Snapshot:", es: "Datos al:" },
   "ask.report.self": { en: "Your time", es: "Tus horas" },
+  "ask.report.yourHours": { en: "Your hours on this job", es: "Tus horas en esta obra" },
   "ask.report.team": { en: "Permitted crew time", es: "Horas del equipo autorizado" },
   "ask.report.counts": { en: "People: {people} · Finished entries: {entries}", es: "{people} personas · {entries} registros terminados" },
   "ask.report.scopePeople": { en: "People:", es: "Personas:" },
@@ -5396,6 +5278,7 @@ export const CATALOG = {
   "ask.suggestion.nextUnit": { en: "My next unit", es: "Mi próxima unidad" },
   "ask.somethingWentWrong": { en: "Something went wrong. Try again.", es: "Algo salió mal. Intenta de nuevo." },
   "ask.title": { en: "Company brain", es: "Cerebro de la empresa" },
+  "ask.popup.close": { en: "Close Forge AI and go back to the page", es: "Cerrar Forge AI y volver a la página" },
   "ask.back": { en: "Back", es: "Atrás" },
   "ask.from": { en: "From: {source}", es: "De: {source}" },
   "ask.alsoWrittenDown": { en: "Also written down:", es: "También anotado:" },
@@ -5531,8 +5414,16 @@ export const CATALOG = {
   "sheet.more": { en: "More", es: "Más" },
   "opening.action.flashingOwed": {
     en: "This unit needs flashing before you can start",
-    es: "Esta unidad necesita calafateo antes de poder empezar",
+    es: "Esta unidad necesita tapajuntas antes de poder empezar",
   },
+  // The needs-flashing switch on the unit sheet. Any crew member sets and
+  // clears it (2026-12-04).
+  "opening.flashing.label": { en: "Flashing", es: "Tapajuntas" },
+  "opening.flashing.required": { en: "required before install", es: "necesario antes de instalar" },
+  "opening.flashing.notRequired": { en: "not needed on this unit", es: "no hace falta en esta unidad" },
+  "opening.flashing.undecided": { en: "not decided for this unit", es: "sin decidir para esta unidad" },
+  "opening.flashing.set": { en: "Needs flashing", es: "Necesita tapajuntas" },
+  "opening.flashing.clear": { en: "Doesn't need flashing", es: "No necesita tapajuntas" },
   "vehicles.scheduledBySupervisor": { en: "This vehicle is booked on the crew schedule. Ask a supervisor to change it.", es: "Este vehículo está reservado en el horario del equipo. Pídele a un supervisor que lo cambie." },
 
   "workflow.changes": { en: "Changes since the last publication", es: "Cambios desde la última publicación" },
@@ -5631,6 +5522,43 @@ export const CATALOG = {
   // since 2026-09-25 so every role can reach it: it sat on the Roster, which
   // has been supervisor-only since #610, so installers and foremen could not
   // set one at all. The English is word for word what it always said.
+  // Linking your own phone so Forge can answer your texts as you (R2). On
+  // Settings beside the PIN, for the same reason: every role needs it.
+  "phoneLink.heading": { en: "Text Forge from your phone", es: "Escríbele a Forge desde tu teléfono" },
+  "phoneLink.help": {
+    en: "Link your number and Forge will know a text from it is you.",
+    es: "Vincula tu número y Forge sabrá que un mensaje desde él es tuyo.",
+  },
+  "phoneLink.numberLabel": { en: "Your mobile number", es: "Tu número de celular" },
+  "phoneLink.consent": {
+    // What a carrier's reviewer looks for at the point of opt-in (A2P 10DLC):
+    // the brand as registered, the kinds of message, how often, the rates
+    // line, STOP and HELP, and that agreeing is not a condition of anything.
+    // List only messages Forge really sends; a new kind needs this reworded.
+    en: "I agree to receive text messages from Forge Windows and Doors at this number: sign-in codes and replies to what I text Forge. Message frequency varies. Message and data rates may apply. Reply STOP to end them or HELP for help. Agreeing is optional and is not needed to use Forge.",
+    es: "Acepto recibir mensajes de texto de Forge Windows and Doors en este número: códigos para iniciar sesión y respuestas a lo que yo le escriba a Forge. La frecuencia de los mensajes varía. Pueden aplicarse cargos por mensajes y datos. Responde STOP para dejar de recibirlos o HELP para obtener ayuda. Aceptar es opcional y no hace falta para usar Forge.",
+  },
+  "phoneLink.privacy": { en: "Privacy policy", es: "Política de privacidad" },
+  "phoneLink.terms": { en: "Texting terms", es: "Términos de mensajes" },
+  "phoneLink.sendCode": { en: "Text me a code", es: "Envíame un código" },
+  "phoneLink.codeLabel": { en: "Enter the code we texted to {phone}", es: "Escribe el código que enviamos a {phone}" },
+  "phoneLink.codePlaceholder": { en: "6 digits", es: "6 dígitos" },
+  "phoneLink.confirm": { en: "Confirm", es: "Confirmar" },
+  "phoneLink.startOver": { en: "Use a different number", es: "Usar otro número" },
+  "phoneLink.linked": { en: "Linked: {phone}", es: "Vinculado: {phone}" },
+  "phoneLink.remove": { en: "Remove", es: "Quitar" },
+  "phoneLink.sessionOpen": { en: "Texting is signed in until {time}. Go back to your messages and text Forge again.", es: "Los mensajes tienen sesión iniciada hasta las {time}. Vuelve a tus mensajes y escríbele a Forge otra vez." },
+  "phoneLink.reason.not_linked": { en: "Link your number here first, then open the link from the text again.", es: "Primero vincula tu número aquí y luego abre otra vez el enlace del mensaje." },
+  "phoneLink.reason.bad_number": { en: "That doesn't look like a mobile number. Check it and try again.", es: "Eso no parece un número de celular. Revísalo e inténtalo de nuevo." },
+  "phoneLink.reason.consent_needed": { en: "Tick the box to agree to texts first.", es: "Primero marca la casilla para aceptar los mensajes." },
+  "phoneLink.reason.number_not_ready": { en: "Forge's phone number isn't approved yet, so no code can be sent. Try again once texting is announced.", es: "El número de teléfono de Forge aún no está aprobado, así que no se puede enviar un código. Inténtalo cuando se anuncie la mensajería." },
+  "phoneLink.reason.number_in_use": { en: "That number is already linked to someone else. Ask a supervisor if that's wrong.", es: "Ese número ya está vinculado a otra persona. Avísale a un supervisor si es un error." },
+  "phoneLink.reason.wait": { en: "A code was just sent. Wait a minute before asking for another.", es: "Acabamos de enviar un código. Espera un minuto antes de pedir otro." },
+  "phoneLink.reason.send_failed": { en: "The text couldn't be sent. Check the number, or try again later.", es: "No se pudo enviar el mensaje. Revisa el número o inténtalo más tarde." },
+  "phoneLink.reason.code_expired": { en: "That code is no longer good. Use a different number, or start again for a new code.", es: "Ese código ya no sirve. Usa otro número o empieza de nuevo para recibir un código nuevo." },
+  "phoneLink.reason.wrong_code": { en: "That code isn't right. Check the text and try again.", es: "Ese código no es correcto. Revisa el mensaje e inténtalo de nuevo." },
+  "phoneLink.reason.not_allowed": { en: "This login can't link a phone.", es: "Esta cuenta no puede vincular un teléfono." },
+  "phoneLink.reason.failed": { en: "That didn't go through. Check your signal and try again.", es: "No se pudo completar. Revisa tu señal e inténtalo de nuevo." },
   "pin.setter.heading": { en: "PIN lock", es: "Bloqueo con PIN" },
   "pin.setter.help": {
     en: "With a PIN, Forge asks for it each time it opens.",
@@ -5655,6 +5583,16 @@ export const CATALOG = {
   "nav.work": { en: "Work", es: "Trabajo" },
   "nav.schedule": { en: "Schedule", es: "Horario" },
   "nav.ask": { en: "Ask", es: "Preguntar" },
+  "nav.assistant": { en: "Ask AI", es: "Pregunta a la IA" },
+  "nav.assistant.a11y": { en: "Ask AI. Tap to open the chat. Hold to talk, release to send.", es: "Pregunta a la IA. Toca para abrir el chat. Mantén presionado para hablar, suelta para enviar." },
+  "nav.assistant.listening": { en: "Listening", es: "Escuchando" },
+  "nav.assistant.thinking": { en: "Working", es: "Trabajando" },
+  "nav.assistant.release": { en: "Release to send", es: "Suelta para enviar" },
+  "nav.assistant.cancel": { en: "Release to cancel", es: "Suelta para cancelar" },
+  "nav.assistant.slide": { en: "slide away to cancel", es: "desliza para cancelar" },
+  "nav.assistant.tooShort": { en: "Hold the button while you talk, then let go to send.", es: "Mantén presionado el botón mientras hablas y suelta para enviar." },
+  "nav.assistant.openChat": { en: "Open the chat", es: "Abrir el chat" },
+  "nav.assistant.dismiss": { en: "Dismiss", es: "Cerrar" },
   "nav.more": { en: "More", es: "Más" },
   "nav.more.a11y": { en: "Open more", es: "Abrir más" },
   // K1.1: the top-bar clock badge that opens break / clock out from any screen.

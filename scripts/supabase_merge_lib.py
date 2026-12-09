@@ -489,6 +489,10 @@ DEDUP_KEYS: dict[str, tuple[str, ...] | None] = {
     "workflow_notice_outbox": ("plan_id", "revision", "profile_id"),
     "learn_priority_terms": ("term_id",),
     "push_subscriptions": ("endpoint",),
+    # R2 by text. One linked number per login (profile_id IS the login id), and
+    # a provider's own message id, which is the same wherever it was received.
+    "phone_links": ("profile_id",),
+    "sms_messages_seen": ("provider", "message_id"),
     # -- Child rows identified by their parent plus a position or code.
     "project_windows": ("project_id", "window_type_id"),
     "installer_clearance": ("installer_id", "window_type_id"),

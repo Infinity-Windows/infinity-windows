@@ -285,10 +285,7 @@ async function addMissedUnitVia(
 test("a missed unit's photo can come from the phone, and rides into the same RPC", async ({
   page,
 }) => {
-  // Installer on purpose: the permission is an open shift on the job, checked
-  // by the server, so this door is not rank-gated (data-off.spec.ts makes the
-  // same point about the map's entry point).
-  await useSupabaseFixtures(page, { role: "installer" });
+  await useSupabaseFixtures(page, { role: "foreman" }); // the missed-unit button is foremen and up since 2026-12-04
   const uploads = await collectUploads(page);
 
   await page.goto(`/projects/${BLACK22.projectId}`);
@@ -344,7 +341,7 @@ test("a missed unit's photo can come from the phone, and rides into the same RPC
 test("a PDF picked for a missed unit is refused, and the sheet says so", async ({
   page,
 }) => {
-  await useSupabaseFixtures(page, { role: "installer" });
+  await useSupabaseFixtures(page, { role: "foreman" }); // the missed-unit button is foremen and up since 2026-12-04
   const uploads = await collectUploads(page);
   const bodies: Record<string, unknown>[] = [];
   await page.route("**/rest/v1/rpc/add_field_unit", (route) => {
@@ -411,7 +408,7 @@ test("a PDF picked on a package is refused, and the card says so", async ({ page
 test("the missed-unit sheet shows both doors", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await hideWrongProjectBanner(page);
-  await useSupabaseFixtures(page, { role: "installer" });
+  await useSupabaseFixtures(page, { role: "foreman" }); // the missed-unit button is foremen and up since 2026-12-04
   await collectUploads(page);
 
   await page.goto(`/projects/${BLACK22.projectId}`);

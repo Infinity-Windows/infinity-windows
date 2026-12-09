@@ -5,6 +5,120 @@ Owner decisions D08–D28 (September 22, 2026); planning pack
 of the crew redesign ("the AI", `.scratch/crew-redesign/crew-redesign-spec.md`
 K2.1–K2.7, owner-approved 2026-09-23) builds on it — see "Release 2" below.
 
+## R2: one assistant, two doors (rules agreed 2026-12-02 to 2026-12-04; being built on `matt/r2`)
+
+This section is the rule set R2 is built to. Where it disagrees with the
+older sections below, this section wins **once the code for it ships**; until
+then the older sections describe what is live. Each older rule that R2 changes
+is marked "(changes under R2)".
+
+**One assistant.** R2 is the assistant in the app and by text. Both doors run
+the same core (person, message, channel in; reply, receipts and choices out),
+so an action is written once. The app door is the `ask` function; the text
+door is `sms-inbound`. A call door may come later.
+
+The assistant itself is `runAssistant` in `supabase/functions/ask/core.ts`.
+A door proves who is asking, builds a client scoped to that person and calls
+it; `ask/index.ts` is the app's door and holds nothing else.
+
+**R2 acts as the person.** By text, the person is whoever linked that phone
+number (below). The text door opens a short-lived session for that person and
+every read and write runs as them, through the same RPCs the app uses, so the
+database's own role checks decide access. R2 has no powers of its own and no
+service-role path to business data. Only some actions ask the person to sign
+in to that session first (the action table, below); a sign-in lasts the
+working day.
+
+**Linking a phone.** A crew member enters their own number on Settings
+(beside the PIN: the Crew page is supervisor-only, and every role needs
+this) and agrees to be texted. Forge texts a code to that number; entering it on
+screen links the number. A caller ID alone is never trusted: an unlinked
+number gets one fixed reply and nothing else. Until the company's texting
+number is approved, sending a code fails with a plain reason.
+
+**What R2 is told about the person (Matthew, 2026-12-04).** Every request,
+through either door, carries a short block read from Forge as that person
+(`_shared/personState.ts`): name and role, which door, whether they are
+clocked in (job, since when, on a break), whether today's toolbox talk is
+signed, and whether a phone is linked. Each line is something the person did,
+with its time; nothing is inferred or taken from what a message claims. It is
+context, never permission, and a new fact belongs there only if it meets the
+same test.
+
+**The action table.** The capability list in
+`supabase/functions/_shared/askCapabilities.ts` is the action table: every
+action R2 has, the least role that may use it, and what a text may do with
+it (`text`, answered for one person by `textModeFor`). An action that is not
+on the list does not exist for the model, and one that is not live in Ask is
+not live by text either. Existing permissions decide access; the by-text
+rule only decides how sure R2 must be of who is asking.
+
+| By text | What happens |
+| --- | --- |
+| Open | The linked number is enough. R2 acts and answers with the receipt |
+| Sign in | R2 texts a link; opening it signed in to the app opens their text session for 12 hours |
+| Off | R2 says which screen to use |
+
+**Most texts need no sign-in (Matthew, 2026-12-04).** A person's own work
+and own hours are of no use to anyone else, so the linked number alone is
+enough for them. A sign-in is asked only where the person texting would
+reach other people's hours, labor targets or the schedule: job summary and
+hours reports from foreman up, schedule planning from supervisor up. Off
+covers what needs the screen: a card to tap, a draft to review, a photo.
+In the app nothing changes: cards, drafts and one-tap buttons work as before.
+
+**Signing in to a text session (Matthew, 2026-12-04).** There is no
+passphrase and no button. When a person asks by text for a guarded action
+and has no open session, R2 texts them a link to the app
+(`/settings?text-sign-in=1`). Opening it while signed in to the app, past
+its PIN lock if they set one, is the sign-in: the phone card on Settings
+opens the session (`phone-link`, `open_session`) and it lasts 12 hours. The
+link carries no secret and can only open the session of whoever is signed in
+where it is opened. Only the server writes `phone_links.session_until`.
+
+**What a text can do today.** Read: your own hours and, for an installer, the
+job summary, on the linked number alone. With a text session: job summary
+and hours reports from foreman up, and schedule drafting from supervisor up
+(drafts only; publishing stays on the Scheduling screen). Off for now,
+though they are a person's own work: finishing a unit, idle time and
+releasing a unit (they run inside a saved field request, which leans on what
+only the phone reports: the clock version it last read and anything unsent),
+and the job clock by text (its own action, still to be built; it will carry
+no location, which Matthew accepted on 2026-12-04). When it is built, a
+clock-in follows the new Workday flow and its activities (job work and
+company work such as warehouse, deliveries, training), not the older
+cost-code picker (Matthew, 2026-12-04).
+
+**How the text door acts as the person.** `sms-inbound` checks the provider's
+signature, finds the verified `phone_links` row for the sending number, and
+opens a one-off session for that person (`_shared/actAs.ts`). The assistant
+runs on that session and it is ended when the reply is sent. Each text is
+answered on its own: there is no conversation memory by text yet. A
+provider message id is taken once (`sms_messages_seen`), so a resent or
+replayed webhook is neither answered nor acted on twice.
+
+**The app is preferred; text is the fallback.** Anything that needs a photo,
+a location or a safety question is better done in the app, and R2 says so.
+
+**The job clock (changes the older rule).** Clocking in or out by text is
+allowed. Such a punch is marked "by text, no location" and keeps that mark
+for good, so the office can tell it from a punch made on site in the app.
+In the app, clock changes keep going through the clock sheet and its one-tap
+buttons as described below.
+
+**Still true under R2.** The model never confirms on a person's behalf: a
+choice is the person's tap or their own words. R2 never acts for anyone but
+the person asking, never approves QC, never publishes a schedule. Retries
+return the saved receipt. A reply never claims something was saved without a
+receipt behind it.
+
+**Not decided yet (decide when the step that needs it is built).** What a
+text does when the same person's phone holds unsent clock changes; who may
+change an action's by-text rule.
+
+**Held, not part of R2 for now.** Drafting messages to customers or GCs,
+looking up flights and hotels, tracing payroll back to activity.
+
 ## What it does
 
 In Ask, by typing or with the microphone, a crew member can:
@@ -12,13 +126,20 @@ In Ask, by typing or with the microphone, a crew member can:
 | Journey | How | Server |
 | --- | --- | --- |
 | Find a job, list its units, see who is responsible and who is working now | `get_field_context` | `ai_field_context` (names only; lists capped at 300 with whole-job counts; in-job search by unit number/name or map code, exact first) |
-| Guided setup with a visible checklist (captured / said unknown / still needed / not needed) | `record_setup_answers` | draft saved per conversation (`ai_field_save_draft`, `ai_field_draft`), survives >8 messages and reload |
-| Create a new job from name + location | `create_field_job` | similar jobs ⇒ choice card; usable at once, born Not ready; supervisors (else all supervisors, else owners — by login access, not On site) mentioned in the job chat |
-| Create a unit or add details | `save_field_unit` | reuses same-numbered unit or map unit; map units start from the window type (frame size) — a schedule "call size" is shown, never seeded; spoken/plan or spoken/saved differences are choice cards; non-authors' changes go to review |
-| Start own unit timer / idle time | `start_unit_work`, `start_idle_time` | through `custom_work_command`; see "Clock rules" |
+| Add a unit the plans missed | `save_field_unit` | reuses a same-numbered unit; spoken/saved differences are choice cards; non-authors' changes go to review |
+| Start own work on a unit or a Workday activity | `start_my_activity` (`_shared/planWork.ts`) | the Workday's own path: `custom_work_command` `unit` then `start`; refused sentences come from the database |
 | Stop own timer (stage outcome only) | `stop_my_work` | never approves QC, never stops helpers or the job clock |
-| Release own claim | `release_unit_claim` | map-linked units: `project_openings.assigned_to` is the one owner |
-| Foreman: retrospective crew record | `record_crew_work` | existing `record_crew_work`; no payroll rows, no timers; Off-today people eligible |
+| Read a job's scopes (everyone); add or remove one, optionally flagging units (foreman and above) | `get_job_scopes`, `change_job_scopes` (`_shared/planWork.ts`) | the Workday's own `add_job_scope` / `remove_job_scope` as the caller; the database decides who may |
+
+**Removed 2026-12-06.** The voice setup interview and what hung off it are no
+longer offered to the model: `record_setup_answers` and its checklist card,
+`create_field_job`, `start_unit_work`, `start_idle_time`, `release_unit_claim`
+and the assistant's `record_crew_work`. The owner's feature review keeps the
+Workday and the published Plan as how a day runs, and rates none of these to
+keep. Their database commands (`ai_field_command` actions, the
+`record_crew_work` RPC the Crew Work screen calls) are untouched, so the
+sections below that describe them are a record of that database behavior, not
+of what Ask offers.
 
 Voice: the original recording is saved privately (`ai-field-memos/<uid>/<request>/memo.<ext>`,
 readable by the speaker and supervisors/owners, immutable), transcribed by the
@@ -27,7 +148,7 @@ answers and send time on `ai_field_requests`.
 
 ## What it deliberately does NOT do (use the manual screens)
 
-- Clock in, clock out, start a break, switch jobs — the job clock keeps its
+- (changes under R2) Clock in, clock out, start a break, switch jobs — the job clock keeps its
   safety questions (toolbox, injury, hours). Cards link to it ("Open job clock").
 - Approve QC or mark a whole unit complete — Unit details / QC review.
 - Standalone claims or handoffs, reassigning someone else's map unit (foreman
@@ -38,7 +159,7 @@ answers and send time on `ai_field_requests`.
 
 ## Clock rules (the parts that protect payroll)
 
-- The model can never confirm. Choices are cards the person taps
+- (changes under R2: by text there is no card, so a choice is the person's own reply) The model can never confirm. Choices are cards the person taps
   (`ai_field_resolve`, sealed by `preview_hash`); the tool schemas have no
   confirmation field.
 - Every timing change is refused (`stale`, nothing changed) when: the request is
@@ -55,11 +176,11 @@ answers and send time on `ai_field_requests`.
 - Timing taps (Start now, Join as helper, End break and start) re-read the
   phone's queues at the moment of the tap and refuse while anything is pending.
 - Repeated starts return the running timer; retries return saved receipts.
-- `start_unit_work` is refused — "Sign today's toolbox talk before starting
+- A unit start (`start_my_activity`; formerly `start_unit_work`) is refused — "Sign today's toolbox talk before starting
   work on a unit." — until today's talk is on the caller's record, even on an
   open shift: `custom_work_command`'s unit start carries the same
   `_unit_work_gate` every unit-start RPC does (20261031000000; under the
-  paid-time rule a shift can begin unsigned). `start_idle_time` (Prep time)
+  paid-time rule a shift can begin unsigned). A general activity (Prep time)
   is refused the same way, in its own sentence — "Sign today's toolbox talk
   before starting work." — through `_prep_time_gate` on the no-unit start
   (the owner's answer, 2026-09-24). Either way nothing is started; the model
@@ -180,22 +301,29 @@ blanks only (`seedContextTag`), is named to the model with the rule to name
 the job and unit before the first save on them, and is dropped when another
 account signs in on the phone.
 
-**Boundary and one-tap buttons (K2.4).** The AI never changes a clock or
-break, signs a toolbox talk, approves, publishes or clocks anyone else; the
-registry test reads the Ask function's sources and fails on any such RPC.
-"Going to lunch" calls `offer_clock_button` (`_shared/clockButtons.ts`),
-which writes nothing; the reply carries `buttons`, the phone shows each only
-when it fits the real clock state (`lib/clockOneTap.ts`), and the tap uses
-the clock sheet's own path — `start_break`/`end_break`, or the same queued
-write with no signal; a `pending:` clock-in is refused. Clock in and clock
-out open the job clock, whose safety questions stay there.
+**Boundary and the asker's own clock (K2.4, changed 2026-12-05).** The AI never
+signs a toolbox talk, approves, publishes or changes anyone else's clock. It
+DOES act on the asker's own clock, per the owner's capability map ("just do
+it"): clock in to a named job once today's toolbox talk is signed (unsigned,
+the phone shows the button that opens the talk, and opening it starts paid
+time), start and end breaks, and clock out after asking the two clock-out
+questions (injured today, hours right), whose answers are saved on the punch.
+A foreman's clock-out is held until today's daily log for the job is filed.
+The Ask function still calls no clock RPC, and the registry test still fails
+on one: `offer_clock_button` (`_shared/clockButtons.ts`) writes nothing, the
+reply carries `buttons`, and the PHONE runs the action through the clock's
+own path when the reply arrives (`components/ask/ClockButtons.tsx`,
+`lib/clockOneTap.ts`, the clock sheet's `autoClockIn` / `autoClockOut`), with
+the same queued write when there is no signal. Only a reply that just arrived
+acts by itself; one restored from history shows a button instead.
 
 **Receipts (K2.5).** Every receipt card opens with Saved in Forge / Needs
 your choice / Nothing changed from `receipt.status` (`lib/askReceiptGuard.ts`);
 the checklist says it is kept for the conversation. A reply that reads as
 done (English or Spanish, sentence by sentence, conditionals and negations
-excused) with no receipt, report card or applied draft behind it gets
-"Nothing was saved yet" on the phone automatically.
+excused) with no receipt, report card, applied draft or `saved` proof line
+behind it gets one status line, "Nothing changed · Forge did not confirm a
+change for this reply" (`replyStatus`).
 
 **Voice (K2.6).** Ask's microphone sends `language=auto` to
 `transcribe-description`, which then forces no language on the provider

@@ -35,18 +35,18 @@ test("cards for an installer, gone while typing, back with Actions, and a card t
   await useSupabaseFixtures(page, { role: "installer" });
   const requests = await askAnswers(page, []);
   await page.goto("/ask");
-  await expect(cards(page)).toHaveText(["Build a unit", "Daily log", "My hours", "All actions"]);
+  await expect(cards(page)).toHaveText(["Start work on a unit", "Daily log", "My hours", "All actions"]);
   await expect(page.getByText("Take supplies")).toHaveCount(0);
 
   await composer(page).fill("Unit 7 is a slider");
   await expect(page.locator(".ask-cards")).toHaveCount(0);
   await page.getByRole("button", { name: "Actions", exact: true }).click();
-  await expect(cards(page).first()).toHaveText("Build a unit");
+  await expect(cards(page).first()).toHaveText("Start work on a unit");
   await cards(page).first().click();
   // The card sent its own words as a field request; the typed words stayed.
-  await expect(page.locator(".ask-bubble.mine").last()).toHaveText("Set up the unit I'm working on");
+  await expect(page.locator(".ask-bubble.mine").last()).toHaveText("Start my work on a unit");
   await expect.poll(() => requests.length).toBe(1);
-  expect(requests[0].question).toBe("Set up the unit I'm working on");
+  expect(requests[0].question).toBe("Start my work on a unit");
   expect((requests[0].field as { actor_id: string }).actor_id).toBe(USER);
   await expect(composer(page)).toHaveValue("Unit 7 is a slider");
   await expect(page.locator(".ask-cards")).toHaveCount(0);
@@ -84,7 +84,7 @@ test("All actions says which actions still live on a screen, and what Forge AI n
   await useSupabaseFixtures(page, { role: "foreman" });
   await askAnswers(page, []);
   await page.goto("/ask");
-  await expect(cards(page)).toHaveText(["Build a unit", "Daily log", "All actions"]);
+  await expect(cards(page)).toHaveText(["Start work on a unit", "Daily log", "All actions"]);
   await page.getByRole("button", { name: "All actions" }).click();
   const all = page.locator(".ask-all-actions");
   await expect(all).toContainText("Crew status");
@@ -95,7 +95,7 @@ test("All actions says which actions still live on a screen, and what Forge AI n
   await expect(all).not.toContainText("Plan the schedule");
 });
 
-test("a reply that only sounds done gets Nothing was saved yet; a real receipt shows its status", async ({ page }) => {
+test("a reply that only sounds done gets Forge did not confirm a change; a real receipt shows its status", async ({ page }) => {
   await useSupabaseFixtures(page, { role: "installer" });
   await askAnswers(page, [
     { answer: "Done — I've saved unit 4 with those details." },
@@ -108,14 +108,14 @@ test("a reply that only sounds done gets Nothing was saved yet; a real receipt s
   // "bifold door" in the glossary first.
   await composer(page).fill("Build unit 4 as a bifold door");
   await composer(page).press("Enter");
-  await expect(page.locator(".field-nothing-saved")).toContainText("Nothing was saved yet");
+  await expect(page.locator(".field-reply-status.field-status-nothing_changed")).toContainText("Forge did not confirm a change");
 
   await composer(page).fill("Build unit 4 as a bifold door");
   await composer(page).press("Enter");
   const saved = page.locator(".field-receipt").first();
   await expect(saved).toContainText("Saved in Forge");
   await expect(saved).toContainText("Unit 4 saved.");
-  await expect(page.locator(".field-nothing-saved")).toHaveCount(1);
+  await expect(page.locator(".field-reply-status.field-status-nothing_changed")).toHaveCount(1);
 
   await composer(page).fill("Start unit 4");
   await composer(page).press("Enter");
@@ -123,10 +123,10 @@ test("a reply that only sounds done gets Nothing was saved yet; a real receipt s
   await expect(waiting).toContainText("Needs your choice");
   await expect(waiting).toContainText("nothing has changed yet");
   await expect(waiting.getByRole("button", { name: "End break and start" })).toBeVisible();
-  await expect(page.locator(".field-nothing-saved")).toHaveCount(1);
+  await expect(page.locator(".field-reply-status.field-status-nothing_changed")).toHaveCount(1);
 });
 
-test("going to lunch: a Start break button, and the tap uses the clock RPC", async ({ page }) => {
+test("going to lunch: R2 starts the break through the clock RPC, with no tap", async ({ page }) => {
   await useSupabaseFixtures(page, { role: "installer" });
   const shift = { id: "00000000-0000-4000-8000-000000000501", profile_id: USER, project_id: null, cost_code_id: null, clock_in_at: "2026-09-23T13:00:00Z", clock_out_at: null, break_seconds: 0, break_started_at: null, injured: null, time_confirmed: null, status: "open", created_at: "2026-09-23T13:00:00Z" };
   await page.route("**/rest/v1/time_shifts**", (r) => json(r, shift, 1));
@@ -139,12 +139,8 @@ test("going to lunch: a Start break button, and the tap uses the clock RPC", asy
   await page.goto("/ask");
   await composer(page).fill("going to lunch");
   await composer(page).press("Enter");
-  // The AI did not touch the clock; the button is offered.
-  const start = page.getByRole("button", { name: "Start break", exact: true });
-  await expect(start).toBeVisible();
-  expect(breaks).toHaveLength(0);
-  await start.click();
-  await expect(page.locator(".field-buttons")).toContainText("On break — saved in Forge.");
+  // R2 starts the break itself (Release 2): no tap, and still through the clock RPC.
+  await expect(page.getByRole("region", { name: "Job clock" })).toContainText("On break");
   // One keyed punch (Release 0): the tap's one-time id and tap time ride along.
   expect(breaks).toHaveLength(1);
   expect(breaks[0]).toMatchObject({ p_shift_id: shift.id, p_break_type: "lunch" });
@@ -173,9 +169,9 @@ test("a Start break whose reply is lost is sent again with the same id, and is o
   await page.goto("/ask");
   await composer(page).fill("going to lunch");
   await composer(page).press("Enter");
-  await page.getByRole("button", { name: "Start break", exact: true }).click();
+  // R2 starts the break itself, with no tap.
   // The phone could not know it was saved, so it says it kept it...
-  await expect(page.locator(".field-buttons")).toContainText("On break — saved on this phone");
+  await expect(page.getByRole("region", { name: "Job clock" })).toContainText("On break");
   // ...and the queue sends it again with the tap's own id.
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1].p_client_id).toBe(sent[0].p_client_id);

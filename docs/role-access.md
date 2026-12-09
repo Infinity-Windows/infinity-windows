@@ -16,8 +16,8 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 
 - Work (`/`)
 - Schedule (`/my-schedule`)
+- Ask AI (tap opens the assistant, hold records a message)
 - Capture (quick-capture sheet)
-- Ask (`/ask`)
 - More (opens the drawer)
 
 **Menu drawer:**
@@ -123,8 +123,8 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 
 - Work (`/`)
 - Schedule (`/my-schedule`)
+- Ask AI (tap opens the assistant, hold records a message)
 - Capture (quick-capture sheet)
-- Ask (`/ask`)
 - More (opens the drawer)
 
 **Menu drawer:**
@@ -150,7 +150,6 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 - Team (`/team`)
 - Learn (`/learn`)
 - Points (`/points`)
-- Memo review (`/review`)
 - Safety (`/safety`)
 - Ask (`/ask`)
 - Notifications (`/notifications`)
@@ -240,8 +239,8 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 
 - Work (`/`)
 - Schedule (`/my-schedule`)
+- Ask AI (tap opens the assistant, hold records a message)
 - Capture (quick-capture sheet)
-- Ask (`/ask`)
 - More (opens the drawer)
 
 **Menu drawer:**
@@ -252,7 +251,6 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 - My Work (`/my-work`)
 - Jobs (`/projects`)
 - Job history (`/jobs/history`)
-- Studio (`/studio`)
 - Data (`/data`)
 - Photos & receipts (`/photos`)
 - Daily logs (`/daily-logs`)
@@ -277,7 +275,6 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 - Learn (`/learn`)
 - Learning time (`/learning/time`)
 - Points (`/points`)
-- Memo review (`/review`)
 - Safety (`/safety`)
 - Ask (`/ask`)
 - AI Knowledge (`/knowledge`)
@@ -369,8 +366,8 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 
 - Work (`/`)
 - Schedule (`/my-schedule`)
+- Ask AI (tap opens the assistant, hold records a message)
 - Capture (quick-capture sheet)
-- Ask (`/ask`)
 - More (opens the drawer)
 
 **Menu drawer:**
@@ -381,7 +378,6 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 - My Work (`/my-work`)
 - Jobs (`/projects`)
 - Job history (`/jobs/history`)
-- Studio (`/studio`)
 - Data (`/data`)
 - Photos & receipts (`/photos`)
 - Daily logs (`/daily-logs`)
@@ -407,7 +403,6 @@ _Auto-generated from `app/src/lib/nav.ts`. Do not edit by hand — run `npx tsx 
 - Learn (`/learn`)
 - Learning time (`/learning/time`)
 - Points (`/points`)
-- Memo review (`/review`)
 - Safety (`/safety`)
 - Ask (`/ask`)
 - AI Knowledge (`/knowledge`)

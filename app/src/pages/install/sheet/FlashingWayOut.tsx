@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useT } from "../../../lib/i18n";
 
 /**
  * The two real ways past a unit that still owes flashing.
@@ -26,6 +27,7 @@ export function FlashingWayOut({
   clearing: boolean;
   onClear: () => void;
 }) {
+  const t = useT();
   return (
     <div className="detail-card wh-card" style={{ textAlign: "left" }}>
       <p className="wh-row-sub" style={{ margin: 0 }}>
@@ -38,7 +40,7 @@ export function FlashingWayOut({
         </Link>
         {canClear && (
           <button className="action-btn" disabled={clearing} onClick={onClear}>
-            Doesn't need flashing
+            {t("opening.flashing.clear")}
           </button>
         )}
       </div>

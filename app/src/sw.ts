@@ -65,7 +65,14 @@ precacheAndRoute(self.__WB_MANIFEST);
 // SPA navigation fallback → precached index.html (matches the previous
 // generateSW navigateFallback so deep links load offline). Resolved against the
 // SW scope so it works under any base path (root or /infinity-windows/).
-registerRoute(new NavigationRoute(createHandlerBoundToURL("index.html")));
+registerRoute(new NavigationRoute(createHandlerBoundToURL("index.html"), {
+  // Static documents must keep their own content, including on query-string visits.
+  denylist: [
+    /^[^?]*\.html(?:\?|$)/i,
+    // Cloudflare Pages also serves these documents at extensionless URLs.
+    /^[^?]*\/(?:privacy|sms-opt-in|sms-terms)\/?(?:\?|$)/,
+  ],
+}));
 
 // Runtime image cache (mirrors the prior workbox.runtimeCaching config).
 // Private walkthrough posters are left to the network: a signed link is only

@@ -105,7 +105,6 @@ import { JobChat } from "../components/chat/JobChat";
 import { DailyLogsTab } from "../components/dailyLogs/DailyLogsTab";
 import { ClockInBlock } from "../components/clock/ClockInBlock";
 import { SpecsTab } from "../components/project/SpecsTab";
-import { CallForHandsPanel } from "../components/install/CallForHandsPanel";
 import { MissedUnitButton } from "../components/install/MissedUnitButton";
 import { JobDocuments } from "../components/projects/JobDocuments";
 import { useIsPartnerUser } from "../lib/stg";
@@ -430,16 +429,6 @@ export function ProjectDetail() {
         <>
           {project && <Suspense fallback={<SkeletonCard height={120} />}><JobLocationPanel key={project.id} project={project} isLead={isLead && partner.data === false} /></Suspense>}
           {project && isLead && <JobTimecardExport key={project.id} project={project} />}
-          {/* Call for hands on the whole job (job-level-summons slice 4). A
-              tracking job has no window sheet to summon from, so it creates
-              here; every job shows a LIVE call so a helper who lands here from
-              the landing strip can answer — a data job creates from the window
-              sheet instead (allowCreate={false}). */}
-          <CallForHandsPanel
-            projectId={projectId}
-            jobLabel={project?.job_code ?? project?.name ?? "this job"}
-            allowCreate={trackingOnly}
-          />
           <OverviewTab
             projectId={projectId}
           neededTotal={neededTotal}
@@ -676,6 +665,7 @@ function OverviewTab({
   trackingOnly: boolean;
 }) {
   const t = useT();
+  const partner = useIsPartnerUser();
   const queryClient = useQueryClient();
   const saveEstimate = useMutation({
     mutationFn: () =>
@@ -706,7 +696,7 @@ function OverviewTab({
       {project && isLead && <JobExecutionPanel key={projectId} projectId={projectId} completed={project.status === "completed"} />}
       {project && isLead && <Suspense fallback={null}><WorkJobConfiguration projectId={projectId} /></Suspense>}
       {project && <Suspense fallback={null}><CrewGoalCard projectId={projectId} /></Suspense>}
-      {project && <PipelinePanel project={project} isLead={isLead} />}
+      {project && <PipelinePanel project={project} isLead={isLead} canSetReady={partner.data === false} />}
 
       {/* Wave H (H1/H2): the GC card, directly under Pipeline. The two answer
           the same question from opposite ends — "is this job going to happen on
@@ -864,13 +854,14 @@ function OverviewTab({
           state={{ askContext: { project_id: projectId, project_label: [project?.job_code, project?.name].filter(Boolean).join(" · ") || null, unit_id: null, opening_id: null, unit_label: null } }}>
           {t("ask.aboutJob")}
         </Link>
-        {/* Wave E: anyone on the job can record a window or door the plans
-            never had — the server checks they are clocked in here, which is
-            the permission that matters, so this is not role-gated. */}
-        <MissedUnitButton
+        {/* Wave E let anyone clocked in on the job record a window or door
+            the plans never had. Since 2026-12-04 the button is for foremen
+            and up: an installer asks their foreman, and sees the unit once it
+            is added. The server rule is unchanged (clocked in on this job). */}
+        {isLead && <MissedUnitButton
           projectId={projectId}
           jobName={project?.job_code ?? project?.name ?? "this job"}
-        />
+        />}
         <SaveJobOffline projectId={projectId} />
       </div>
 

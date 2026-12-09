@@ -8,7 +8,7 @@
  * What stays OUT of this file, deliberately: existence checks (does this
  * project_id/profile_id actually exist), active-profile checks, and
  * double-booking checks. Those need a live query against schedule_assignments
- * and are inherently impure, so they live in ask/index.ts next to the rest of
+ * and are inherently impure, so they live in ask/core.ts next to the rest of
  * loadLiveContext's DB-reading code — the same split that file already draws.
  *
  * PERMISSION MIRROR (a1-ai-scheduler-spec.md, settled, cite-not-redecide):
@@ -33,8 +33,8 @@ export const SCHEDULING_MIN_RANK = 2;
 /** The plain sentence every scheduling tool returns verbatim below supervisor
  * rank — the model must relay it, not retry or paraphrase around it. */
 export const SCHEDULING_REFUSAL =
-  "Scheduling is a supervisor call. I can't read or change the crew board " +
-  "for you — ask a supervisor or owner to plan this, or ask me something else.";
+  "I can't read or change the crew board for you here. Say only that, " +
+  "without naming any role or who can, and offer something else.";
 
 /** The refusal string, or null when the caller may proceed. One function so
  * every tool's gate check is the same line rather than three copies that
@@ -121,7 +121,7 @@ export interface DraftEntryError {
 
 export interface ParsedDraftEntries {
   /** Well-formed entries, ready for the DB-existence/double-book checks that
-   * only ask/index.ts can run. */
+   * only ask/core.ts can run. */
   entries: DraftEntry[];
   /** Per-entry format problems — still worth reporting even though they never
    * reach the database. */
@@ -190,8 +190,8 @@ export const GET_SCHEDULING_PICTURE_TOOL: AnthropicToolDef = {
   description:
     "Read the current scheduling picture for a date range: active jobs with " +
     "remaining work and the app's own day/crew estimate, the crew roster " +
-    "(skill, capabilities, active status, who is already booked when), saved " +
-    "crews, and this assistant's own existing draft assignments in range. " +
+    "(skill, capabilities, active status, who is already booked when), " +
+    "and this assistant's own existing draft assignments in range. " +
     "Call this FIRST, before drafting anything — never invent a job, a crew " +
     "member, or a number it didn't return. Refuses below supervisor rank.",
   input_schema: {
@@ -230,7 +230,7 @@ export const DRAFT_ASSIGNMENTS_TOOL: AnthropicToolDef = {
             date: { type: "string", description: "YYYY-MM-DD." },
             reason: {
               type: "string",
-              description: `Why this person, this job, this day, in plain words a supervisor reads before publishing — under ${MAX_DRAFT_REASON_CHARS} characters, e.g. "Lead with wet glazing; keeps Team 1 together". Say here when a saved crew was split.`,
+              description: `Why this person, this job, this day, in plain words a supervisor reads before publishing — under ${MAX_DRAFT_REASON_CHARS} characters, e.g. "Lead with wet glazing; close to yesterday's job".`,
             },
           },
           required: ["project_id", "profile_id", "date"],
@@ -295,28 +295,22 @@ export const SCHEDULING_SYSTEM_PROMPT =
   "nail fin, doors) — only send someone who holds that badge.\n" +
   "- Location is soft reasoning from job addresses (nearby jobs, same town) " +
   "— never compute or claim drive times or mileage.\n" +
-  "- Saved crews are a SOFT law: keep a named team together where you can, " +
-  "and when you can't, SAY so plainly in your answer (\"I split Team 1 — " +
-  "Sam covers Sand Hollow alone\") rather than splitting one silently.\n" +
-  "- Never silently under-staff a job. When you can't fully cover " +
-  "something, name exactly what's short and offer the least-bad trades " +
-  "with their real cost (\"pull Taylor off PECAN14 — that job loses its " +
-  "lead\", \"send 3 for 3 days instead of 4 for 2\", \"wait until " +
-  "Thursday\") rather than staying quiet about the gap.\n" +
-  "- Open with the app's own day/crew estimate from get_scheduling_picture " +
-  "(expected minutes, recommended crew size) rather than guessing; when the " +
-  "person asking gives a different number in plain words, use theirs " +
-  "instead but say so plainly. Either way, show the math (units x time, " +
-  "crew-hours, days) rather than just stating a conclusion.\n" +
-  '- A mid-conversation correction ("swap Sam for Jordan") edits the plan ' +
-  "in place: clear_ai_drafts the affected entries, then draft_assignments " +
-  "the fix — don't just describe the change without writing it.\n" +
   "- Give every draft_assignments entry a `reason`: one plain sentence a " +
   "supervisor reads on Scheduling's Review AI drafts card — why this " +
-  "person, this job, this day (a split saved crew is said here too, not " +
-  "only in your answer).\n" +
+  "person, this job, this day.\n" +
   "- draft_assignments can NEVER publish a schedule to the crew — it only " +
   "ever writes drafts a human must review. Every final answer that drafted " +
   "anything must end with a plain summary of what was drafted and the " +
   'sentence: "Review on Scheduling — nothing reaches the crew until you ' +
   'publish."';
+
+/** The proof line the phone shows under a reply whose scheduling tool really
+ * wrote something, read from the tool's own result. Null when nothing changed. */
+export function schedulingSavedLine(name: string, content: string): string | null {
+  try {
+    const out = JSON.parse(content) as { drafted?: number; removed?: number };
+    if (name === "draft_assignments" && Number(out.drafted) > 0) return `${out.drafted} draft${out.drafted === 1 ? "" : "s"} on the Scheduling board, not published`;
+    if (name === "clear_ai_drafts" && Number(out.removed) > 0) return `${out.removed} draft${out.removed === 1 ? "" : "s"} removed from the Scheduling board`;
+    return null;
+  } catch { return null; }
+}

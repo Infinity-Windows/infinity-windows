@@ -37,3 +37,11 @@ bullet. Keep that shape.
   provider sessions whose server-recorded three-minute deadline has passed.
   It accepts no session ID or other request data; repeat calls only retry a
   due hangup (`verify_jwt = false`).
+- `sms-inbound` — reached by a texting provider's webhook (Twilio or Telnyx),
+  which has no account. The credential is the provider's signature over the
+  raw body, checked before anything is parsed (`_shared/sms.ts`). It then
+  acts for the one person who proved, in the app, that the sending number is
+  theirs (`phone_links`): the service role is used only to look that link up
+  and to open a one-off session for them (`_shared/actAs.ts`), and the
+  assistant's tools run on that person's session, never on the service role
+  (`verify_jwt = false`).

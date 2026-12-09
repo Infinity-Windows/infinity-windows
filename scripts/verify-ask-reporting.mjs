@@ -20,7 +20,14 @@ function mock(dataByTable={}) {
  assert(calls[0].ops.some(op=>op[0]==='gte'&&op[2]==='2026-09-01T06:00:00.000Z'));
  assert(calls[0].ops.some(op=>op[0]==='lt'&&op[2]==='2026-09-16T06:00:00.000Z'));
  const before=calls.length;assert((await execute('get_hours_report',{...filters,profileIds:[other]})).is_error);assert.equal(calls.length,before);
- assert((await execute('get_job_summary',{projectId:job})).is_error);assert.equal(calls.length,before);
+}
+{
+ // An installer's job summary (2026-12-04): their own hours on the job only, and labor targets are never read.
+ const {client,calls}=mock({time_shifts:{data:[row],count:1,error:null},projects:{data:{id:job,job_code:'J',name:'Job',status:'active'},error:null}});const artifacts=[];
+ const result=await reportingExecutor(client,user,0,'America/Denver',artifacts)('get_job_summary',{projectId:job});
+ assert(!result.is_error);assert.equal(artifacts[0].accessScope,'self');assert.equal(artifacts[0].targets,null);
+ assert(calls.find(c=>c.table==='time_shifts').ops.some(op=>op[0]==='in'&&op[1]==='profile_id'&&op[2].length===1&&op[2][0]===user));
+ assert(!calls.some(c=>c.table==='project_labor_targets'));
 }
 {
  const {client,calls}=mock();await readReportShifts(client,{...filters,timeZone:'America/Denver',projectIds:[job,'unassigned']});

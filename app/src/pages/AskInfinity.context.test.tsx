@@ -118,7 +118,7 @@ describe("the context tag", () => {
 
   it("goes with every message and a card starts with it filled", async () => {
     await mount();
-    await act(async () => button("Build a unit")!.click());
+    await act(async () => button("Start work on a unit")!.click());
     await settle();
     expect(sent.calls).toHaveLength(1);
     expect(sent.calls[0].field).toMatchObject({ context: { project_id: JOB, opening_id: OPENING, unit_label: "W-12" } });
@@ -132,7 +132,7 @@ describe("the context tag", () => {
     await act(async () => host!.querySelector<HTMLButtonElement>('button[aria-label="Clear the job tag"]')!.click());
     await settle();
     expect(host!.querySelector(".ask-tag")).toBeNull();
-    await act(async () => button("Build a unit")!.click());
+    await act(async () => button("Start work on a unit")!.click());
     await settle();
     expect((sent.calls[0].field as { context: unknown }).context).toBeNull();
     expect((sent.calls[0].extra as { contextTag: unknown }).contextTag).toBeNull();

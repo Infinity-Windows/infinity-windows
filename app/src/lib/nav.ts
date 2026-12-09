@@ -21,7 +21,6 @@ import {
   LayoutGrid,
   ListChecks,
   Package,
-  PenTool,
   Plane,
   Receipt as ReceiptIcon,
   ShieldCheck,
@@ -373,6 +372,8 @@ export type BottomTab =
       i18nKey?: TKey;
     }
   | { kind: "capture" }
+  /** The assistant, centre of the new design's bar: tap opens it, hold records. */
+  | { kind: "assistant" }
   | { kind: "clock" }
   | {
       kind: "link";
@@ -414,8 +415,10 @@ export function bottomBarForRole(
     return [
       { kind: "link", id: "work", to: "/", label: "Work", end: true, readyBadge: true, i18nKey: "nav.work" },
       { kind: "link", id: "schedule", to: "/my-schedule", label: "Schedule", i18nKey: "nav.schedule" },
+      // Matthew, 2026-12-06: the assistant is the centre button (it replaces
+      // the Ask tab and the two floating buttons); Capture takes Ask's place.
+      { kind: "assistant" },
       { kind: "capture" },
-      { kind: "link", id: "ask", to: "/ask", label: "Ask", i18nKey: "nav.ask" },
       { kind: "menu", label: "More", i18nKey: "nav.more" },
     ];
   }
@@ -488,6 +491,10 @@ export interface MenuSection {
  * "Company" and "Tools" lists are split into small, scannable hubs (Problems &
  * quality / Fleet / People / Learning / AI) so nothing runs past ~6 rows. Every
  * destination and its role gate are preserved; this is grouping only.
+ *
+ * Retired from the menu, not from the app (owner's feature review, 2026-12-02):
+ * Studio and Memo review lost their rows. Their routes still open, so a
+ * bookmark works and putting a row back is one line.
  */
 const MENU_DEF: MenuSection[] = [
   {
@@ -501,7 +508,6 @@ const MENU_DEF: MenuSection[] = [
       { to: "/projects", label: "Jobs", Icon: LayoutGrid },
       // canAccess gates this to supervisor+ (owner ask, 2026-08-26).
       { to: "/jobs/history", label: "Job history", Icon: LayoutGrid },
-      { to: "/studio", label: "Studio", Icon: PenTool },
       { to: "/data", label: "Data", labelKey: "nav.item.data", Icon: Database },
       { to: "/summary", label: "Summary", labelKey: "nav.item.summary", Icon: Database },
       { to: "/photos", label: "Photos & receipts", Icon: Camera },
@@ -593,7 +599,6 @@ const MENU_DEF: MenuSection[] = [
       { to: "/learn", label: "Learn", Icon: BookOpen },
       { to: "/learning/time", label: "Learning time", Icon: Clock },
       { to: "/points", label: "Points", Icon: Trophy },
-      { to: "/review", label: "Memo review", Icon: ClipboardList },
       { to: "/safety", label: "Safety", Icon: ShieldCheck },
     ],
   },

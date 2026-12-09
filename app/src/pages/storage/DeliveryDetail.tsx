@@ -8,7 +8,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ScanLine } from "lucide-react";
 import { BackChip } from "../../components/BackChip";
 import { TailgateUnits } from "../../components/warehouse/TailgateUnits";
 import { ContainerBadge } from "../../components/warehouse/ContainerBadge";
@@ -519,9 +518,8 @@ export function DeliveryDetail() {
       {message && <p className="scanner-hint">{message}</p>}
 
       <div className="wh-row">
-        {/* Pick 10: a phone-camera scan sits inside the field's own frame —
-            the keyboard-wedge path (pick 30) already works anywhere on the
-            page via useScanWedge, this is the door in for a bare camera. */}
+        {/* The camera-scan button that sat in this field is retired with QR
+            codes (owner's feature review, 2026-12-02). */}
         <div className="locate-search" style={{ marginBottom: 0, flex: "1 1 220px" }}>
           <input
             value={search}
@@ -529,9 +527,6 @@ export function DeliveryDetail() {
             placeholder="Search marks or jobs…"
             aria-label="Search this delivery"
           />
-          <Link to="/scan" className="locate-go" aria-label="Scan a sticker">
-            <ScanLine size={20} />
-          </Link>
         </div>
         <button
           className={bundleMode ? "button-like active-pill" : "button-like"}

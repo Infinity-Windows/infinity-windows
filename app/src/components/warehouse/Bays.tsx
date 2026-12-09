@@ -16,7 +16,8 @@ export function Bays({
   bays: YardTile[];
   /** The bay whose turn-off is in flight, so its button reads as working. */
   busyId: string | null;
-  onTurnOff: (bay: YardTile) => void;
+  /** Absent = no Turn off button (installers, since 2026-12-04). */
+  onTurnOff?: (bay: YardTile) => void;
 }) {
   const t = useT();
   if (bays.length === 0) {
@@ -57,7 +58,7 @@ export function Bays({
             ) : (
               <span className="yard-stripe yard-stripe--empty" aria-hidden="true" />
             )}
-            <button
+            {onTurnOff && <button
               type="button"
               className="button-like bay-off"
               disabled={!!block || busyId === b.id}
@@ -65,7 +66,7 @@ export function Bays({
               onClick={() => onTurnOff(b)}
             >
               {busyId === b.id ? t("warehouse.bays.turningOff") : t("warehouse.bays.turnOff")}
-            </button>
+            </button>}
           </div>
         );
       })}

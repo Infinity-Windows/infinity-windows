@@ -2046,12 +2046,12 @@ export function ProjectMap({ embedded = false }: { embedded?: boolean }) {
           Numbers
         </button>
         {/*
-          Wave E: anyone signed in may add a window the plans never had — the
-          server checks that they are clocked in on this job, which is the
-          permission that matters. Armed here, placed by the next tap on the
-          drawing, so the unit lands where it actually is.
+          Wave E: add a window the plans never had. Armed here, placed by the
+          next tap on the drawing, so the unit lands where it actually is.
+          Foremen and up since 2026-12-04 (an installer asks their foreman);
+          the server still only checks for a shift on this job.
         */}
-        <button
+        {isLead && <button
           type="button"
           className={missedMode ? "chip active" : "chip"}
           aria-pressed={missedMode}
@@ -2061,7 +2061,7 @@ export function ProjectMap({ embedded = false }: { embedded?: boolean }) {
           }}
         >
           {t("missed.add")}
-        </button>
+        </button>}
       </nav>
 
       {missedMode && (

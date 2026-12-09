@@ -75,9 +75,12 @@ function todayLocal(): string {
 export function PipelinePanel({
   project,
   isLead,
+  canSetReady = isLead,
 }: {
   project: Project;
   isLead: boolean;
+  /** Ready / not ready is any crew member's to say since 2026-12-04. */
+  canSetReady?: boolean;
 }) {
   const t = useT();
   const { lang } = useLanguage();
@@ -193,7 +196,7 @@ export function PipelinePanel({
             <dd style={{ margin: 0 }}>
               {project.ready_state === "not_ready" ? t("pipeline.notReady") : t("pipeline.ready")}
             </dd>
-            {isLead && (
+            {canSetReady && (
               <button
                 type="button"
                 className="link"

@@ -31,6 +31,8 @@ export interface TimeReportArtifact {
 export interface JobSummaryArtifact {
   kind: 'job_summary'; id: string; generatedAt: string;
   project: { id: string; name: string; job_code: string; status: string };
+  /** 'self': labor is the asker's own hours on the job and targets are left out (installers). */
+  accessScope: 'self' | 'team';
   labor: ReportTotal;
   targets: { projected_hours: number | null; goal_hours: number | null; square_feet: number | null } | null;
   stages: Array<{ stage_key: string; completed: boolean; note: string; updated_at: string }>;
@@ -53,6 +55,20 @@ export function dateInZone(iso: string, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(iso));
   const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
+}
+/**
+ * Today and the two weeks around it with their weekdays, for the prompt. A
+ * model that works a weekday out from a date gets it wrong (it called Monday
+ * 2026-12-07 a Saturday, 2026-12-06), so it is handed the calendar instead.
+ */
+export function calendarForPrompt(today: string): string {
+  const base = Date.parse(today + 'T12:00:00Z');
+  const line = (offset: number) => {
+    const d = new Date(base + offset * 86_400_000);
+    return `${d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })} ${d.toISOString().slice(0, 10)}`;
+  };
+  const days = Array.from({ length: 22 }, (_, i) => i - 7).filter((o) => o !== 0).map(line).join(', ');
+  return `Current date: ${line(0)} (today). Calendar, the only source for a weekday (never work one out yourself; if a date is not listed, give the date without a weekday): ${days}.`;
 }
 /** Resolve calendar midnight in the specified zone, including DST, independently of server TZ. */
 export function midnightInZone(day: string, timeZone: string): string {
@@ -158,7 +174,7 @@ export const REPORTING_TOOLS: AnthropicToolDef[] = [
     from: { type: ['string','null'], description: 'Inclusive YYYY-MM-DD clock-in day; null for all time.' }, through: { type: ['string','null'], description: 'Inclusive last day; null with from for all time.' },
     profileIds: nullableIds, projectIds: nullableIds, groupBy: { type: 'string', enum: ['employee','job','day'] }, includeProjects: { type: 'boolean', description: 'False for daily employee payroll reports without projects.' },
   }, required: ['from','through','profileIds','projectIds','groupBy','includeProjects'], additionalProperties: false } },
-  { name: 'get_job_summary', description: 'Read a resolved active or completed job, all its labor, recorded stages, labor targets and the most recent daily logs. Produces a job summary card. Foreman or above only. Missing sources are explicit; hours consumed are not percent installed.', input_schema: { type: 'object', properties: { projectId: { type: 'string' } }, required: ['projectId'], additionalProperties: false } },
+  { name: 'get_job_summary', description: 'Read a resolved active or completed job: recorded stages, the most recent daily logs, and labor. A foreman or above gets all labor on the job and its labor targets; an installer gets only their own hours on the job and no targets, so say "your hours" to them. Produces a job summary card. Missing sources are explicit; hours consumed are not percent installed.', input_schema: { type: 'object', properties: { projectId: { type: 'string' } }, required: ['projectId'], additionalProperties: false } },
 ];
 export const REPORTING_SYSTEM_PROMPT = `
 You can now produce actual hours reports, downloadable timecards, and job summaries through tools.

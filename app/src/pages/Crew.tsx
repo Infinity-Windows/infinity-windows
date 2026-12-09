@@ -23,7 +23,6 @@ import {
 import { useEffectiveRole } from "../lib/useEffectiveRole";
 import { formatRate, indexPayRates, listPayRates, salaryForMonth } from "../lib/payRates";
 import { CompensationPanel } from "../components/crew/CompensationPanel";
-import { SavedCrewsSection } from "../components/schedule/SavedCrewsSection";
 import { useT } from "../lib/i18n";
 import {
   isOwner,
@@ -390,9 +389,8 @@ export function Crew() {
         )}
       </ul>
 
-      {/* Foreman+ visibility (crew visibility norm, matches saved_crews' own
-          RLS floor); only supervisor+ get create/edit/delete. */}
-      {isLead && <SavedCrewsSection profiles={crew.data ?? []} canEdit={canSetRoles} />}
+      {/* Saved crews is retired from this page (owner's feature review,
+          2026-12-02: crews change all the time). The saved rows are kept. */}
     </div>
   );
 }

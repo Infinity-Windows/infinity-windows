@@ -70,6 +70,8 @@ interface TimecardPanelProps {
   isSup: boolean;
   canEdit: boolean;
   canApprove?: boolean;
+  /** False hides Export. A foreman looking at someone else's hours has none (2026-12-04). */
+  canExport?: boolean;
   initialRangeMode?: TimecardRangeMode;
   initialAnchor?: Date;
   projects: ProjectOpt[];
@@ -85,6 +87,7 @@ export function TimecardPanel({
   isSup,
   canEdit,
   canApprove = false,
+  canExport = true,
   initialRangeMode = "week",
   initialAnchor,
   projects,
@@ -409,13 +412,13 @@ export function TimecardPanel({
       <div className="tcx-entries-strip">
         <span className="tcx-label">{t("timecard.entries")}</span>
         <div className="row-gap" style={{ marginLeft: "auto", position: "relative" }}>
-          <button
+          {canExport && <button
             className="button-like"
             disabled={!payrollReady} onClick={() => setExportOpen((v) => !v)}
           >
             <Download size={14} aria-hidden /> {t("timecard.export")} <ChevronDown size={12} aria-hidden />
-          </button>
-          {exportOpen && (
+          </button>}
+          {canExport && exportOpen && (
             <div className="tcx-menu" onClick={() => setExportOpen(false)}>
               <button className="button-like" onClick={() => setEntriesExportOpen(true)}>{t("timeexport.title")}</button>
               <button

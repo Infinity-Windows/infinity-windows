@@ -70,21 +70,21 @@ export const APP_GUIDE: AppGuideEntry[] = [
     label: "Home",
     minRole: "installer",
     blurb:
-      "Your day at a glance — clock in/out, the term of the day, your active install, points and your jobs. Start here each morning.",
+      "Where everyone lands. On the new design this is the Workday (the menu calls it Work): Start your work day at the top, then Break and Clock out once on the clock; pick the job, pick the activity (RO checked, Flashing and the rest), and tap a unit to start its timer. Each unit shows the lead and crew the Plan put on it, and opening one shows its details. On the classic design it is the older Home: clock in/out, the term of the day, your active install, points and your jobs.",
   },
   {
     path: "/my-work",
     label: "My Work",
     minRole: "installer",
     blurb:
-      "Your personal install queue — the next ready window/door is at the top. Tap an item to open its sheet, then start the install; finish one and the next moves up.",
+      "Your personal install queue — the next ready window/door is at the top. Tap an item to open it; finish one and the next moves up.",
   },
   {
     path: "/clock",
     label: "Time",
     minRole: "installer",
     blurb:
-      "Clock in and out and pick the cost code you're working under. Use it at the start/end of the day and when you switch tasks so your hours land on the right job.",
+      "The classic design's clock screen. On the new design nobody starts a day here: the day starts on Work (sign today's toolbox talk, then choose the job), activities are picked on the Workday, and Break and Clock out are on the clock badge at the top of every screen. Send a person here only if they are on the classic design.",
   },
   {
     path: "/learn",
@@ -105,7 +105,7 @@ export const APP_GUIDE: AppGuideEntry[] = [
     label: "Points",
     minRole: "installer",
     blurb:
-      "Your score and tier. Points release after QC sign-off on your installs — check here to see where you stand and what's pending.",
+      "Your score and tier — check here to see where you stand.",
   },
   {
     path: "/safety",
@@ -154,21 +154,21 @@ export const APP_GUIDE: AppGuideEntry[] = [
     label: "Storage",
     minRole: "installer",
     blurb:
-      "The old container-hub address. It redirects to Warehouse, where every conex, crate and the warehouse itself sit on one grid with what is inside each and how long it has sat there. Any crew member adds a container, prints blank stickers and door posters, checks packages in by ticking a list, and archives a container once it is empty (ADR-0007). Every package keeps its full history.",
+      "The old container-hub address. It redirects to Warehouse, where every conex, crate and the warehouse itself sit on one grid with what is inside each and how long it has sat there. Any crew member edits a container's details and checks packages in by ticking a list. Adding a container, archiving an empty one, turning a bay off and printing posters are for a foreman and up (ADR-0007, amended 2026-12-04). Every package keeps its full history.",
   },
     {
     path: "/warehouse",
     label: "Warehouse",
     minRole: "installer",
     blurb:
-      "The warehouse hub — find/scan/receive units, see slot addresses, and pull per-job pick lists. Use it to locate units and see where stock lives.",
+      "The warehouse hub — find units, see slot addresses, and pull per-job pick lists. Use it to locate units and see where stock lives.",
   },
   {
     path: "/projects",
     label: "Jobs",
     minRole: "installer",
     blurb:
-      "The job list. Open a job to see its plan and map; tap a unit dot (blue = window, green = door) to open its sheet, then assign it to yourself and start.",
+      "The job list. Open a job to see its plan, its units and its details.",
   },
   {
     path: "/jobs/history",
@@ -182,7 +182,7 @@ export const APP_GUIDE: AppGuideEntry[] = [
     label: "Ask",
     minRole: "installer",
     blurb:
-      "That's me — Infinity AI. Ask about jobs, schedules, a window type, where a unit is, or how to use any part of the app. I answer from company notes and live data you're allowed to see.",
+      "That's me — Forge AI. Ask about jobs, schedules, a window type, where a unit is, or how to use any part of the app. I answer from company notes and live data you're allowed to see.",
   },
   {
     path: "/notifications",
@@ -286,7 +286,7 @@ export const APP_GUIDE: AppGuideEntry[] = [
     label: "Team",
     minRole: "foreman",
     blurb:
-      "Coordinate the crew on a job — assign openings to installers, set the walk order, and see who's on what. Use it to dispatch work and balance the crew.",
+      "Who is on which units across a job. Who works on what is set in the job's Plan and on Scheduling, not here.",
   },
   {
     path: "/timecard",
@@ -427,7 +427,7 @@ export const APP_GUIDE: AppGuideEntry[] = [
     label: "AI Knowledge",
     minRole: "supervisor",
     blurb:
-      "Manage what Infinity AI knows — upload/refresh the company Obsidian vault notes that ground my answers. PIN-gated.",
+      "Manage what Forge AI knows — upload/refresh the company Obsidian vault notes that ground my answers. PIN-gated.",
   },
   {
     path: "/scheduling",
@@ -522,10 +522,32 @@ export function issuesScopeForRole(
   return onJobCount > 0 ? "own-jobs" : "none";
 }
 
+/**
+ * Screens the assistant is no longer told about. Their routes still open (old
+ * links must not break), so they stay in the table above, which mirrors the
+ * nav registry. But a screen the crew was told is retired must not come back
+ * as advice: on 2026-12-04 the assistant sent Matthew to "Scan" a unit's
+ * label days after Release 1 took the Scan tile and links away. Retiring a
+ * feature means adding its path here in the same change.
+ */
+// The 3D walk opened from the Maps Interactive tab, whose button went with
+// the same release; nothing in the app leads to it now.
+//
+// The second row is not retired yet. The owner marked each of these "Delete"
+// in his feature review (2026-12-02) because its work is moving into the job
+// or into the Workday's activities, and Matthew's call (2026-12-04) is that
+// the assistant stops describing them now rather than teach the crew screens
+// that are on their way out. They still open for anyone who goes to them.
+// When one is rebuilt inside the job, describe it there, not here.
+export const RETIRED_FROM_AI: ReadonlySet<string> = new Set([
+  "/scan", "/studio", "/review", "/projects/:projectId/model",
+  "/issues", "/qc", "/photos", "/receipts", "/cost-codes",
+]);
+
 /** Filter the guide to the destinations a role can actually reach. */
 export function appGuideForRole(role?: string | null): AppGuideEntry[] {
   const rank = guideRank(role);
-  return APP_GUIDE.filter((e) => rank >= RANK[e.minRole]);
+  return APP_GUIDE.filter((e) => rank >= RANK[e.minRole] && !RETIRED_FROM_AI.has(e.path));
 }
 
 /**

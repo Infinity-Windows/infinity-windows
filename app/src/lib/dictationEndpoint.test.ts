@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import {dictationExtension,readDictationBody,DICTATION_MAX_BYTES,DICTATION_MAX_SECONDS} from "../../../supabase/functions/_shared/dictation";
+import {ACTIVITY_SPANISH} from "../../../supabase/functions/_shared/activityNames";
 
 // Exercise the deployed handler body; replace only its auth/database/provider
 // boundaries so a test can never record crew data or charge a live account.
@@ -27,7 +28,7 @@ function harness(options: {signedIn?:boolean;revoked?:boolean;retired?:boolean;q
     requireOpenAI:()=> 'test',SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'test',
     reserveAiSpend:async()=>({allowed:options.budget!==false,reservationId:'reservation'}),
     releaseAiSpend:async()=>{releases++;},settleAiSpend:async(_client:unknown,_id:unknown,_usage:unknown,model:string,micros:number)=>{settles++;charges.push({model,micros});},notifyOwnersOfSpend:async()=>{},reportCaughtError:async()=>{},
-    DICTATION_MAX_BYTES,DICTATION_MAX_SECONDS,dictationExtension,readDictationBody,AUDIO_MICROS_PER_SECOND:{'whisper-1':100,'gpt-transcribe':75},
+    ACTIVITY_SPANISH,DICTATION_MAX_BYTES,DICTATION_MAX_SECONDS,dictationExtension,readDictationBody,AUDIO_MICROS_PER_SECOND:{'whisper-1':100,'gpt-transcribe':75},
     fetch:async(_url:string,init:RequestInit)=>{const body=init.body as FormData;calls++;languages.push(body.get('language') as string|null);uploads.push([...body.entries()].filter(([key])=>key!=='file').map(([key,value])=>[key,String(value)]));return new Response(JSON.stringify({text:'Cuatro puertas.',usage:{type:'duration',seconds:4}}),{status:options.providerStatus??200});},
   };
   vm.runInNewContext(code,context);

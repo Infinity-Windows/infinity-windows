@@ -311,20 +311,18 @@ describe("what an installer can still reach", () => {
 });
 
 describe("container tools absorbed from the Storage hub (ticket 18)", () => {
-  // These three were foreman-only until ADR-0007 (owner call, 2026-09-04):
-  // warehouse actions are crew actions. Registering the conex that turned up,
-  // printing its door poster and running off a roll of blank stickers are all
-  // things the person at the truck does, so the assertion is inverted on
-  // purpose — an installer is now expected to see all three.
-  it("gives an installer New container / Print blank stickers / All posters", () => {
+  // ADR-0007 (2026-09-04) opened all three to every crew member. The owner's
+  // capability map (2026-12-04) took the yard's shape back to foremen: an
+  // installer keeps the blank stickers, and no longer adds a container or
+  // prints the posters.
+  it("gives an installer Print blank stickers, but not New container or All posters", () => {
     const el = mount({ packages: [], locations: [], role: "installer" });
-    for (const label of ["New container", "Print blank stickers", "All posters"]) {
-      const hit = [...el.querySelectorAll("button")].find((b) =>
-        b.textContent?.includes(label),
-      );
-      expect(hit, `an installer should see "${label}"`).toBeTruthy();
-    }
+    const has = (label: string) => [...el.querySelectorAll("button")].some((b) => b.textContent?.includes(label));
+    expect(has("Print blank stickers")).toBe(true);
+    expect(has("New container")).toBe(false);
+    expect(has("All posters")).toBe(false);
   });
+
 
   it("gives a foreman all three, in the sections they now belong to", () => {
     const el = mount({ packages: [], locations: [], role: "foreman" });
@@ -423,7 +421,7 @@ describe("the bays are their own picture (owner call 2026-09-06)", () => {
 
   it("turns an empty bay off, sending the whole row back so nothing on it is wiped", async () => {
     saved.length = 0;
-    const el = mount({ packages: [], locations: [], role: "installer", containers: [conex, bayBox("b1", "BLACK22 bay")] });
+    const el = mount({ packages: [], locations: [], role: "foreman", containers: [conex, bayBox("b1", "BLACK22 bay")] });
     click(viewButton(el, "Bays"));
     const off = el.querySelector('[data-testid="bay"] button.bay-off') as HTMLButtonElement;
     expect(off.disabled).toBe(false);
@@ -435,9 +433,16 @@ describe("the bays are their own picture (owner call 2026-09-06)", () => {
     expect(saved[0]).toMatchObject({ id: "b1", name: "BLACK22 bay", notes: "keep me", active: false });
   });
 
+  it("gives an installer no way to turn a bay off", () => {
+    const el = mount({ packages: [], locations: [], role: "installer", containers: [conex, bayBox("b1", "BLACK22 bay")] });
+    click(viewButton(el, "Bays"));
+    expect(el.querySelector('[data-testid="bay"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="bay"] button.bay-off')).toBeNull();
+  });
+
   it("refuses to turn off a bay that still holds material", () => {
     const p = packageRow({ status: "stored", container_id: "b1", project_id: "job-1", marks: ["16"] });
-    const el = mount({ packages: [p], locations: [], role: "installer", containers: [conex, bayBox("b1", "BLACK22 bay")] });
+    const el = mount({ packages: [p], locations: [], role: "foreman", containers: [conex, bayBox("b1", "BLACK22 bay")] });
     click(viewButton(el, "Bays"));
     const off = el.querySelector('[data-testid="bay"] button.bay-off') as HTMLButtonElement;
     expect(off.disabled).toBe(true);
