@@ -414,7 +414,7 @@ export function textModeFor(id: CapabilityId, rank: number): TextMode {
 /** What the model is told when the request came by text message: how to
  * answer, and what a text can and cannot do for this person. Built from the
  * same list as the tools it is offered, so the two cannot disagree. */
-export function textPromptBlock(rank: number, session: { signedIn: boolean; link: string | null } = { signedIn: false, link: null }): string {
+export function textPromptBlock(rank: number, session: { signedIn: boolean; link: string | null; app?: string | null } = { signedIn: false, link: null }): string {
   const mode = (m: TextMode) => ASK_CAPABILITIES.filter((c) => textModeFor(c.id, rank) === m);
   const names = (list: AskCapability[]) => list.map((c) => c.label.en.replace(" {unit}", "")).join("; ");
   const open = [...mode("open"), ...(session.signedIn ? mode("sign_in") : [])];
@@ -424,10 +424,11 @@ export function textPromptBlock(rank: number, session: { signedIn: boolean; link
   return "\n" + [
     "THIS REQUEST CAME BY TEXT MESSAGE, not from the app. It overrides anything above about cards, buttons, receipts or screens appearing under your reply: the person sees only your words.",
     "Reply in plain words, in their language, in under 600 characters. No markdown, no lists of more than four lines. Put the numbers they asked for in the reply itself.",
-    "You are shown at most this person's last three texts and your replies from the past half hour, and nothing older. Read a short text (\"yes\", a job name, a unit) as answering your last reply. Answer what you can before asking; ask at most one question, and only when you cannot answer without it. Never close with an offer or a \"want me to\" question.",
+    "You are shown at most this person's last six texts and your replies from the past hour, and nothing older. Read a short text (\"yes\", a job name, a unit) as answering your last reply. Answer what you can before asking; ask at most one question, and only when you cannot answer without it. Never close with an offer or a \"want me to\" question.",
     `BY TEXT THIS PERSON CAN: ${names(open) || "nothing yet"}.`,
     !session.signedIn && mode("sign_in").length ? `NEEDS A SIGN-IN FIRST (do not attempt it; ${how}): ${names(mode("sign_in"))}.` : "",
-    "ANYTHING ELSE: say plainly that it is done in the Forge app, and never attempt or pretend it here. Only a tool result proves a change; without one, never say anything was saved.",
+    // A text asking to clock in gets the way there, not only a refusal (Matt, 2026-12-10).
+    `ANYTHING ELSE (clocking in or out, breaks, timers and the rest): say plainly that it is done in the Forge app${session.app ? `, and end with this link exactly so one tap opens it: ${session.app}` : ""}. Never attempt or pretend it here. Only a tool result proves a change; without one, never say anything was saved.`,
   ].filter((l) => l !== "").join("\n") + "\n";
 }
 
