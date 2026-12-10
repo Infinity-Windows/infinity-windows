@@ -45,6 +45,15 @@ describe("durable work queue", () => {
       { ...refused, error: "Clock in or resume your job clock before starting work." }, dependent,
     ]);
   });
+  it("retries a deadlocked write on its own instead of asking the person", async () => {
+    const start: WorkCommand = { ...command, action: "start", data: { id: "s", shift_id: "shift", at: command.data.at } };
+    vi.mocked(sendWorkCommand).mockRejectedValueOnce({ code: "40P01", message: "deadlock detected" });
+    await enqueueWork(start);
+    await syncWork(command.userId);
+    const [held] = readWorkQueue(command.userId);
+    expect(held.error).toBeUndefined();
+    expect(held.retry?.failures).toBe(1);
+  });
   it("keeps an offline start until the existing clock resolver confirms its shift", async () => {
     const start = { ...command, action: "start" as const, data: {
       id: "session", shift_id: "pending:offline-clock", at: command.data.at,

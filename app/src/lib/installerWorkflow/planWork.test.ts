@@ -33,6 +33,13 @@ describe("the assistant's Plan activity", () => {
       openingIds: ["o1"], installerIds: ["p1", "p2"], unitCrewOnly: true, openingCrew: { o1: { leadId: "p1", crewIds: ["p2"] } },
     });
   });
+  it("asks instead of reading \"eleven\" as unit 1-1", async () => {
+    const { client, saves } = fakeForge();
+    const out = JSON.parse((await planWorkExecutor(client, null, "2026-12-05", () => "b1")("plan_job_work", { ...ask, units: ["eleven"] })).content);
+    expect(out.status).toBe("which_units");
+    expect(out.guidance).toMatch(/1-1 is close/);
+    expect(saves).toHaveLength(0);
+  });
   it("saves on the revision it read and reports what was saved", async () => {
     const { client, saves } = fakeForge();
     const out = JSON.parse((await planWorkExecutor(client, null, "2026-12-05", () => "b1")("plan_job_work", ask)).content);

@@ -71,6 +71,11 @@ Deno.serve(withSentry("transcribe-description", async req => {
       } else upload.append("language", language);
       for (const term of ["sill pan", "rough opening", "flashing tape", "jamb", "shim", "glazing", "weep hole", ...extra])
         upload.append("keywords[]", term.slice(0, 60));
+      // Forge AI's microphone only. Crews say a dashed unit digit by digit
+      // ("one one" is 1-1) and a plain one as a number ("eleven" is 11); written
+      // as digits the two look alike, so numbers come back as the words said
+      // (Matt, 2026-12-10). A hint to the provider, sent with the job words.
+      if (language === "auto" && extra.length) upload.append("prompt", "A window installer on a job site speaking to an assistant about jobs, units and activities. Write every number as words exactly as spoken, never as digits: \"one one\", \"eleven\", \"twenty one\".");
       upload.append("response_format", "json");
       return fetch("https://api.openai.com/v1/audio/transcriptions", {
         method: "POST", headers: {Authorization: `Bearer ${key}`}, body: upload,
