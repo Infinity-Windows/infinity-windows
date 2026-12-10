@@ -9,6 +9,7 @@
 // where the job's would: the clock, Break and Clock out, the activity and its
 // time, the machine switch. No units, and the job reads "Select job"
 // (Matt, 2026-12-01).
+import { serverNowMs } from "../../lib/clockSkew";
 import { useEffect, useState, type ReactNode } from "react";
 import { Clock, Coffee, Play, Square, Tractor } from "lucide-react";
 import { ToolboxSignCard } from "../clock/ToolboxSignCard";
@@ -65,8 +66,8 @@ export function CompanyWork({ profileId, work, es, simulator, hasJob, jobPicker,
     `forge:workday-machinery-confirmed:${profileId}`, false, { maxAgeMs: 24 * 60 * 60_000 });
   const [askMachinery, setAskMachinery] = useState(false);
   const [error, setError] = useState("");
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const [now, setNow] = useState(() => serverNowMs());
+  useEffect(() => { const timer = setInterval(() => setNow(serverNowMs()), 1000); return () => clearInterval(timer); }, []);
 
   const sessions = simulator ? simulator.sessions : work.sessions;
   const active = simulator ? simulator.sessions.find(session => !session.ended_at) ?? null : work.active;
