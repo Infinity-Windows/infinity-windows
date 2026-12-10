@@ -18,7 +18,7 @@ it("makes a six-digit code that only its own login's hash matches", async () => 
 });
 
 it("remembers six trimmed exchanges, and nothing once the conversation has gone quiet", () => {
-  const now = Date.parse("2026-12-09T17:00:00Z"), recent = "2026-12-09T16:45:00Z", old = "2026-12-09T16:29:00Z";
+  const now = Date.parse("2026-12-09T17:00:00Z"), recent = "2026-12-09T16:45:00Z", old = "2026-12-09T15:59:00Z";
   let kept = rememberText([], false, "  which jobs?  ", "Oakridge or Smith?");
   for (const n of [2, 3, 4, 5, 6, 7]) kept = rememberText(kept, true, `q${n}`, "a".repeat(400));
   expect(kept.map((t) => t.q)).toEqual(["q2", "q3", "q4", "q5", "q6", "q7"]);

@@ -35,7 +35,7 @@ export const TEXT_SIGN_IN_PATH = "/settings?text-sign-in=1";
 /** R2's memory by text: the last few exchanges, trimmed, and only while the
  * conversation is still going. Enough for "yes" or a job name to mean
  * something; never a record of what people texted. */
-export const TEXT_MEMORY = { turns: 6, chars: 300, minutes: 30 };
+export const TEXT_MEMORY = { turns: 6, chars: 300, minutes: 60 };
 export interface TextTurn { q: string; a: string }
 const turnsOf = (kept: unknown): TextTurn[] => Array.isArray(kept)
   ? kept.filter((t): t is TextTurn => !!t && typeof t.q === "string" && typeof t.a === "string").slice(-TEXT_MEMORY.turns) : [];
