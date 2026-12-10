@@ -17,13 +17,13 @@ it("makes a six-digit code that only its own login's hash matches", async () => 
   expect(await hashCode("b", code)).not.toBe(await hashCode("a", code));
 });
 
-it("remembers three trimmed exchanges, and nothing once the conversation has gone quiet", () => {
+it("remembers six trimmed exchanges, and nothing once the conversation has gone quiet", () => {
   const now = Date.parse("2026-12-09T17:00:00Z"), recent = "2026-12-09T16:45:00Z", old = "2026-12-09T16:29:00Z";
   let kept = rememberText([], false, "  which jobs?  ", "Oakridge or Smith?");
-  for (const n of [2, 3, 4]) kept = rememberText(kept, true, `q${n}`, "a".repeat(400));
-  expect(kept.map((t) => t.q)).toEqual(["q2", "q3", "q4"]);
+  for (const n of [2, 3, 4, 5, 6, 7]) kept = rememberText(kept, true, `q${n}`, "a".repeat(400));
+  expect(kept.map((t) => t.q)).toEqual(["q2", "q3", "q4", "q5", "q6", "q7"]);
   expect(kept[2].a).toHaveLength(TEXT_MEMORY.chars);
-  expect(textHistory(kept, recent, now)).toHaveLength(6);
+  expect(textHistory(kept, recent, now)).toHaveLength(12);
   expect(textHistory(kept, recent, now)[0]).toEqual({ role: "user", content: "q2" });
   expect(textHistory(kept, old, now)).toEqual([]);
   expect(textHistory("junk", recent, now)).toEqual([]);

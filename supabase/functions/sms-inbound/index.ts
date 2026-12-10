@@ -26,7 +26,7 @@
 //   carries no time and it resends on a slow answer, so without that memory a
 //   resent or replayed webhook would be answered, and one day acted on, twice.
 //
-// - It remembers little and briefly: the last three exchanges, trimmed, for
+// - It remembers little and briefly: the last six exchanges, trimmed, for
 //   half an hour, so a short reply can answer R2's last text. STOP clears it.
 //
 // Auth: verify_jwt = false, because a provider's webhook carries no Supabase
