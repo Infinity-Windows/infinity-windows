@@ -234,3 +234,10 @@ describe("the AI boundary, read from the Ask function's own source (K2.4)", () =
     }
   });
 });
+
+it("a text that cannot be done by text is pointed at the app with its link", () => {
+  const block = textPromptBlock(1, { signedIn: false, link: null, app: "https://app.example" });
+  expect(block).toContain("clocking in or out");
+  expect(block).toContain("https://app.example");
+  expect(textPromptBlock(1)).not.toContain("this link exactly so one tap");
+});

@@ -81,7 +81,7 @@ async function replyTo(text: InboundText, req: Request, anonKey: string, appUrl:
     try {
       const result = await runAssistant({ client: acting.client, userId: link.profile_id, body: { question: text.text, history }, report, door: "text",
         // Signed in means they opened the texted link in the app, as themselves, within the last working day.
-        textSession: { signedIn: !!link.session_until && Date.parse(link.session_until) > Date.now(), link: appUrl ? appUrl.replace(/\/+$/, "") + TEXT_SIGN_IN_PATH : null } });
+        textSession: { signedIn: !!link.session_until && Date.parse(link.session_until) > Date.now(), link: appUrl ? appUrl.replace(/\/+$/, "") + TEXT_SIGN_IN_PATH : null, app: appUrl ? appUrl.replace(/\/+$/, "") : null } });
       const words = [result.body.answer, result.body.note, result.body.error].find((part) => typeof part === "string" && part.trim());
       if (typeof words !== "string") return TROUBLE;
       const said = words.trim().slice(0, MAX_REPLY);

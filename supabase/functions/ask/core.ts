@@ -1208,7 +1208,7 @@ export interface AssistantRequest {
   door?: "text";
   /** By text: whether the person signed in to their text session today (the
    * guarded actions need it), and the link to text them when they have not. */
-  textSession?: { signedIn: boolean; link: string | null };
+  textSession?: { signedIn: boolean; link: string | null; app?: string | null };
 }
 
 /** What the door sends back: the app as JSON with this status, text as words. */
