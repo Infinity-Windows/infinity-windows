@@ -87,7 +87,11 @@ function ClockInAction({ project, activity, unit, fresh, tapOnly, onResult }: { 
     if (!startActivity || activityRan.current || !shift || !clock.profileId) return;
     activityRan.current = true;
     // A unit activity (R2 named the unit's work record) or the general one said with the clock-in.
-    const general = nativeStartPayload({ projectId: project.id, shiftId: shift.id, actorId: clock.profileId, active: null, general: activity ?? unit!.activity, id: crypto.randomUUID(), at: serverNowIso() });
+    // Never before the clock-in itself: the phone's corrected clock can read a
+    // fraction of a second behind the server's punch, and Forge refuses work
+    // that starts before its shift (forge-dev, 2026-12-10).
+    const now = serverNowIso(), at = Date.parse(shift.clock_in_at) >= Date.parse(now) ? shift.clock_in_at : now;
+    const general = nativeStartPayload({ projectId: project.id, shiftId: shift.id, actorId: clock.profileId, active: null, general: activity ?? unit!.activity, id: crypto.randomUUID(), at });
     const data = unit ? { ...general, unit_id: unit.id, stage: unit.activity, description: "" } : general;
     void work.command("start", { ...data, preserve_unit_completion: true, workday_from_clock_in: true }).then(() => setActivityOn(true)).catch(() => undefined);
   });
@@ -199,11 +203,14 @@ export function ClockButtons({ buttons: all, deps, fresh = false, onResult, onDa
   const auto = fresh && clockKnown && !busy && !outcome
     ? buttons.find((b) => (b.action === "end_break" || (b.action === "start_break" && b.break_type)) && !oneTapFits(b.action, clock.shift))
     : undefined;
+  // Decided once, when this reply first sees the clock. An "I'm back" that
+  // found no break must not end the NEXT break the moment it starts: that
+  // ended a lunch after half a second (forge-dev, 2026-12-10).
   const autoRan = useRef(false);
   useEffect(() => {
-    if (!auto || autoRan.current) return;
+    if (!fresh || !clockKnown || busy || autoRan.current) return;
     autoRan.current = true;
-    void tap(auto, null);
+    if (auto) void tap(auto, null);
   });
   if (!buttons.length) return null;
 

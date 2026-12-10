@@ -1501,7 +1501,14 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
         const button = clockButtons.buttons.find((b) => b.action === "clock_in" && b.project?.id === c.projectId);
         if (button && !button.activity) button.unit = { id: c.unitId, label: c.unit, activity: c.activity };
       } };
-      const executeTool = (name: string, input: unknown) => Promise.resolve(runTool(name, input)).then((out) => { attachCarried(); return out; });
+      // One line per action in the function log: without it a wrong or refused
+      // action cannot be explained afterwards (installer test run, 2026-12-10).
+      const clip = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v) ?? "").slice(0, 400);
+      const executeTool = (name: string, input: unknown) => Promise.resolve(runTool(name, input)).then((out) => {
+        attachCarried();
+        console.log("[r2-tool]", JSON.stringify({ user: userId, door: door ?? "app", tool: name, input: clip(input), out: clip(out?.content), error: out?.is_error === true }));
+        return out;
+      });
       const runTool = (name: string, input: unknown) => door === "text" && !offered.has(name)
         ? Promise.resolve({ content: "That is not available by text. Tell the person to use the Forge app.", is_error: true })
         : name === OFFER_CLOCK_BUTTON_TOOL_NAME

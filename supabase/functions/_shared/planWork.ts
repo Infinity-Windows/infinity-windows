@@ -185,7 +185,15 @@ function unitRows<T extends { label?: unknown; map_code?: unknown }>(rows: reado
     const hit = rows.filter((row) => norm(row.label) === form || norm(row.map_code) === form);
     if (hit.length) return hit;
   }
-  // Speech-to-text drops the dash: "11" or "1 1" is unit 1-1 when exactly one unit reads that way.
+  // A number said as a word is that number: "eleven" is unit 11 and never 1-1
+  // (Ammon, 2026-12-09). Written "11" may be a dropped dash, so with no unit 11
+  // on the job it is 1-1 without asking (Matt, 2026-12-10).
+  if (norm(said).split(" ").some((w) => TEEN_WORDS[w] || TENS_WORDS[w])) return [];
+  return nearUnits(rows, said);
+}
+/** Units that read the same once the dash is dropped ("a1" for A-1). */
+function nearUnits<T extends { label?: unknown; map_code?: unknown }>(rows: readonly T[], said: string): T[] {
+  const forms = spokenUnitForms(said);
   return rows.filter((row) => forms.some((form) => bare(row.label) === bare(form) || bare(row.map_code) === bare(form)));
 }
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
@@ -244,7 +252,10 @@ function findUnits(job: Job, said: string[]): { ids: string[]; labels: string[] 
   const ids: string[] = [], labels: string[] = [];
   for (const one of said) {
     const rows = unitRows(job.units, one);
-    if (rows.length !== 1 || !rows[0].opening_id) return ask("which_units", `Unit "${one}" did not match one unit on ${job.jobName}'s plans. Say so and ask which unit.`);
+    if (rows.length !== 1 || !rows[0].opening_id) {
+      const near = rows.length ? [] : nearUnits(job.units, one).map((row) => String(row.label ?? row.map_code));
+      return ask("which_units", `Unit "${one}" did not match one unit on ${job.jobName}'s plans. Say so and ask which unit${near.length ? `; ${near.join(" or ")} is close, so ask whether they meant it` : ""}. Do not try again with another spelling: wait for their answer.`);
+    }
     if (!ids.includes(rows[0].opening_id)) { ids.push(rows[0].opening_id); labels.push(String(rows[0].label ?? rows[0].map_code ?? one)); }
   }
   return { ids, labels };
@@ -406,9 +417,21 @@ async function startActivity(client: Reader, pagePath: string | null, a: Record<
   if (elsewhere && !(unitWork && carry)) return otherJob;
   let unitId: string | null = null, unit: string | null = null;
   if (unitWork) {
-    const said = String(a.unit ?? "").trim();
-    if (!said) return ask("which_units", "Ask which unit.");
+    if (!String(a.unit ?? "").trim()) return ask("which_units", "Ask which unit.");
     // A unit the plans missed (added by hand or by save_field_unit) has a work record and no map unit.
+    const heard = String(a.unit ?? "").trim();
+    // "11" on a job with both an 11 and a 1-1: speech-to-text may have dropped
+    // the dash, so the one they already worked today is the one they mean.
+    const either = /^\d{2,}$/.test(heard) ? [...new Set([...unitRows(job.units, heard), ...nearUnits(job.units, heard)])].filter((row) => row.opening_id) : [];
+    let said = heard;
+    if (either.length > 1 && userId) {
+      const records = await client.from("custom_work_units").select("id, opening_id").eq("project_id", job.projectId).in("opening_id", either.map((row) => row.opening_id));
+      const worked = records.data?.length ? await client.from("custom_work_sessions").select("unit_id").eq("profile_id", userId).in("unit_id", records.data.map((r: { id: string }) => r.id)).gte("started_at", new Date(Date.now() - 16 * 3600_000).toISOString()) : null;
+      const ids = new Set((worked?.data ?? []).map((w: { unit_id: string }) => w.unit_id));
+      const openings = new Set((records.data ?? []).filter((r: { id: string }) => ids.has(r.id)).map((r: { opening_id: string }) => r.opening_id));
+      const known = either.filter((row) => openings.has(row.opening_id));
+      if (known.length === 1 && known[0].label) said = String(known[0].label);
+    }
     const added = unitRows(job.units.filter((row) => !row.opening_id && row.unit_id), said);
     const units = added.length === 1 ? { ids: [] as string[], labels: [String(added[0].label)] } : findUnits(job, [said]); if (isOut(units)) return units;
     const openingId = units.ids[0] ?? null; unit = units.labels[0];
@@ -430,7 +453,7 @@ async function startActivity(client: Reader, pagePath: string | null, a: Record<
     if (!unitId || !unit || !carry) return otherJob;
     carry({ projectId: job.projectId, unitId, unit, activity });
     const move = shift ? "switch" : "clock in";
-    return ask("clock_first", `They are ${shift ? "clocked in on a different job" : "not clocked in"}. If this message asked to ${move} to ${job.jobName}, call the clock tool with clock_in for ${job.jobName} now (unless you already did in this turn): their phone does the ${move} and then starts ${activity} on unit ${unit} by itself, so do not call this tool again. Reply with ONE short sentence: "${shift ? "Switching you to" : "Clocking you in to"} ${job.jobName} and starting ${activity} on unit ${unit}." If they did not ask to ${move}, ask whether to.`);
+    return ask("clock_first", `They are ${shift ? "clocked in on a different job" : "not clocked in"}. If this message asked to ${move} to ${job.jobName}, call the clock tool with clock_in for ${job.jobName} now (unless you already did in this turn): their phone does the ${move} and then starts ${activity} on unit ${unit} by itself, so do not call this tool again. That is settled: do not say you are waiting for confirmation and do not tell them to check their Workday. Reply with ONE short sentence: "${shift ? "Switching you to" : "Clocking you in to"} ${job.jobName} and starting ${activity} on unit ${unit}." If they did not ask to ${move}, ask whether to.`);
   }
   const running = await client.from("custom_work_sessions").select("id, unit_id, stage, description").eq("profile_id", userId).is("ended_at", null).limit(1).maybeSingle();
   if (running.error) throw running.error;
@@ -448,7 +471,7 @@ async function startActivity(client: Reader, pagePath: string | null, a: Record<
     const why = started.error.code === "P0001" && typeof started.error.message === "string" ? started.error.message.slice(0, 240) : "";
     return ask("refused", why ? `Forge refused: "${why}" Tell them that in plain words.` : "Forge did not allow it. Say so plainly, naming no role.");
   }
-  return { content: JSON.stringify({ status: "started", saved: true, job: job.jobName, unit, activity, guidance: `It worked: their timer is running on ${where}. Say so as a fact in a few words ("You're on ${where}.").` }) };
+  return { content: JSON.stringify({ status: "started", saved: true, job: job.jobName, unit, activity, guidance: `It worked: their timer is running on ${where}. Say so as a fact in a few words ("You're on ${where}.") and nothing else: do not explain how the unit was matched, and do not offer to add or change a unit.` }) };
 }
 
 type ScopeRow = { id: string; body: string; author_name: string | null; created_at: string; job_scope_units: { opening_id: string }[] | null };

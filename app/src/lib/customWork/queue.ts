@@ -10,6 +10,8 @@ import { isToolboxGateError } from "../install/installTimer";
 
 const prefix = "forge-custom-work-v1:";
 const activityRetryDelays = [1000, 2000, 4000];
+const isDeadlock = (e: unknown) =>
+  (e as { code?: unknown } | null)?.code === "40P01" || /deadlock detected/i.test(String((e as { message?: unknown } | null)?.message ?? ""));
 export const WORK_QUEUE_EVENT = "forge:custom-work-queue";
 export const WORK_COMMAND_SENT = "forge:custom-work-command-sent";
 export function readWorkQueue(userId: string): WorkCommand[] {
@@ -140,7 +142,9 @@ export async function syncWork(user: string, beforeAt?: string): Promise<boolean
         await sendWorkCommand(sending);
       } catch (e) {
         const message = formatApiError(e);
-        if (c.action === "workday_activity") {
+        // A deadlock is two writes meeting, never a refusal: the same write
+        // goes through moments later, so it must not wait for a person.
+        if (c.action === "workday_activity" || isDeadlock(e)) {
           if (!navigator.onLine) return false;
           const failures = c.retry?.failures ?? 0;
           const delay = activityRetryDelays[failures];
