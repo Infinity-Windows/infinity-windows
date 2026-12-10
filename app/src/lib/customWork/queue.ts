@@ -1,3 +1,4 @@
+import { lastClockCheck, serverNowIso } from "../clockSkew";
 import { getWorkUnit, sendWorkCommand } from "./api";
 import { UNIT_NOT_CREATED } from "../installerWorkflow/queuedUnits";
 import { clockShiftResolver, isPendingRef } from "../offline/shiftResolver";
@@ -75,7 +76,9 @@ export async function enqueueWorkBatch(cs: WorkCommand[]) {
 }
 
 /** Persist the activity/machinery stop before recording a paid-clock boundary. */
-export async function stopWorkForClock(user: string, sessions: WorkSession[], at: string, afterOutbox: string[] = []) {
+export async function stopWorkForClock(user: string, sessions: WorkSession[], tappedAt: string, afterOutbox: string[] = []) {
+  // The tap by the server's clock, as the shift's own end is corrected and as timers start.
+  const at = lastClockCheck()?.skewMs ? serverNowIso(Date.parse(tappedAt)) : tappedAt;
   return locked(user, async () => {
     const rows = readWorkQueue(user);
     const active = previewCommands([], sessions, rows).sessions.find(session =>

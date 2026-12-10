@@ -1,3 +1,4 @@
+import { serverNowIso } from "../../lib/clockSkew";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useDesign } from "../../lib/design/context";
@@ -45,11 +46,11 @@ function useReport(done: boolean, line: string, onResult?: (line: string) => voi
   useEffect(() => { if (done && !told.current) { told.current = true; onResult?.(line); } });
 }
 
-function ClockInAction({ project, activity, fresh, tapOnly, onResult }: { project: { id: string; label: string }; activity?: string | null; fresh: boolean; tapOnly?: boolean; onResult?: (line: string) => void }) {
+function ClockInAction({ project, activity, unit, fresh, tapOnly, onResult }: { project: { id: string; label: string }; activity?: string | null; unit?: { id: string; label: string; activity: string } | null; fresh: boolean; tapOnly?: boolean; onResult?: (line: string) => void }) {
   const t = useT();
   const clock = useClock();
   const talk = useTodayTalk();
-  const signed = useToolboxToday(clock.profileId, !clock.shift || !!activity);
+  const signed = useToolboxToday(clock.profileId, !clock.shift || !!activity || !!unit);
   const work = useWork(project.id);
   const [started, setStarted] = useState(false);
   const [activityOn, setActivityOn] = useState(false);
@@ -80,20 +81,22 @@ function ClockInAction({ project, activity, fresh, tapOnly, onResult }: { projec
   // clock, as choosing it on the Workday would (Matthew, 2026-12-06). Only
   // once the talk is signed, the server's own rule for any timer; never over
   // work that is already running.
-  const startActivity = fresh && !!activity && !!shift && shift.project_id === project.id && !shift.break_started_at
+  const startActivity = fresh && (!!activity || !!unit) && !!shift && shift.project_id === project.id && !shift.break_started_at
     && known && !unsigned && !work.loading && !work.active && !!clock.profileId;
   useEffect(() => {
-    if (!startActivity || activityRan.current || !shift || !clock.profileId || !activity) return;
+    if (!startActivity || activityRan.current || !shift || !clock.profileId) return;
     activityRan.current = true;
-    const data = nativeStartPayload({ projectId: project.id, shiftId: shift.id, actorId: clock.profileId, active: null, general: activity, id: crypto.randomUUID(), at: new Date().toISOString() });
+    // A unit activity (R2 named the unit's work record) or the general one said with the clock-in.
+    const general = nativeStartPayload({ projectId: project.id, shiftId: shift.id, actorId: clock.profileId, active: null, general: activity ?? unit!.activity, id: crypto.randomUUID(), at: serverNowIso() });
+    const data = unit ? { ...general, unit_id: unit.id, stage: unit.activity, description: "" } : general;
     void work.command("start", { ...data, preserve_unit_completion: true, workday_from_clock_in: true }).then(() => setActivityOn(true)).catch(() => undefined);
   });
   useReport(started && !!shift && !elsewhere, `clocked in to ${project.label}`, onResult);
-  useReport(activityOn, `${activity} started`, onResult);
+  useReport(activityOn, unit ? `${unit.activity} started on unit ${unit.label}` : `${activity} started`, onResult);
   if (tapOnly) return unsigned && !shift ? <button type="button" className="primary" onClick={() => start(true)}>{t("field.clockIn.openTalk")}</button> : null;
 
   if (shift) {
-    if (!elsewhere) return <span className="field-badge" role="status">✓ {t("field.clockIn.done", { job: project.label })}{activityOn && activity ? ` · ${activity}` : ""}</span>;
+    if (!elsewhere) return <span className="field-badge" role="status">✓ {t("field.clockIn.done", { job: project.label })}{activityOn && (unit || activity) ? ` · ${unit ? `${unit.activity} ${unit.label}` : activity}` : ""}</span>;
     return started
       ? <span className="field-badge is-pending" role="status">{t("field.clockIn.switching", { job: project.label })}</span>
       : <button type="button" className="primary" onClick={switchJob}>{t("field.clockIn.switchTap", { job: project.label })}</button>;
@@ -246,7 +249,7 @@ export function ClockButtons({ buttons: all, deps, fresh = false, onResult, onDa
           // On the new design a day does not start on the old clock sheet (its job
           // list and cost codes are on their way out): it starts on the Workday,
           // after today's toolbox talk (Matthew, 2026-12-05).
-          if (b.action === "clock_in" && design === "new" && b.project) return <ClockInAction key={b.action} project={b.project} activity={b.activity} fresh={fresh} onResult={onResult} />;
+          if (b.action === "clock_in" && design === "new" && b.project) return <ClockInAction key={b.action} project={b.project} activity={b.activity} unit={b.unit} fresh={fresh} onResult={onResult} />;
           if (b.action === "clock_in" && design === "new" && !clock.shift) {
             return <Link key={b.action} className="chip primary" to="/">{t("field.button.start_day")}</Link>;
           }

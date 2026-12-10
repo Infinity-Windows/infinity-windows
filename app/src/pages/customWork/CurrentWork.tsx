@@ -1,3 +1,4 @@
+import { serverNowMs } from "../../lib/clockSkew";
 import { VoiceInput } from "../../components/voice/VoiceInput";
 import { VoiceTextarea } from "../../components/voice/VoiceTextarea";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
@@ -49,7 +50,7 @@ export function CurrentWork() {
   const [outcome, setOutcome] = useState<WorkSession["outcome"]>("partial");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => serverNowMs());
   useEffect(() => {
     if (idle)
       document
@@ -57,7 +58,7 @@ export function CurrentWork() {
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [idle]);
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    const id = setInterval(() => setNow(serverNowMs()), 1000);
     return () => clearInterval(id);
   }, []);
   const projects = useQuery({
