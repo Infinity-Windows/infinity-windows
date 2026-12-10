@@ -66,3 +66,35 @@ jobs:
             exit 0
           fi
           npx --yes wrangler@4.92.0 pages deploy app/dist --project-name forge-dev --branch main --commit-hash "$GITHUB_SHA"
+
+  # The server code (R2 and the other edge functions) lives in Supabase, not
+  # Cloudflare. Until 2026-12-09 nothing sent it there on merge, so dev kept
+  # running whatever was last uploaded by hand. Database migrations are still
+  # applied by hand: a bad one is much harder to undo than a bad upload.
+  functions:
+    name: Upload server functions to forge-dev
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: forge-dev
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.FORGE_DEV_SUPABASE_ACCESS_TOKEN }}
+      # forge-dev only. Never the production project.
+      FORGE_DEV_REF: rqdnpnhqoyfcavzbmnca
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.110.0
+      - name: Upload every function from the checked commit
+        run: |
+          set -euo pipefail
+          if [[ -z "${SUPABASE_ACCESS_TOKEN:-}" ]]; then
+            echo "::warning::FORGE_DEV_SUPABASE_ACCESS_TOKEN is not set in the forge-dev environment. Server functions were NOT uploaded; dev is running an older copy."
+            exit 0
+          fi
+          head=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::A newer commit is on main. Skipping this upload."
+            exit 0
+          fi
+          supabase functions deploy --project-ref "$FORGE_DEV_REF" --use-api --yes
