@@ -29,6 +29,17 @@ begin
     (public.set_project_labor_targets(job, 10, 9, null, rev, 'QA rehearsal')).revision = rev + 1);
   perform pg_temp.dry_run_expect_error('crew clock requires toolbox confirmation',
     format('select * from public.clock_in_many(array[%L::uuid], %L, %L)', worker, job, cost), 'toolbox');
+  -- QA installers can be marked Off today. Exercise that refusal first, then
+  -- simulate On site for the remainder of this transaction only.
+  perform pg_temp.dry_run_as_system();
+  if exists (select 1 from public.profiles where id = worker and is_test and not coalesce(active, false)) then
+    perform pg_temp.dry_run_act_as(lead_id);
+    perform pg_temp.dry_run_expect_error('foreman cannot clock in an off-duty installer',
+      format('select public.clock_in_for(%L, %L, %L, null, null, true)', worker, job, cost), 'active crew member');
+    perform pg_temp.dry_run_as_system();
+    update public.profiles set active = true where id = worker and is_test and role = 'installer';
+  end if;
+  perform pg_temp.dry_run_act_as(lead_id);
   select outcome into result from public.clock_in_many(array[worker], job, cost, 'QA rehearsal', null, true);
   perform pg_temp.dry_run_check('foreman clocks in an installer', result = 'clocked_in', result);
   perform pg_temp.dry_run_as_system();
