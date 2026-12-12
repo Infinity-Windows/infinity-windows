@@ -7,7 +7,7 @@ import { answerCandidate, type AnswerCheck, relay, relayCommand, REPLY_WINDOW } 
 export async function deliverRelay(client: SupabaseClient, service: SupabaseClient, me: string, question: string,
   source: { requestId: string; sms: boolean; phone?: string },
   report: (error: unknown) => Promise<unknown>,
-  natural?: { lastChat: string | null; check: AnswerCheck }) {
+  natural?: { lastChat: string | null; check: AnswerCheck }, narrate?: (body: string) => Promise<string>) {
   const command = natural && source.sms ? answerCandidate(question, natural.lastChat, natural.check) : relayCommand(question, source.sms);
   if (!command) return null;
   const from = Deno.env.get("SMS_FROM_NUMBER");
@@ -20,6 +20,7 @@ export async function deliverRelay(client: SupabaseClient, service: SupabaseClie
     const sender = await client.from("profiles").select("is_test").eq("id", me).single();
     if (sender.error || typeof sender.data?.is_test !== "boolean") throw new Error("relay_sender");
     return await relay(command, me, {
+      narrate,
       async people() {
         const result = await client.from("profiles").select("id, display_name", { count: "exact" })
           .eq("is_test", sender.data.is_test).eq("is_partner", false).is("retired_at", null).is("access_revoked_at", null);

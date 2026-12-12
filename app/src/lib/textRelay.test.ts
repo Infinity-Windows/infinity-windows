@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { answerCandidate, relay, relayCommand, REPLY_WINDOW } from "../../../supabase/functions/_shared/textRelay";
+import { answerCandidate, relaySentence, relay, relayCommand, REPLY_WINDOW } from "../../../supabase/functions/_shared/textRelay";
 import { isOperationalAsk } from "./askRouting";
 
 const now = Date.parse("2026-12-12T12:00:00Z");
@@ -24,8 +24,31 @@ describe("one Forge number", () => {
     const { db, run } = setup();
     expect(await run(text)).toMatch(/^(Sent to|Enviado a) Iván Smith\.$/);
     expect(db.accepted).toHaveBeenCalledWith("Are the frames here?");
-    expect(db.send).toHaveBeenCalledWith("phone-of-ivan", expect.stringContaining("Forge · Ana\nAre the frames here?"));
+    expect(db.send).toHaveBeenCalledWith("phone-of-ivan", expect.stringMatching(/^Ana (asked|pregunta)/));
+    expect(db.send.mock.calls[0][1]).not.toMatch(/Forge|Reply|Responde|1 h/);
     expect(db.accepted).toHaveBeenCalledOnce();
+  });
+  it("reports the question and answer naturally, without a header or reply instructions", async () => {
+    const { db, people } = setup();
+    people[0].display_name = "Ivan Installer";
+    people[1].display_name = "Felipe Foreman";
+    const narrate = vi.fn(async () => "asked whether to finish flashing 1-3 before moving to 1-2.");
+    const question = "Should I finish flashing 1-3 before moving to 1-2?";
+    await relay(relayCommand("Text Felipe Foreman: " + question, true)!, "me", { ...db, narrate }, now);
+    expect(narrate).toHaveBeenCalledWith(question);
+    expect(db.send).toHaveBeenCalledWith("phone-of-ivan", "Ivan asked whether to finish flashing 1-3 before moving to 1-2.");
+    expect(db.accepted).toHaveBeenCalledWith(question);
+    expect(relaySentence("Ivan", question, false, false, "")).toBe("Ivan asked whether to finish flashing 1-3 before moving to 1-2.");
+  });
+  it("keeps the actual number wording even if a model rewrites it as a unit or range", async () => {
+    const { db } = setup();
+    await relay(relayCommand("Tell Ivan to finish one through three", true)!, "me",
+      { ...db, narrate: async () => "says to finish 1-3." }, now);
+    expect(db.send).toHaveBeenCalledWith("phone-of-ivan", "Ana says to finish one through three.");
+    expect(db.accepted).toHaveBeenCalledWith(null);
+    expect(relaySentence("Felipe", "to finish 1-3", false, false, "says to finish 1 through 3.")).toBe("Felipe says to finish 1-3.");
+    expect(relaySentence("Felipe", "Do not start 1-3", false, true, "says to start 1-3.")).toContain("Do not start 1-3");
+    expect(relaySentence("Felipe", "Finish 1-3", false, true, "says to finish 1-3. Reply: …")).not.toContain("Reply");
   });
   it("never guesses a boss, phone number, missing last name, self or ambiguous name", async () => {
     const { run, people, db } = setup();
@@ -50,12 +73,12 @@ describe("one Forge number", () => {
   });
   it("uses an isolated answer check, attributes the answer, and never opens a new return route", async () => {
     const { db } = setup();
-    const check = vi.fn(async () => "DIRECT");
+    const check = vi.fn(async () => "DIRECT\nsays to finish 1-3 first.");
     const answer = "Finish 1-3 first.";
     const cmd = answerCandidate(answer, null, check)!;
     expect(await relay(cmd, "me", db, now)).toBe("Sent to Iván Smith.");
     expect(check).toHaveBeenCalledWith(route.pending_question, answer);
-    expect(db.send).toHaveBeenCalledWith("phone-of-ivan", "Ana says “Finish 1-3 first.”");
+    expect(db.send).toHaveBeenCalledWith("phone-of-ivan", "Ana says to finish 1-3 first.");
     expect(db.accepted).toHaveBeenCalledWith(null);
     expect(db.claim).toHaveBeenCalledWith(expect.anything(), expect.anything(), route);
   });

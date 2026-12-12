@@ -1,5 +1,5 @@
 import { deliverRelay } from "../_shared/relayDelivery.ts";
-import { ANSWER_CHECK, relayCommand } from "../_shared/textRelay.ts";
+import { ANSWER_CHECK, RELAY_STYLE, relayCommand } from "../_shared/textRelay.ts";
 import { askProfileAllowed } from "../_shared/askAccess.ts";
 import { REPORTING_TOOLS, REPORTING_SYSTEM_PROMPT, validateZone, dateInZone, calendarForPrompt, type AskArtifact } from "../_shared/askReporting.ts";
 import { reportingExecutor } from "./operations.ts";
@@ -1298,7 +1298,8 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
     // result, a previous turn or an offline voice transcription cannot send.
     const sms = door === "text";
     const command = relayCommand(question, sms);
-    if (command) {
+    const sendExplicit = async (narrate?: (text: string) => Promise<string>): Promise<AssistantResult> => {
+      if (!command) throw new Error("Missing relay request");
       const f = body.field as Record<string, unknown> | undefined;
       const age = Date.now() - Date.parse(String(f?.sent_at));
       const source = sms && inbound
@@ -1307,16 +1308,15 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
         ? { sms, requestId: "app:" + field.requestId }
         : null;
       const answer = source
-        ? await deliverRelay(scopedClient, createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY), userId, question, source, report)
+        ? await deliverRelay(scopedClient, createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY), userId, question, source, report, undefined, narrate)
         : command.es ? "No se envió nada. Escribe un mensaje nuevo con el nombre de la persona." : "Nothing sent. Type a fresh message with the coworker’s name.";
-      if (answer !== null) {
-        const reply = { answer, sources: [], relay: true };
-        if (!field) return { status: 200, body: reply };
-        const finished = await scopedClient.rpc("ai_field_finish", { p_id: field.requestId, p_reply: reply, p_captured: { learning: field.learning } });
-        if (finished.error) await report(finished.error);
-        return { status: 200, body: { ...reply, field: { request_id: field.requestId, receipts: [], saved: !finished.error } } };
-      }
-    }
+      if (answer === null) throw new Error("Missing relay receipt");
+      const reply = { answer, sources: [], relay: true };
+      if (!field) return { status: 200, body: reply };
+      const finished = await scopedClient.rpc("ai_field_finish", { p_id: field.requestId, p_reply: reply, p_captured: { learning: field.learning } });
+      if (finished.error) await report(finished.error);
+      return { status: 200, body: { ...reply, field: { request_id: field.requestId, receipts: [], saved: !finished.error } } };
+    };
     // K2.3: the tag the person opened Ask with (a job, maybe a unit). It fills
     // the setup's blanks and is named to the model; the database still checks
     // the ids when anything is saved against them.
@@ -1335,11 +1335,13 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
     const openaiKey = useOpenAI ? Deno.env.get("OPENAI_API_KEY") ?? "" : "";
     const model = useOpenAI ? Deno.env.get("ASK_OPENAI_MODEL") ?? "gpt-5.6-terra" : ANTHROPIC_MODEL;
     if (useOpenAI && !["gpt-5.6-terra", "gpt-6-astra"].includes(model)) {
+      if (command) return await sendExplicit();
       return { status: 503, body: { error: "The selected Ask model needs a reviewed spend configuration." } };
     }
     const timeZone = validateZone(body.timeZone ?? "America/Denver");
     const artifacts: AskArtifact[] = [];
     if (useOpenAI ? !openaiKey : !ANTHROPIC_API_KEY) {
+      if (command) return await sendExplicit();
       return { status: 200, body: { answer: "", sources: [], note: "The live assistant is not configured. Installation notes remain available offline." } };
     }
 
@@ -1372,41 +1374,46 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
       });
     }
     if (!gate.allowed) {
+      if (command) return await sendExplicit();
       return { status: 200, body: { answer: "", sources: [], limited: true, limit_reason: gate.reason, note: gate.note } };
     }
 
-    // (a) + (b) retrieve vault chunks (RAG) and (c) a compact live-data
-    // snapshot. RAG is OPTIONAL: it needs OpenAI embeddings, so if no OpenAI key
-    // is set (or embedding / the RPC fails) we simply answer from live data
-    // only. This step must NEVER throw the whole function.
-    let chunks: ReturnType<typeof shapeMatches> = [];
-    let live: LiveContext = {};
-    // An answer check is isolated from the user's own assistant. No history,
-    // tools, coworker directory or phone numbers go to this model call.
+    // Isolated from normal assistant context. The model sees only the text
+    // to render, or a single pending question and the prospective answer.
     let checkUsage: AnthropicUsage | null = null;
-    if (sms && inbound && meter && !command) {
+    const render = async (system: string, data: Record<string, string>) => {
+      const options = {
+        system, maxRounds: 1, maxTokens: 360, tools: [],
+        messages: [{ role: "user" as const, content: JSON.stringify(data) }],
+        executeTool: async () => ({ content: "", is_error: true }),
+        onUsage: (used: AnthropicUsage) => { checkUsage = used; },
+      };
+      const response = useOpenAI
+        ? await openaiAsk({ ...options, apiKey: openaiKey, model })
+        : await anthropicToolChat(options);
+      return response.truncated ? "" : response.text;
+    };
+    const finishRelaySpend = async () => {
+      if (checkUsage) await settleAiSpend(meter, gate.reservationId, checkUsage, model);
+      else await releaseAiSpend(meter, gate.reservationId, "relay_without_model", true);
+    };
+    if (command) {
+      try { return await sendExplicit(message => render(RELAY_STYLE, { message })); }
+      finally { await finishRelaySpend(); }
+    }
+    if (sms && inbound && meter) {
       const text = await deliverRelay(scopedClient, meter, userId, question,
         { requestId: inbound.id, sms: true, phone: inbound.phone }, report, {
           lastChat: inbound.lastChat,
-          check: async (pending, candidate) => {
-            const options = {
-              system: ANSWER_CHECK, maxRounds: 1, maxTokens: 16, tools: [],
-              messages: [{ role: "user" as const, content: JSON.stringify({ question: pending, candidate }) }],
-              executeTool: async () => ({ content: "", is_error: true }),
-              onUsage: (used: AnthropicUsage) => { checkUsage = used; },
-            };
-            const response = useOpenAI
-              ? await openaiAsk({ ...options, apiKey: openaiKey, model })
-              : await anthropicToolChat(options);
-            return response.truncated ? "" : response.text;
-          },
+          check: (pending, candidate) => render(ANSWER_CHECK, { question: pending, candidate }),
         });
       if (text !== null) {
-        if (checkUsage) await settleAiSpend(meter, gate.reservationId, checkUsage, model);
-        else await releaseAiSpend(meter, gate.reservationId, "provider_failed", false);
+        await finishRelaySpend();
         return { status: 200, body: { answer: text, sources: [], relay: true } };
       }
     }
+    let chunks: ReturnType<typeof shapeMatches> = [];
+    let live: LiveContext = {};
     const totalUsage = (u: AnthropicUsage): AnthropicUsage => checkUsage ? {
       inputTokens: (checkUsage.inputTokens ?? 0) + (u.inputTokens ?? 0),
       outputTokens: (checkUsage.outputTokens ?? 0) + (u.outputTokens ?? 0),

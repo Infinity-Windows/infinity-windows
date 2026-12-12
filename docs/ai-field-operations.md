@@ -109,7 +109,11 @@ until Forge has a reliable reporting relationship. No direct numbers, group
 texts or voice sends. In the app, type the message again if it was held
 offline for five minutes.
 
-The coworker sees the sender's name and question. They can answer naturally.
+R2 introduces the question by name, for example “Ivan asked whether to
+finish flashing 1-3 first.” No headings or reply instructions. The model
+can phrase the message, but it cannot choose the recipient. Forge checks
+unit numbers, work terms and negatives, falling back to attributed speech
+when a rewrite fails those checks. The coworker can answer naturally.
 For a single pending question, R2 checks only that question and the incoming
 text. A clear, standalone work answer goes back once, attributed to its
 author. Ordinary assistant exchanges, mixed requests, uncertain answers and
