@@ -30,7 +30,7 @@
 .wd-timer strong { font-size:16px; font-variant-numeric:tabular-nums; }
 .native-installer-day .wd-play { width:44px; height:44px; display:grid; place-items:center; padding:0; border-radius:50%; background:#fa843e; color:#151b20; border:0; }
 .wd-unit-clock { font-size:16px; font-weight:650; font-variant-numeric:tabular-nums; line-height:1; }
-.wd-unit[data-running=true] .wd-unit-clock { color:#ffad78; }
+.wd-unit[data-running=true] .wd-unit-clock { color:var(--unit-running-color, #ffad78); }
 /* Worked on today and not yet on this activity: outlined as the one to carry on with. */
 .wd-unit[data-continue=true] .jp-unit-pick > button:first-child { outline:2px dashed #ffad78; outline-offset:-2px; }
 .wd-unit[data-continue=true] .jp-unit-status { color:#ffad78; }
@@ -71,10 +71,12 @@
 .native-installer-day .wd-plan button { display:inline-flex; align-items:center; gap:5px; min-height: 40px; padding: 5px 10px; font-size: 13px; }
 .native-installer-day .wd-plan button[aria-pressed=true] { border-color: var(--accent, #fa843e); }
 
+.native-installer-day .jp-unit-card:has(.wd-unit-finish) .jp-unit-visual { padding-bottom:18px; }
 .native-installer-day .wd-unit-finish {
-  position:absolute; top:4px; inset-inline-end:4px; display:grid; place-items:center;
-  width:34px; min-height:34px; padding:0; border:1px solid #568a70;
-  border-radius:8px; background:#234035; color:#c4f1d3;
+  --finish-size:34px;
+  position:absolute; bottom:4px; inset-inline-start:calc((var(--unit-picture-width) - var(--finish-size)) / 2);
+  display:grid; place-items:center; width:var(--finish-size); min-height:var(--finish-size); padding:0; border:1px solid #568a70;
+  border-radius:50%; box-shadow:0 0 0 2px var(--card); background:#234035; color:#c4f1d3;
 }
 .native-installer-day .wd-unit-finish:hover { background:#305544; }
 .wd-inventory { padding:12px; border:1px solid #4c606d; border-radius:12px; margin-bottom:12px; }

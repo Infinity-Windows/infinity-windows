@@ -14,7 +14,7 @@ import { LEARNING_TOOLS } from "../../../supabase/functions/_shared/learningTool
 import { SCHEDULING_TOOLS } from "../../../supabase/functions/_shared/schedulingTools";
 import { REPORTING_TOOLS } from "../../../supabase/functions/_shared/askReporting";
 import { DAILY_LOG_TOOLS } from "../../../supabase/functions/_shared/aiDailyLog";
-import { OFFER_CLOCK_BUTTON_TOOL } from "../../../supabase/functions/_shared/clockButtons";
+import { clockButtonExecutor, newClockButtonState, OFFER_CLOCK_BUTTON_TOOL, OFFER_CLOCK_BUTTON_TOOL_NAME } from "../../../supabase/functions/_shared/clockButtons";
 import { OFFER_NAVIGATION_TOOL } from "../../../supabase/functions/_shared/askNavigation";
 import { UNIT_DETAILS_TOOL } from "../../../supabase/functions/_shared/unitPlan";
 import { PLAN_TOOLS } from "../../../supabase/functions/_shared/planWork";
@@ -81,13 +81,13 @@ describe("action cards per role (K2.2)", () => {
     expect(ROLE_CARDS[0]).toEqual(["build_unit", "daily_log", "take_supplies", "my_hours"]);
     expect(ids(cardsForRank(0))).toEqual(["build_unit", "daily_log", "my_hours"]);
   });
-  it("foreman: Start work on a unit · Daily log — Crew status and Units completed are absent until Release 3", () => {
+  it("foremen can check crew status without scheduling access", () => {
     expect(ROLE_CARDS[1]).toEqual(["crew_status", "build_unit", "daily_log", "units_completed"]);
-    expect(ids(cardsForRank(1))).toEqual(["build_unit", "daily_log"]);
+    expect(ids(cardsForRank(1))).toEqual(["crew_status", "build_unit", "daily_log"]);
   });
-  it("supervisor and owner: Plan the schedule · Job summary · Hours report — Crew status absent until Release 3", () => {
-    expect(ids(cardsForRank(2))).toEqual(["plan_schedule", "job_summary", "hours_report"]);
-    expect(ids(cardsForRank(3))).toEqual(["plan_schedule", "job_summary", "hours_report"]);
+  it("supervisors and owners can check the crew and draft assignments", () => {
+    expect(ids(cardsForRank(2))).toEqual(["crew_status", "plan_schedule", "job_summary", "hours_report"]);
+    expect(ids(cardsForRank(3))).toEqual(["crew_status", "plan_schedule", "job_summary", "hours_report"]);
     expect(ids(cardsForRank(9))).toEqual(ids(cardsForRank(3)));
   });
   it("a running unit puts Finish unit N first, for every role", () => {
@@ -161,7 +161,8 @@ describe("the model's tool list derives from the registry", () => {
     expect(installer).toContain("Answer in the language of THIS message");
     const owner = capabilityPromptBlock(3);
     expect(owner).not.toContain("NOT AVAILABLE TO THIS PERSON");
-    expect(owner).toContain("Crew status → the Team timecards screen");
+    expect(owner).not.toContain("Crew status → the Team timecards screen");
+    expect(owner).toContain("get_crew_status");
     // Screen-only (K2.8): named under its own heading, with no release promised.
     expect(owner).toContain("ON A SCREEN, NEVER IN ASK");
     expect(owner).toContain("- Review AI drafts → the Scheduling screen\n");
@@ -188,7 +189,7 @@ describe("what a text may do (R2)", () => {
     expect(textModeFor("plan_schedule", 1)).toBe("not_yours");
   });
   it("offers the model, by text, only tools of actions open to that person: today, reading", () => {
-    expect(askToolNames({ field: false, dailyLog: false, textRank: 0 }).sort()).toEqual(["find_report_records", "get_hours_report", "get_job_scopes", "get_job_summary", "get_unit_details"]);
+    expect(askToolNames({ field: false, dailyLog: false, textRank: 0 }).sort()).toEqual(["find_report_records", "get_hours_report", "get_job_day_summary", "get_job_scopes", "get_job_summary", "get_unit_details"]);
     // Job scopes (2026-12-06): anyone reads them; only foremen and above are offered the change, and never by text.
     expect(askToolNames({ field: false, dailyLog: false, rank: 0 })).toContain("get_job_scopes");
     expect(askToolNames({ field: false, dailyLog: false, rank: 0 })).not.toContain("change_job_scopes");
@@ -240,4 +241,14 @@ it("a text that cannot be done by text is pointed at the app with its link", () 
   expect(block).toContain("clocking in or out");
   expect(block).toContain("https://app.example");
   expect(textPromptBlock(1)).not.toContain("this link exactly so one tap");
+});
+
+it("keeps the clock-in action but prompts for the talk only when needed", () => {
+  const project = { id: "11111111-1111-4111-8111-111111111111", label: "Oakridge" };
+  for (const needsTalk of [true, false]) {
+    const state = newClockButtonState();
+    const reply = clockButtonExecutor(state, needsTalk)(OFFER_CLOCK_BUTTON_TOOL_NAME, { action: "clock_in" }, project);
+    expect(state.buttons[0].project).toEqual(project);
+    expect(JSON.parse(reply.content).guidance.includes("toolbox talk")).toBe(needsTalk);
+  }
 });

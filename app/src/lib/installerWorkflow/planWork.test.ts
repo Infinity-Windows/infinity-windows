@@ -128,7 +128,7 @@ describe("unit-timer rules from the owner's capability map", () => {
 });
 
 describe("job scopes through the assistant", () => {
-  const scope = { id: "s1", body: "No parking on the east side", author_name: "Fay Foreman", created_at: "2026-12-06T15:00:00Z", job_scope_units: [{ opening_id: "o1" }] };
+  const scope = { id: "s1", body: "No parking on the east side", author_name: "Fay Foreman", created_at: "2026-12-07T01:00:00Z", job_scope_units: [{ opening_id: "o1" }] };
   function forge(error: { code?: string; message?: string } | null = null) {
     const calls: { name: string; args: Record<string, unknown> }[] = [];
     const query = { select: () => query, eq: () => query, is: () => query, order: () => query, limit: async () => ({ data: [scope], error: null }) };
@@ -144,7 +144,7 @@ describe("job scopes through the assistant", () => {
     };
     return { run: planWorkExecutor(client, null, "2026-12-06"), calls };
   }
-  it("reads them with who wrote each and the units it flags", async () => {
+  it("reads the local date even after midnight UTC, the author and flagged units", async () => {
     const out = JSON.parse((await forge().run("get_job_scopes", { job: "Oakridge" })).content);
     expect(out.scopes).toEqual([{ id: "s1", text: "No parking on the east side", by: "Fay Foreman", on: "2026-12-06", flags_units: ["1-1"] }]);
   });
@@ -176,4 +176,42 @@ it("reads a unit the way crews say it: digit by digit is dashed, a number is a n
   expect(spokenUnitForms("twenty one")[0]).toBe("21");
   expect(spokenUnitForms("11")).toEqual(["11"]);
   expect(spokenUnitForms("1-1")).toEqual(["1-1", "1 1"]);
+});
+
+import { summarizeJobDay } from "../../../../supabase/functions/_shared/planWork";
+it("sums a job's day into hours, hours by activity and work per unit", () => {
+  const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 10, h, m)).toISOString();
+  const day = summarizeJobDay([
+    { profile_id: "p1", unit_id: "u1", stage: "Flashing", description: "", started_at: at(15), ended_at: at(16, 30) },
+    { profile_id: "p2", unit_id: "u1", stage: "Flashing", description: "", started_at: at(15), ended_at: at(16) },
+    { profile_id: "p1", unit_id: null, stage: "Idle time", description: "Setup — note", started_at: at(14, 30), ended_at: at(15) },
+    { profile_id: "p1", unit_id: "u2", stage: "Setting glass", description: "", started_at: at(16, 30), ended_at: null },
+  ], [{ profile_id: "p1", clock_in_at: at(14, 30), clock_out_at: null, break_seconds: 1800 }, { profile_id: "p2", clock_in_at: at(15), clock_out_at: at(16), break_seconds: 0 }],
+  { u1: "1-1", u2: "1-2" }, { p1: "Ivan", p2: "Ike" }, Date.parse(at(17)));
+  expect(day).toMatchObject({ people: 2, clocked_hours: 3, still_running: 1 });
+  expect(day.by_activity).toEqual([{ activity: "Flashing", time: "2.5 h" }, { activity: "Setup", time: "30 min" }, { activity: "Setting glass", time: "30 min" }]);
+  expect(day.units).toEqual([
+    { unit: "1-1", work: [{ activity: "Flashing", time: "2.5 h", people: ["Ivan", "Ike"] }] },
+    { unit: "1-2", work: [{ activity: "Setting glass", time: "30 min", people: ["Ivan"] }] },
+  ]);
+});
+
+it("includes a unit flag on start and still starts when the note cannot load", async () => {
+  for (const offline of [true, false]) {
+    const { client, saves } = fakeForge();
+    const from = (table: string) => ({
+      select() { return this; }, eq() { return this; }, is() { return this; }, order() { return this; },
+      limit() {
+        if (table !== "job_scopes") return this;
+        if (offline) throw Error("offline");
+        return { data: [{ body: "Check sill", job_scope_units: [{ opening_id: "o1" }] }] };
+      },
+      maybeSingle: () => ({ data: table === "time_shifts" ? { id: "s", project_id: "j1" } : table === "custom_work_units" ? { id: "u" } : null }),
+    });
+    const run = planWorkExecutor({ ...client, from }, null, "2026-12-12", () => "id", "me");
+    const result = JSON.parse((await run("start_my_activity", { job: "Oakridge", unit: "1-1", activity: "Flashing" })).content);
+    expect(result.status).toBe("started");
+    expect(result.flags).toEqual(offline ? undefined : ["Check sill"]);
+    expect(saves).toHaveLength(1);
+  }
 });

@@ -1,9 +1,12 @@
+import { relayCommand } from "../../../supabase/functions/_shared/textRelay.ts";
+
 /** Operational requests need fresh tools, never a keyword/cache answer.
  * `hasContext` keeps a follow-up ("aluminum, second floor") in the same
  * report or field-setup conversation rather than sending it to the offline brain. */
 export function isOperationalAsk(question: string, hasContext = false): boolean {
-  return hasContext
+  return hasContext || !!relayCommand(question, false)
     || /\b(hours?|timecards?|payroll|export\w*|report\w*|schedule\w*|assign\w*|crew|job\w*|project\w*|progress|summary|summari[sz]\w*|horas?|n[oó]mina|informe\w*|export\w*|horario\w*|asign\w*|cuadrilla|obra\w*|proyecto\w*|resumen|avance)\b/i.test(question)
+    || /\b(where (?:is|are) .+ (?:working|scheduled)|where (?:is|are) [a-z]+(?: [a-z]+)?(?=[?.!]*$)|daily logs?|who (?:is|was) on|what (?:did|is|was) .+ (?:work|working|do|doing)|where[’']s [a-z]+|where['’]s .+ working|d[oó]nde trabaja\w*|plan|reschedule|move .+ to|clear .+ (?:for|on)|costs?|pay rates?|approve .+ (?:time|hours))\b/i.test(question)
     || isFieldAsk(question);
 }
 
@@ -83,7 +86,20 @@ export function describesUnit(question: string): boolean {
  * field tools, whether typed or spoken. Install tips and "my next unit" stay
  * with the free local answers. */
 export function isFieldAsk(question: string): boolean {
-  return (UNIT.test(question) && UNIT_ACTION.test(question)) || STANDALONE.test(question) || LESSON.test(question) || describesUnit(question);
+  return (UNIT.test(question) && UNIT_ACTION.test(question)) || STANDALONE.test(question) || LESSON.test(question) || describesUnit(question) || isWorkdayAsk(question);
+}
+
+// The everyday loop, typed: the clock, breaks, switching jobs and starting an
+// activity. Spoken messages always went to the field tools; typed ones only
+// did when they said "unit", so "start flashing on one two" got a glossary
+// entry and "switch me to Smith and start flashing on 1-2" reached a model
+// that had no timer tool (forge-dev, 2026-12-10).
+const CLOCK_ASK = /\b(clock(ed|ing)?\s+(me\s+)?(in|out)|switch(ing)?\s+(me\s+)?to|(go(ing)?\s+(to|on)|tak(e|ing)\s+(a|my)|start(ing)?\s+(a|my))\s+(\d+\s+minute\s+)?(lunch|break)|(?:lunch|rest)\s+break|i['’]?m\s+back|back\s+from\s+(lunch|break)|end\s+my\s+break|marca\w*\s+(mi\s+)?(entrada|salida)|c[aá]mbiame\s+a|almuerzo|descanso|ya\s+regres[eé])/i;
+const ACTIVITY = /\b(ro\s+(check\w*|framing)|staging|flashing|setting\s+(frame|glass)|sealing|gaskets?|qc|repairs?|set\s?up|hauling|unloading|clean\s?up|tapajuntas|sellado|limpieza|acarreo|descarga)\b/i;
+const BEGIN = /\b(start\w*|switch\w*|begin\w*|i'?m\s+(on|doing|starting)|empiez\w*|empez\w*|inici\w*|c[aá]mbi\w*)/i;
+export function isWorkdayAsk(question: string): boolean {
+  return /\b(what am i (working on|doing|on|installing)|what('s|’s|s| is) (my (work|unit)|on my plate|carried over)|(?:what|which) unit am i on|show me (?:my |the )?unit|mu[eé]strame (?:mi |la )?unidad|where am i working|qu[eé] (me toca|estoy haciendo)|en qu[eé] estoy trabajando|flags?|flagged|marcad[ao]s?)\b/i.test(question)
+    || CLOCK_ASK.test(question) || (ACTIVITY.test(question) && BEGIN.test(question) && !QUESTION.test(question));
 }
 
 /** Offline help only: report requests need a complete live snapshot. This does

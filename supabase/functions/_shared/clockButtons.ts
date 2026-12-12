@@ -55,7 +55,7 @@ export const OFFER_CLOCK_BUTTON_TOOL: AnthropicToolDef = {
   description:
     "The person's own job clock. clock_in with a job: their phone clocks them in to that job itself as soon as your reply shows, once today's toolbox talk is signed; " +
     "with the talk unsigned it shows a button that opens the talk, and opening it starts their paid time. Call it as soon as they ask to clock in or start their day on a job. Already on another job, clock_in with the new job switches their job clock to it ('switch me to Miller'). " +
-    "When they also say what general job work they are starting on ('I'm doing setup', 'hauling', 'unloading'), pass it as activity and the phone starts that activity on their Workday along with the clock; never guess one. Work on a named unit is not an activity here. " +
+    "When they also say what general job work they are starting on ('I'm doing setup', 'hauling', 'unloading'), pass it as activity and the phone starts that activity on their Workday along with the clock; never guess one. Work on a named unit is not an activity here: for 'switch me to Smith and start flashing on 1-2' call this AND start_my_activity (with the job) in the same turn, and their phone starts the unit timer once the clock lands. " +
     "start_break ('going to lunch') and end_break ('back from break'): their phone starts or ends the break itself as your reply shows; with no break kind said it shows a lunch and a rest button. " +
     "clock_out: call it AT ONCE when they ask to clock out, with injured and hours_right null unless they already said them. It answers with what is needed first: the day's log when one is owed (then do the log, and ask nothing else yet), otherwise the two questions (were they injured today, are today's hours right), which you ask in one short message and then call it again with their answers. Their phone then clocks them out and saves the answers. " +
     "Never guess an answer. Never use it for anyone else's clock.",
@@ -101,7 +101,7 @@ export const newClockButtonState = (): ClockButtonState => ({ buttons: [] });
 const BUTTON_WORDS: Record<ClockButtonAction, string> = { start_break: "Start break", end_break: "End break", clock_in: "Clock in", clock_out: "Clock out" };
 
 /** The executor for `offer_clock_button`. It never touches a clock. */
-export function clockButtonExecutor(state: ClockButtonState) {
+export function clockButtonExecutor(state: ClockButtonState, needsTalk = false) {
   return (name: string, input: unknown, project?: { id: string; label: string }): { content: string; is_error?: boolean } => {
     if (name !== OFFER_CLOCK_BUTTON_TOOL_NAME) return { content: "Unknown clock button tool.", is_error: true };
     const button = clockButtonFromInput(project ? { ...(input as object), project } : input);
@@ -117,7 +117,9 @@ export function clockButtonExecutor(state: ClockButtonState) {
           // A day starts on the Workday after the toolbox talk, not on a clock
           // form (Matthew, 2026-12-05); the button under the reply goes there.
           ? (button.project
-            ? `Their phone is doing this now${button.activity ? `, and starting ${button.activity} with it` : ""}. Reply with ONE short sentence and nothing else: "Clocking you in to ${button.project.label}${button.activity ? ` on ${button.activity}` : ""}." (or "Switching you to ${button.project.label}." when they are already on another job). The phone itself shows the result, and the toolbox-talk button when today's talk is unsigned. So do not explain how it works, and do not mention the toolbox talk, a confirmation line, job codes, cost codes, paid time or anything they might need to tap.`
+            ? needsTalk
+              ? "Today's talk is unsigned. Say only: Sign today’s toolbox talk to start on " + button.project.label + ". Include the requested activity and unit if known. Neither clock nor timer is confirmed yet."
+              : "The phone will clock in or switch jobs. Say ‘Clocking in to " + button.project.label + "’ or ‘Switching to " + button.project.label + "’. Include the requested activity and unit if known. Do not claim the timer is already running."
             : "No job was named. Reply with only the question: \"Which job?\" Never mention cost codes or a clock form.")
           : button.action === "clock_out"
           ? "Their phone is clocking them out now with those answers saved. Reply with ONE short sentence: \"Clocking you out.\" The phone shows the result itself; do not explain how it works." +

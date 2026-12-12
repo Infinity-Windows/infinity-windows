@@ -323,6 +323,7 @@ html[data-design="new"] .ws-workday-job-picker .ws-saved-unit { padding: 10px 14
 .ws-today-job-copy { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
 .ws-today-job-copy strong { line-height:1.3; }
 .ws-today-job-copy .ws-meta { font-size:16px; }
+.ws-today-job-action svg { display:none; }
 .ws-today-job-action {
   padding:7px 9px;
   border-radius:7px;

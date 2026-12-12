@@ -1,7 +1,6 @@
 // sms-inbound: R2's text door. Where a text sent to Forge's number arrives.
 //
-// NOT deployed yet (the number is still being registered, 2026-12-04). The
-// texting provider posts every incoming message to /sms-inbound/<provider>
+// The texting provider posts every incoming message to /sms-inbound/<provider>
 // (/twilio or /telnyx), or to /sms-inbound for Twilio. This checks the provider really sent it, finds the
 // person who linked the number it came from (phone_links, proven with a
 // texted code), and hands their words to the same assistant the app uses
@@ -14,8 +13,8 @@
 // - It acts as the person, never as the system: the assistant's tools run on
 //   that person's own session, so the database decides what they may do.
 // - By text the assistant is offered only what the capability list marks open
-//   for that person (askCapabilities.ts, `text`). Today that is reading, not
-//   changing: nothing here can save, clock or publish.
+//   for that person (askCapabilities.ts, `text`). The relay runs before the
+//   model and can only forward the sender’s own words.
 //
 // - The guarded actions (other people's hours, targets, the schedule) also
 //   need a text session, which only the person can open: R2 texts a link,
@@ -27,7 +26,7 @@
 //   resent or replayed webhook would be answered, and one day acted on, twice.
 //
 // - It remembers little and briefly: the last six exchanges, trimmed, for
-//   half an hour, so a short reply can answer R2's last text. STOP clears it.
+//   one hour, so a short reply can answer R2's last text. STOP clears it.
 //
 // Auth: verify_jwt = false, because a provider's webhook carries no Supabase
 // login. The credential is the provider's signature over the raw body, checked
@@ -70,23 +69,38 @@ async function replyTo(text: InboundText, req: Request, anonKey: string, appUrl:
     if (!text.text.trim()) return NO_WORDS;
     const links = () => service.from("phone_links");
     // The provider sends its own goodbye and would block ours.
-    if (isStopWord(text.text)) {
-      await links().update({ recent_turns: [], recent_at: null }).eq("profile_id", link.profile_id);
+    const stop = isStopWord(text.text);
+    if (stop || /^(start|unstop)$/i.test(text.text.trim())) {
+      const update = links().update({ recent_turns: [], recent_at: null, session_until: null })
+        .eq("profile_id", link.profile_id).eq("phone", text.from);
+      const opt = links().update({ relay_stopped_at: stop ? new Date().toISOString() : null })
+        .eq("profile_id", link.profile_id).eq("phone", text.from);
+      const clear = service.from("sms_relays").update({ accepted_at: null })
+        .or("sender_id.eq." + link.profile_id + ",recipient_id.eq." + link.profile_id);
+      const results = await Promise.all([update, opt, clear]);
+      if (results.some(r => r.error)) await report(new Error("sms_preferences_failed"));
       return null;
     }
-    const history = textHistory(link.recent_turns, link.recent_at, Date.now());
+    const now = Date.now(), sessionEnd = Date.parse(link.session_until);
+    const signedIn = sessionEnd > now;
+    // Once a session ends, yesterday's guarded answers must not be given
+    // back to the model through history on an unsigned turn.
+    const expired = !signedIn && link.recent_at && Date.parse(link.recent_at) <= sessionEnd;
+    const history = expired ? [] : textHistory(link.recent_turns, link.recent_at, now);
     const acting = await clientActingAs(service, link.profile_id, SUPABASE_URL, anonKey);
     // No session means the login is gone or its access was pulled: to this door, an unknown number.
     if (!acting) return UNLINKED;
     try {
       const result = await runAssistant({ client: acting.client, userId: link.profile_id, body: { question: text.text, history }, report, door: "text",
+        inbound: { id: text.provider + ":" + text.id, phone: text.from, lastAssistantAt: link.recent_at },
         // Signed in means they opened the texted link in the app, as themselves, within the last working day.
-        textSession: { signedIn: !!link.session_until && Date.parse(link.session_until) > Date.now(), link: appUrl ? appUrl.replace(/\/+$/, "") + TEXT_SIGN_IN_PATH : null, app: appUrl ? appUrl.replace(/\/+$/, "") : null } });
+        textSession: { signedIn, link: appUrl ? appUrl.replace(/\/+$/, "") + TEXT_SIGN_IN_PATH : null, app: appUrl ? appUrl.replace(/\/+$/, "") : null } });
       const words = [result.body.answer, result.body.note, result.body.error].find((part) => typeof part === "string" && part.trim());
       if (typeof words !== "string") return TROUBLE;
       const said = words.trim().slice(0, MAX_REPLY);
+      if (result.body.relay) return said;
       // Losing the memory costs a clarifying text, never the answer.
-      const kept = await links().update({ recent_turns: rememberText(link.recent_turns, history.length > 0, text.text, said), recent_at: new Date().toISOString() }).eq("profile_id", link.profile_id);
+      const kept = await links().update({ recent_turns: rememberText(link.recent_turns, history.length > 0, text.text, said), recent_at: new Date().toISOString() }).eq("profile_id", link.profile_id).eq("phone", text.from).not("verified_at", "is", null);
       if (kept.error) await report(new Error("sms_memory_failed"));
       return said;
     } finally {
@@ -114,6 +128,7 @@ Deno.serve(withSentry("sms-inbound", async (req) => {
 
   const text = provider.parse(rawBody);
   if (text) {
+    if (!env("SMS_FROM_NUMBER") || text.to !== env("SMS_FROM_NUMBER")) return answer(200);
     // The provider wants its 200 within seconds and the assistant takes longer, so the answer is worked out and sent after it.
     const reply = replyTo(text, req, env("SUPABASE_ANON_KEY"), env("APP_URL"))
       .then((words) => words === null ? undefined : provider.send({ from: text.to, to: text.from, text: words }, provider.secrets.send.map(env)))

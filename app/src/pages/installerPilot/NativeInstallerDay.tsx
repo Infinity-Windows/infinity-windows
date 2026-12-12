@@ -3,7 +3,7 @@ import { closePreviewSession, useWorkdayPreview } from "./workdayPreview";
 import { WorkdayJobs } from "../work/WorkdayJobs";
 import { JobPlansButton } from "../../components/work/JobPlansButton";
 import { JobScopes } from "../../components/work/JobScopes";
-import { UnitFlag, UnitFlagMark } from "../../components/work/UnitFlag";
+import { UnitFlagMark } from "../../components/work/UnitFlag";
 import { useFlaggedUnits } from "../../lib/jobScopes";
 import "../work/work.css";
 import { readActivityDone, readPublishedPlan, readPublishedUnitSchedule } from "../../lib/installerWorkflow/sharedPlan";
@@ -832,7 +832,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         <p>{text("Turn this on only while you are running a machine. It is tracked with your time.", "Actívalo solo mientras operas una máquina. Se registra con tu tiempo.")}</p>
         <div className="wd-shift-choices">
           <button type="button" className="wd-shift-confirm" onClick={() => { setMachineryConfirmed(true); setAskMachinery(false); toggleMachinery(); }}>
-            {text("Yes, I am", "Sí")}</button>
+            <Check size={18} aria-hidden="true" />{text("Yes, I am", "Sí")}</button>
           <button type="button" className="wd-shift-cancel" onClick={() => setAskMachinery(false)}>{text("No", "No")}</button>
         </div>
       </section>}
@@ -841,7 +841,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         <p>{text("It was still running when you changed work, so it was stopped. Turn it on again if you are operating a machine now.",
           "Seguía en marcha cuando cambiaste de trabajo, así que se detuvo. Actívalo de nuevo si ahora operas una máquina.")}</p>
         <div className="wd-shift-choices">
-          <button type="button" className="wd-shift-confirm" onClick={() => setMachineStopped(false)}>{text("OK", "Entendido")}</button>
+          <button type="button" className="wd-shift-confirm" onClick={() => setMachineStopped(false)}><Check size={18} aria-hidden="true" />{text("OK", "Entendido")}</button>
         </div>
       </section>}
       {showActivities && <section id={activityPickerId} className="wd-activity-tools"
@@ -925,6 +925,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
                 const pending = pendingUnits.includes(unit.id);
                 return <UnitTile key={unit.id} code={unit.opening_code} picture={unitVisual(unit)} lead={tileLead(unit.id)}
                   crewCount={unitState.crew(unit.id, picked.activity).crewIds.length} done={done} status={tileStatus(unit.id, done)}
+                  codeExtra={flaggedUnits.has(unit.id) && <UnitFlagMark es={es} />}
                   card={{ "data-selected-unit": pending }}
                   pick={{ "aria-label": `${text("Add unit", "Agregar unidad")} ${unit.opening_code}`, "aria-pressed": pending,
                     onClick: () => setPendingUnits(current => current.includes(unit.id)
@@ -943,7 +944,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         return <UnitTile key={o.id} code={o.opening_code} picture={unitVisual(o)} lead={tileLead(o.id)}
           crewCount={unitState.crew(o.id, picked.activity).crewIds.length} done={complete} status={tileStatus(o.id, !!complete, continues(o))}
           codeExtra={<>{wholeUnitComplete(o.id) && <span className="wd-unit-complete" title={text("Unit complete", "Unidad completa")}><Check size={13} aria-hidden="true" /></span>}
-            {/* A flagged unit says so on its tile, to everyone; the reason is in Job scopes. */}
+            {/* A flagged unit says so on its tile, to everyone; the reason is on the unit and in Job scopes. */}
             {flaggedUnits.has(o.id) && <UnitFlagMark es={es} />}</>}
           card={{ className: "wd-unit", "data-running": running(o.id), "data-continue": continues(o) }}
           pick={{ disabled: running(o.id) ? actions.finishBlocked : disabled, "aria-pressed": running(o.id), onClick: () => start(o.id),
@@ -966,8 +967,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         {/* The same order as the unit dialog in the Plan: the unit, then who is
             on this activity and how far along it is. */}
         <UnitCompletion complete={Boolean(detailComplete)} />
-        <UnitDetailsPanel key={detailOpening.id} projectId={sandbox.id} opening={detailOpening}
-          tools={<UnitFlag projectId={sandbox.id} openingId={detailOpening.id} es={es} />} />
+        <UnitDetailsPanel key={detailOpening.id} projectId={sandbox.id} opening={detailOpening} />
         <UnitActivityFacts status={isDone(detailOpening) ? "complete" : unitState.status(detailOpening.id, picked.activity)}
           lastDone={unitState.lastDone(detailOpening.id)}
           leadId={leadFor(detailOpening.id)} crewIds={unitState.crew(detailOpening.id, picked.activity).crewIds} profileId={person}>

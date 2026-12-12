@@ -8,6 +8,7 @@ import type { ScheduleAssignment } from "../../lib/schedule/types";
 import { AssignedPlan } from "./AssignedPlan";
 
 vi.mock("../../lib/i18n", () => ({ useLanguage: () => ({ lang: "en" }) }));
+vi.mock("../../lib/jobScopes", () => ({ useFlaggedUnits: () => new Set(["flagged"]) }));
 vi.mock("./AgendaUnitDetails", () => ({ AgendaUnitDetails: () => null }));
 
 it("groups blocks under the day they start, named by its date", () => {

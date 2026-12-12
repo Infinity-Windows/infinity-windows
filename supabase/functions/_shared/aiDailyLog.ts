@@ -248,6 +248,9 @@ export const DAILY_LOG_PRESET = {
  * locally before (and whether or not) the model answers. */
 export function asksForDailyLog(text: string): boolean {
   const t = text.toLowerCase();
+  // Reading or summarizing a log is a question, not the start of writing one:
+  // "show me Ivan's daily log" opened the blank form (forge-dev, 2026-12-10).
+  if (/\b(show|see|view|review|read|summar\w*|look\s+at|pull\s+up|what\s+did|did\s+\w+\s+(file|write|do))\b/.test(t) || /(?:^|\s)(ver|mu[eé]str\w*|revis\w*|resum\w*|lee\w*)(?:\s|$)/.test(t)) return false;
   return /\b(daily|day'?s|today'?s)\s+(log|report)\b/.test(t) || /\blog\s+(today|my day|the day)\b/.test(t)
     || /\bregistro\s+(de hoy|del d[ií]a|diario)\b/.test(t) || /\breporte\s+(de hoy|del d[ií]a|diario)\b/.test(t);
 }

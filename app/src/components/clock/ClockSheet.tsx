@@ -1499,20 +1499,6 @@ export function ClockSheet({
                   onChange={(e) => setNote(e.target.value)}
                 />
 
-                {pickedProject && !initialPick?.workdaySwitch && (
-                  <p className="clock-pick-summary">
-                    {mode === "switch" ? t("clock.summaryTo") : t("clock.summaryOn")}
-                    <strong>{pickedProject.job_code}</strong> · {pickedProject.name}
-                    {!workdayStart && pickCostCodeId &&
-                      (() => {
-                        const cc = (costCodes.data ?? []).find(
-                          (c) => c.id === pickCostCodeId,
-                        );
-                        return cc ? ` · ${cc.code} — ${cc.label}` : "";
-                      })()}
-                  </p>
-                )}
-
                 {pickedOpening && !toolboxOk && (
                   <p className="error" style={{ margin: "4px 0 0" }}>
                     Sign today's toolbox talk above to start on{" "}
@@ -1529,35 +1515,50 @@ export function ClockSheet({
                 {workdayStart && !selectedCostCodeId && !costCodes.isPending && (
                   <p role="alert">{costCodes.isError ? formatApiError(costCodes.error) : t("clock.error.noCostCodes")}</p>
                 )}
-                <button
-                  type="button"
-                  className="clock-btn primary big"
-                  disabled={busy || !canStart}
-                  onClick={() => (mode === "switch" ? doSwitch.mutate() : doStart.mutate())}
-                >
-                  {mode === "switch" ? (
-                    doSwitch.isPending ? (
-                      t("clock.action.switching")
+                <div className="clock-start-actions">
+                  {pickedProject && !initialPick?.workdaySwitch && (
+                    <p className="clock-pick-summary">
+                      {mode === "switch" ? t("clock.summaryTo") : t("clock.summaryOn")}
+                      <strong>{pickedProject.job_code}</strong> · {pickedProject.name}
+                      {!workdayStart && pickCostCodeId &&
+                        (() => {
+                          const cc = (costCodes.data ?? []).find(
+                            (c) => c.id === pickCostCodeId,
+                          );
+                          return cc ? ` · ${cc.code} — ${cc.label}` : "";
+                        })()}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="clock-btn primary big"
+                    disabled={busy || !canStart}
+                    onClick={() => (mode === "switch" ? doSwitch.mutate() : doStart.mutate())}
+                  >
+                    {mode === "switch" ? (
+                      doSwitch.isPending ? (
+                        t("clock.action.switching")
+                      ) : (
+                        <>
+                          <ArrowLeftRight size={18} aria-hidden /> {t("clock.action.switchProject")}
+                        </>
+                      )
+                    ) : doStart.isPending ? (
+                      t("clock.action.clockingIn")
                     ) : (
                       <>
-                        <ArrowLeftRight size={18} aria-hidden /> {t("clock.action.switchProject")}
+                        <Play size={18} aria-hidden />{" "}
+                        {startPaidToolbox ? t("clock.action.startToolboxTalk") : pickedOpening && toolboxOk
+                          ? t("clock.action.startOn", { code: pickedOpening.opening_code })
+                          : canResume
+                            ? t("clock.action.resumeOn", {
+                                job: resumeJob?.jobCode || resumeJob?.name || "",
+                              })
+                            : t("clock.action.startClock")}
                       </>
-                    )
-                  ) : doStart.isPending ? (
-                    t("clock.action.clockingIn")
-                  ) : (
-                    <>
-                      <Play size={18} aria-hidden />{" "}
-                      {startPaidToolbox ? t("clock.action.startToolboxTalk") : pickedOpening && toolboxOk
-                        ? t("clock.action.startOn", { code: pickedOpening.opening_code })
-                        : canResume
-                          ? t("clock.action.resumeOn", {
-                              job: resumeJob?.jobCode || resumeJob?.name || "",
-                            })
-                          : t("clock.action.startClock")}
-                    </>
-                  )}
-                </button>
+                    )}
+                  </button>
+                </div>
                 {mode === "switch" && (
                   <button type="button" className="clock-cancel" onClick={() => initialPick?.workdaySwitch ? onClose() : setMode("main")}>
                     {t("clock.action.cancel")}
