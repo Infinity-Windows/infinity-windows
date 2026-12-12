@@ -82,8 +82,16 @@ begin
   perform pg_temp.dry_run_act_as(lead_id);
   select outcome into result from public.clock_out_many(array[worker]);
   perform pg_temp.dry_run_check('foreman clocks out the installer', result = 'clocked_out', result);
+  perform pg_temp.dry_run_act_as(worker);
+  perform pg_temp.dry_run_expect_error('installer cannot void own time',
+    format('select public.void_shift(%L, %L)', punch, 'QA rehearsal'), 'foreman');
+  perform pg_temp.dry_run_act_as(lead_id);
   perform pg_temp.dry_run_check('foreman can void the test punch',
     (public.void_shift(punch, 'QA rehearsal')).status = 'voided');
+  perform pg_temp.dry_run_act_as(worker);
+  perform pg_temp.dry_run_expect_error('installer cannot restore own time',
+    format('select public.restore_shift(%L)', punch), 'foreman');
+  perform pg_temp.dry_run_act_as(lead_id);
   perform pg_temp.dry_run_check('foreman restores the closed punch',
     (public.restore_shift(punch)).status = 'submitted');
   perform pg_temp.dry_run_act_as(worker);
@@ -96,6 +104,9 @@ begin
     perform pg_temp.dry_run_check('installer reaches the remaining materials check', true);
   end;
   perform pg_temp.dry_run_as_system();
+  perform pg_temp.dry_run_check('both status changes have the foreman audit trail',
+    (select count(*) = 2 from public.time_shift_edits where shift_id = punch and edited_by = lead_id
+      and field = 'status' and (old_value = 'voided' or new_value = 'voided')));
   perform pg_temp.dry_run_check('clock out stops the resumed timer',
     exists (select 1 from public.custom_work_sessions where shift_id = punch
       and started_at = resume_at and ended_at = now() and end_reason = 'clock_out'));
