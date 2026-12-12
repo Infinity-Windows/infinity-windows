@@ -1,7 +1,7 @@
 // The assistant's unit lookup carries what Workday shows: the Plan's lead and
 // crew per activity, not only the map's single owner.
 import { expect, it } from "vitest";
-import { planForUnit, unitDetailsExecutor, withUnitPlans } from "../../../supabase/functions/_shared/unitPlan";
+import { myWorkday, planForUnit, unitDetailsExecutor, withUnitPlans } from "../../../supabase/functions/_shared/unitPlan";
 
 const blocks = [
   { kind: "unit", activity: "RO checked", start: "2026-12-04", end: "2026-12-04", openingIds: ["u1"], openingCrew: { u1: { crewIds: ["me", "ivan", "ike"] } } },
@@ -39,6 +39,23 @@ it("includes flag notes only on their opening, even without planned activities",
   expect(lookup.units).toEqual([{ opening_id: "u1", flags: ["Check sill"], flag_count: 1 }, { opening_id: "u2" }]);
 });
 
+it("keeps a return to the first job in time order without showing time slots", () => {
+  const start = "2026-12-12";
+  const base = { jobCode: null, unitLabels: {} };
+  const jobs = [
+    { ...base, projectId: "b", jobName: "Smith", blocks: [{ start, startMinute: 600, activity: "Cleanup" }] },
+    { ...base, projectId: "a", jobName: "Oakridge", blocks: [
+      { start, startPeriod: "PM", activity: "Sealing" }, { start, startPeriod: "AM", activity: "Flashing" },
+    ] },
+  ];
+  const day = myWorkday(jobs, start, "What am I doing today?");
+  expect(day?.map(job => [job.name, ...job.work.map(w => w.activity)])).toEqual([
+    ["Oakridge", "Flashing"], ["Smith", "Cleanup"], ["Oakridge", "Sealing"],
+  ]);
+  expect(JSON.stringify(day)).not.toMatch(/start|end|AM|PM|10:00/);
+  expect(myWorkday(jobs, start, "¿A qué hora?")?.[1].work[0].start).toBe("10:00");
+});
+
 it("uses Workday's carried units and hours, keeping the original plan for other days", async () => {
   const today = "2026-12-12";
   const old = { ...blocks[1], id: "a", start: "2026-12-11", end: "2026-12-11", openingIds: ["u1", "done"] };
@@ -48,7 +65,7 @@ it("uses Workday's carried units and hours, keeping the original plan for other 
     rpc(name: string, args: Record<string, unknown>) {
       if (name === "get_my_installer_plan_window") {
         expect(args).toEqual({ p_start: today, p_end: today });
-        return { data: [{ projectId: "j", jobName: "Oakridge", blocks: [carried, afternoon], unitLabels: { u1: "1-3" } }] };
+        return { data: [{ projectId: "j", jobName: "Oakridge", blocks: [afternoon, carried], unitLabels: { u1: "1-3" } }] };
       }
       if (name === "ai_field_context") return { data: args.p_job
         ? { units: [{ opening_id: "u1", label: "1-3" }, { opening_id: "done", label: "1-2" }] }
@@ -59,7 +76,14 @@ it("uses Workday's carried units and hours, keeping the original plan for other 
     from() { return { select() { return this; }, in: () => ({ data: [] }) }; },
   };
   for (const job of [null, "Oakridge"]) {
-    const response = await unitDetailsExecutor(client, "me", null, today)("get_unit_details", { job });
+    for (const question of ["What's my schedule today?", "Which units do I have, including carryover?", "¿Qué unidades tengo hoy?"]) {
+      const simple = await unitDetailsExecutor(client, "me", null, today, undefined, question)("get_unit_details", { job });
+      expect(JSON.parse(simple.content).my_workday_today[0].work).toEqual([
+        { activity: "Flashing", units: ["1-3"] },
+        { activity: "RO checked", units: ["1-3"] },
+      ]);
+    }
+    const response = await unitDetailsExecutor(client, "me", null, today, undefined, "What time am I scheduled?")("get_unit_details", { job });
     const result = JSON.parse(response.content);
     expect(result.my_workday_today[0].work).toEqual([
       { activity: "Flashing", start: "07:00", end: "12:00", units: ["1-3"] },

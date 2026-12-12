@@ -1436,7 +1436,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
       const canSeeCrew = unsignedText && rank < 1 ? async () => false : rank === 1
         ? async (id: string) => (await (myJobs ??= foremanJobs(scopedClient, userId, timeZone, todayLocal))).includes(id)
         : undefined;
-      const fieldTool = field ? fieldExecutor(scopedClient, rank, field, userId, todayLocal, canSeeCrew) : null;
+      const fieldTool = field ? fieldExecutor(scopedClient, rank, field, userId, todayLocal, canSeeCrew, question) : null;
       // K2.4: the AI never changes a clock or a break. "Going to lunch" gets a
       // button under the reply; the executor records the offer and nothing else.
       const clockTool = clockButtonExecutor(clockButtons, !person.talkSignedAt && !person.shift);
@@ -1557,7 +1557,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
         : PLAN_TOOL_NAMES.has(name)
         ? planWorkExecutor(scopedClient, readPage(body.page)?.path ?? null, todayLocal, undefined, userId, (c) => carried.push(c), timeZone, rank)(name, input).then((out) => { const line = planSavedLine(out.content); if (line) saved.push(line); return out; })
         : name === UNIT_DETAILS_TOOL_NAME
-        ? unitDetailsExecutor(scopedClient, userId, readPage(body.page)?.path ?? null, todayLocal, canSeeCrew)(name, input)
+        ? unitDetailsExecutor(scopedClient, userId, readPage(body.page)?.path ?? null, todayLocal, canSeeCrew, question)(name, input)
         : dailyTool && DAILY_LOG_TOOL_NAMES.has(name)
         ? Promise.resolve(dailyTool(name, input))
         : fieldTool && (FIELD_TOOL_NAMES.has(name) || LEARNING_TOOL_NAMES.has(name))
@@ -1577,7 +1577,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
           + `\nReport time zone: ${timeZone}. ${calendarForPrompt(dateInZone(new Date().toISOString(), timeZone))}`
           + personStatePrompt(person, timeZone)
           + (door === "text" ? textPromptBlock(rank, textSession) : "")
-          + "\nREPLY STYLE: Answer only the question asked, in their language. Match the person, job and time requested. Use prior turns only to resolve references. Default to one short line per request. For work done, give the activity and unit. For assigned units, group unit numbers by activity. Include carried items without explaining their history. Give times, counts, background and reasons only when requested or essential to avoid misleading them. If a fact is unavailable, say just that and stop. Never substitute another person's work, your own summary or an explanation of access. Skip introductions, recaps, offers and apologies. Keep needed safety notices, action confirmations, required links and essential clarifying questions.\n",
+          + "\nREPLY STYLE: Answer only the question asked, in their language. Match the person, job and time requested. Use prior turns only to resolve references. Default to one short line per request. For work done, give the activity and unit. For a schedule or assignments, one short line per activity in time order with its units. No times or AM/PM labels unless explicitly requested. Include carried items without explaining their history. Give times, counts, background and reasons only when requested or essential to avoid misleading them. If a fact is unavailable, say just that and stop. Never substitute another person's work, your own summary or an explanation of access. Skip introductions, recaps, offers and apologies. Keep needed safety notices, action confirmations, required links and essential clarifying questions.\n",
         messages, tools, executeTool,
         onUsage: (u: AnthropicUsage) => { usage = u; },
       };
