@@ -109,18 +109,26 @@ until Forge has a reliable reporting relationship. No direct numbers, group
 texts or voice sends. In the app, type the message again if it was held
 offline for five minutes.
 
-The coworker sees the sender's name and original words from the Forge
-number. For an hour they can text “Reply: arriving at two” or “Responde:
-llego a las dos”. A short answer such as “yes” goes back automatically only
-when there is one recent sender and no newer exchange with R2. Use a name
-if two coworkers wrote. Other questions stay with the assistant. Each
-successful send opens the return path for an hour. Provider acceptance
-does not prove delivery. STOP closes the routes and turns off forwarding.
-START restores eligibility. Relinking invalidates old routes.
+R2 introduces the question by name, for example “Ivan asked whether to
+finish flashing 1-3 first.” No headings or reply instructions. The model
+can phrase the message, but it cannot choose the recipient. Forge checks
+unit numbers, work terms and negatives, falling back to attributed speech
+when a rewrite fails those checks. The coworker can answer naturally.
+For a single pending question, R2 checks only that question and the incoming
+text. A clear, standalone work answer goes back once, attributed to its
+author. Ordinary assistant exchanges, mixed requests, uncertain answers and
+classifier errors stay private. A separate assistant conversation breaks the
+automatic association. An explicit “Reply: arriving at two” or “Responde:
+llego a las dos” still works when the sender is unambiguous. Use a name
+if two coworkers wrote. An answer does not itself invite another reply.
+Provider acceptance does not prove delivery. STOP closes the routes and
+turns off forwarding. START restores eligibility. Relinking invalidates old routes.
 
-Apply the phone link, text memory and relay migrations in order. The
-service-only relay table keeps request IDs, participants and timestamps,
-without phone numbers or message bodies. App requests keep their usual
+Apply the phone link, text memory, relay and pending question migrations in
+order. Only the server can read pending questions. Answering or opting out
+clears the question. The one-hour expiry is enforced at lookup and a minute
+sweep removes expired text. The relay table keeps routing evidence without
+numbers or reply bodies. App requests keep their usual
 field history. The provider message claim and app request ID prevent
 duplicate sends. A sender can make one attempt per ten-second time bucket.
 No model tool can send a message. The configured Forge number must match

@@ -77,7 +77,7 @@ async function replyTo(text: InboundText, req: Request, anonKey: string, appUrl:
         .eq("profile_id", link.profile_id).eq("phone", text.from);
       const opt = links().update({ relay_stopped_at: stop ? new Date().toISOString() : null })
         .eq("profile_id", link.profile_id).eq("phone", text.from);
-      const clear = service.from("sms_relays").update({ accepted_at: null })
+      const clear = service.from("sms_relays").update({ closed_at: new Date().toISOString(), pending_question: null })
         .or("sender_id.eq." + link.profile_id + ",recipient_id.eq." + link.profile_id);
       const results = await Promise.all([update, opt, clear]);
       if (results.some(r => r.error)) await report(new Error("sms_preferences_failed"));
@@ -94,7 +94,7 @@ async function replyTo(text: InboundText, req: Request, anonKey: string, appUrl:
     if (!acting) return UNLINKED;
     try {
       const result = await runAssistant({ client: acting.client, userId: link.profile_id, body: { question: text.text, history }, report, door: "text",
-        inbound: { id: text.provider + ":" + text.id, phone: text.from, lastAssistantAt: link.recent_at },
+        inbound: { id: text.provider + ":" + text.id, phone: text.from, lastChat: link.recent_at },
         // Signed in means they opened the texted link in the app, as themselves, within the last working day.
         textSession: { signedIn, link: appUrl ? appUrl.replace(/\/+$/, "") + TEXT_SIGN_IN_PATH : null, app: appUrl ? appUrl.replace(/\/+$/, "") : null } });
       const words = [result.body.answer, result.body.note, result.body.error].find((part) => typeof part === "string" && part.trim());

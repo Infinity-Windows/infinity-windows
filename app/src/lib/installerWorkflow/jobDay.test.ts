@@ -54,6 +54,7 @@ it.each([0])("keeps log text out of rank %i's day summary", async rank => {
   expect(await summary("Oakridge")).toMatchObject({ people: rank + 1, clocked_time: rank ? "40 min" : "20 min" });
   expect((await summary("all jobs")).status).toBe("which_job");
   expect(reads).not.toContain("daily_logs");
+  expect((await summary("Oakridge")).guidance).toContain("Never substitute this summary");
 });
 it("an installer request stays personal even if the role lookup later reports owner", async () => {
   const { summary, reads } = fixture(3, false, 0);
@@ -105,7 +106,7 @@ it("drafts, yesterday's jobs, another person's schedule and voided shifts grant 
   f.tables.schedule_assignments = [{ ...assignment, status: "draft" }, { ...assignment, end_date: "2026-12-09" },
     { ...assignment, "schedule_assignment_members.profile_id": "someone_else" }];
   expect((await f.summary("Oakridge", "2026-12-09")).status).toBe("outside_jobs");
-  expect((await f.crew("Ivan")).status).toBe("no_match");
+  expect(await f.crew("Ivan")).toMatchObject({ status: "no_match", guidance: expect.stringContaining("schedule is unavailable") });
   expect(f.reads).not.toContain("daily_logs");
   expect((await fixture(1, false, 0).crew("Ivan")).status).toBe("refused");
   expect((await fixture(0).crew("Ivan")).status).toBe("refused");

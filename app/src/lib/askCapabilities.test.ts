@@ -148,6 +148,10 @@ describe("the model's tool list derives from the registry", () => {
   it("tells the model what the person can do, what is not in Ask yet, and what it never does", () => {
     const installer = capabilityPromptBlock(0);
     expect(installer).toContain("(installer)");
+    expect(installer).toContain("schedule is unavailable");
+    expect(installer).toContain("No substitute answers");
+    expect(installer).not.toContain("offer what you can do");
+    expect(textPromptBlock(1)).toContain("Answer only the detail requested");
     expect(installer).toContain("Take supplies → the Supplies screen");
     // No refusal names a role, and a refused tool is never offered (2026-12-05).
     expect(installer).toMatch(/NOT AVAILABLE TO THIS PERSON[^\n]*\n(- [^\n]+\n)*- Plan the schedule\n/);
