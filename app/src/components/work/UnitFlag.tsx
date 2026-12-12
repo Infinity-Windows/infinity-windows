@@ -4,6 +4,7 @@
 // scopes, where the whole crew reads it, and the unit's tile only shows the
 // flag. The same problem on another unit joins the flag that is already there
 // instead of repeating it (Matt, 2026-12-01).
+import { useLanguage } from "../../lib/i18n";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Flag } from "lucide-react";
@@ -18,9 +19,23 @@ import "./jobScopes.css";
 type Props = { projectId: string; openingId: string; es: boolean };
 
 /** The flag on a tile, beside the unit's number. */
-export const UnitFlagMark = ({ es }: { es?: boolean }) =>
-  <span className="wd-unit-flag" role="img" title={es ? "Marcada: ver Alcances de la obra" : "Flagged: see Job scopes"}
+export function UnitFlagMark({ es }: { es?: boolean }) {
+  const language = useLanguage();
+  es ??= language.lang === "es";
+  return <span className="wd-unit-flag" role="img" title={es ? "Marcada: ver Alcances de la obra" : "Flagged: see Job scopes"}
     aria-label={es ? "Marcada" : "Flagged"}><Flag size={13} aria-hidden="true" /></span>;
+}
+
+/** A flagged unit's notes, shown as soon as the unit is opened, to everyone:
+ * nobody should have to tap the flag again to read why (Ammon, 2026-12-10). */
+export function UnitFlagNotes({ projectId, openingId, es }: Props) {
+  const scopes = useQuery({ queryKey: ["jobScopes", projectId], queryFn: () => listJobScopes(projectId) });
+  const flags = (scopes.data ?? []).filter(scope => scope.unit_ids.includes(openingId));
+  if (!flags.length) return null;
+  return <section className="ws-unit-flag-notes" aria-label={es ? "Marcas de esta unidad" : "Flags on this unit"}>
+    {flags.map(flag => <p key={flag.id}><Flag size={15} aria-hidden="true" /><span>{flag.body}{flag.author_name ? <small> — {flag.author_name}</small> : null}</span></p>)}
+  </section>;
+}
 
 /** What the flag control opens: this unit's flags, the others to join, and a new one. */
 export function UnitFlagPanel({ projectId, openingId, es, onClose }: Props & { onClose: () => void }) {

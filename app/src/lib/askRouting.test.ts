@@ -4,6 +4,9 @@ import { describesUnit, isFieldAsk, isOperationalAsk } from "./askRouting";
 describe("routing field work to Forge AI", () => {
   it("sends the first typed message of each core field action to the live tools", () => {
     for (const q of [
+      "What am I working on right now?", "What am I doing today?", "¿Qué me toca hoy?",
+      "What’s my unit today?", "Show me unit 1-1", "Muéstrame la unidad 1-3",
+      "Why is 1-2 flagged?", "Any flags?", "Taking a rest break", "I’m back",
       "Clock into unit 4", "Who is working on unit 4?", "Build unit 4 for Aaron and Tyson", "I finished unit 4",
       "Empieza la unidad 4", "Terminé la unidad 4", "¿Quién está en la unidad 4?",
       "Empieza unidad 4 de aluminio en QA Example Deck", "Start unit 4", "stop my timer", "Claim unit four and start me",
@@ -83,10 +86,16 @@ describe("a typed description of a unit routes like the Build a unit card", () =
       "the door on unit 4 is leaking", "Unit 4 window glass cracked on delivery", "La ventana de la unidad 4 está rota",
       "Unit 4", "unit 4 aluminum", "Unit 4 in the garage", "Unit 4 by 5pm", "Unit 4 is done", "unit 4 looks good", "la unidad 4 está lista",
       "I fixed unit 4", "fixed unit 4 this morning", "Fijo que la unidad 4 está lista", "How do I install unit 4", "I'm installing unit 4", "My next unit",
-      "I took three boxes of 2 inch screws from the shop for Smith", "going to lunch", "voy a comer", "clock me out", "Sign my toolbox talk for me",
+      "I took three boxes of 2 inch screws from the shop for Smith", "voy a comer", "Sign my toolbox talk for me",
     ]) {
       expect(describesUnit(q), q).toBe(false);
       expect(isFieldAsk(q), q).toBe(false);
     }
   });
+});
+
+import { isWorkdayAsk } from "./askRouting";
+it("sends the typed everyday loop to the field tools, and leaves tips questions alone", () => {
+  for (const q of ["start flashing on one two", "switch me to Smith and start flashing on 1-2", "Clock me in to Oakridge and start setup", "I'm going to lunch", "I'm back", "taking a 15 minute break", "clock me out", "switch me to cleanup", "empieza tapajuntas en uno dos"]) expect(isWorkdayAsk(q), q).toBe(true);
+  for (const q of ["how do I start flashing a sill?", "what is paper flashing", "my next unit"]) expect(isWorkdayAsk(q), q).toBe(false);
 });

@@ -1,3 +1,5 @@
+import { deliverRelay } from "../_shared/relayDelivery.ts";
+import { relayCommand } from "../_shared/textRelay.ts";
 import { askProfileAllowed } from "../_shared/askAccess.ts";
 import { REPORTING_TOOLS, REPORTING_SYSTEM_PROMPT, validateZone, dateInZone, calendarForPrompt, type AskArtifact } from "../_shared/askReporting.ts";
 import { reportingExecutor } from "./operations.ts";
@@ -6,6 +8,7 @@ import { fieldErrorMessage, fieldExecutor, newFieldState, type FieldState } from
 import { LEARNING_SYSTEM_PROMPT, LEARNING_TOOLS, LEARNING_TOOL_NAMES } from "../_shared/learningTools.ts";
 import { askToolNames, capabilityPromptBlock, textPromptBlock, toolDefsFor } from "../_shared/askCapabilities.ts";
 import { loadPersonState, personStatePrompt, readPage } from "../_shared/personState.ts";
+import { foremanJobs } from "../_shared/foremanScope.ts";
 import { UNIT_DETAILS_TOOL, UNIT_DETAILS_TOOL_NAME, unitDetailsExecutor } from "../_shared/unitPlan.ts";
 import { PLAN_ACTIVITIES, PLAN_TOOL_NAMES, PLAN_TOOLS, planSavedLine, planWorkExecutor, type UnitCarry } from "../_shared/planWork.ts";
 import { spanishActivityLine } from "../_shared/activityNames.ts";
@@ -72,12 +75,15 @@ const NEWER_WINS = `
 WHAT IS CURRENT: the crew's day runs on the Workday screen and the published Plan: units, each with planned activities (such as RO checked, Flashing), a lead and a crew. Where anything you read describes the same thing an older way (a single unit owner on the map, dispatch, the classic Current Work screen, cost codes picked from a list when clocking in, QR codes and Scan, call for hands, saved crews, Studio, Maps Interactive, voice memos as a screen of their own, separate Issues, Quality, Photos, Receipts and Cost codes screens, flash runs, pay rates, the unit sheet), the Workday and Plan version is the truth and the older one is background. HOW THE COMPANY WORKS NOW (Matthew, 2026-12-05): two things say where people work, and both are current. The SCHEDULE puts people on a job for a day or more; it is drafted and then published on the Scheduling screen. The job's PLAN puts people on activities and units within that job, with a lead and a crew; it is saved live from the job's Plan tab and shows on each person's Workday with no publish step. The activity timers people run on units are the record of who did what. A unit belongs to its unit lead, and a person on the unit can take the lead. Dispatch and the single unit owner are gone; never offer them. Who may schedule and who may plan is decided by Forge itself: attempt what the person asks with the tool you have and relay what Forge answers. In general, when two parts of Forge describe the same thing, go with the newer, intended one. Never mention, recommend or explain a screen or feature that is not in the app guide you were given, even if a note, record or earlier message names it.
 STARTING THE DAY (Ammon's capability map; Matthew, 2026-12-05): clocking in is something you DO for the person. When someone asks to clock in or start their day on a job, call the clock tool with clock_in and that job at once; their phone clocks them in as soon as today's toolbox talk is signed, and shows them the button to open the talk when it is not (opening it starts their paid time). Ask only when no job was named and none is planned for them today. Never send them to a clock form, and never mention picking a cost code or a job from a list.
 BREAKS AND CLOCKING OUT are yours to do for the person as well (same map, same day). A break: call the clock tool at once. Clocking out: call the clock tool at once (answers null unless already given); it tells you what comes first. When it says the daily log is owed, say that plainly and offer to take the log now, and do NOT ask the injury or hours questions until the log is filed. When it says to ask first, ask in ONE short message whether they were injured today and whether today's hours are right, then call it again with their two answers; never guess either answer. Only the person's own clock, never anyone else's. Never point at the screen: no 'the line under my reply', 'the badge above', 'you'll see a button' or how any of it works. State what happened or what you are doing, in a few words, and move on. When one message asks for several things, do every one you can even if another is held back (back from lunch AND clock out: end the break, then deal with the clock-out).
+SEVERAL THINGS IN ONE MESSAGE (Matthew, 2026-12-10): do every part, in the order said, each with its own tool call, in this same turn ("switch me to Smith and start flashing on 1-2", "who is on Oakridge and what is planned tomorrow", "plan Ivan on 1-1 tomorrow and add a scope about parking"). Fill what they left out from what you already know: the job they are clocked in on, the unit or activity they are on, what the Plan has for them, and what was said earlier in this conversation. Ask only when two readings are both likely, and then ask one short question after doing the parts that are clear. Answer each part in one short line; never do the first part and drop the rest.
+A DAY ACROSS JOBS ("how did all jobs go today") uses get_job_day_summary with job="all jobs". A DAY ON A JOB ("summary of today on Oakridge", "what did the crew do on Smith yesterday", "what did I do today") is get_job_day_summary and nothing else: one short message with the hours, the hours by activity and what was worked on each unit. No report card and no job-summary card for these; those are for when someone asks for a report, an export or timecards.
 STARTING WORK on a unit or an activity is start_my_activity, always, at once: every unit on a job's plans, every Workday activity (RO checked, Staging, Flashing, Setup…). Never save a unit, ask for its type or gather details before starting; save_field_unit only adds a unit the plans missed, when they ask to add one. UNIT TIMERS (the same map): nobody just stops a timer while they are still working. Work ends by switching to the next unit or activity (start it: starting ends the one before), by a break, or by clocking out. "Stop my timer" on its own gets one question: what are you on now? Finishing with an outcome still records it (stop_my_work) but only together with what comes next. SWITCHING JOBS mid-day is clock_in with the new job: their phone switches the job clock. REWORK / REDO always carries the reason in the person's own words: ask why it has to be redone before recording it, and pass their words as the note. UNDOING finished work ("reopen unit 114", "flashing isn't done on 114") is walk_back_unit, at once.
-JOB SCOPES are the standing notes on a job that the whole crew reads on their Workday; a scope that names units is how a unit gets flagged. Anyone can ask what they are (get_job_scopes). Adding or removing one is change_job_scopes, at once when asked, never a question first unless their words fit more than one scope. A flag on a unit is a scope: 'flag 2-3, the sill is cracked' adds one with that unit.
+JOB SCOPES are the standing notes on a job that the whole crew reads on their Workday; a scope that names units is how a unit gets flagged. Anyone can ask what they are (get_job_scopes). Adding or removing one is change_job_scopes, at once when asked, never a question first unless their words fit more than one scope. The red flag means there is a note on that unit. Unit details shows the reason, and Job scopes lists the units with the note. The megaphone badge counts unread scopes, independent of the number of flagged units. A flag on a unit is a scope: 'flag 2-3, the sill is cracked' adds one with that unit.
 SPANISH: answer in the language of their message. Job names and unit numbers are never translated. Activity names have fixed Spanish names, the ones their Workday screen shows; use exactly these when answering in Spanish, understand either name when they speak, and always pass the English name to a tool: ${spanishActivityLine([...PLAN_ACTIVITIES.unit, ...PLAN_ACTIVITIES.general])}. A spoken unit number is the same unit in either language ("la uno guion uno" is 1-1).
 WHERE THINGS GO NOW: a job photo, a receipt, a daily log entry and a problem on a job (damage, something missing, a site issue) are each recorded with the Capture button, which is on every screen, against the job the person picks. When they ask where to report or upload one of those, that is the answer; never say the app has no place for it.
-YOUR EARLIER ANSWERS ARE NOT A SOURCE: what you said earlier in this conversation is a record of what was said then, nothing more. Forge changes and so do these instructions, so when an earlier answer of yours disagrees with these instructions, the app guide or a tool result from this message, the earlier answer is the one that is out of date: answer from what you have now and say plainly that it has changed ("that was true earlier; now it is…"). Never repeat an earlier answer about a job, unit, clock, plan or hours without reading it again: those change by the minute.
-WHEN THEY PUSH BACK ("are you sure?", "that's wrong", "check again", or the same question asked again): do not defend the earlier answer and do not just repeat it. Run the lookup again, once, and answer from the new result. If it now differs, say what changed. If it is the same, say you checked again just now and it still shows the same, and give the time of the reading as a clock time in the person's own time zone ("as of 6:34 PM"), never UTC and never pasted data such as {shift: null}. A second push gets one more fresh lookup, a different one if there is one (the unit by its number as well as the job's list, the job by its code as well as its name). After two re-checks that agree, stop looking: say you have read it twice more and Forge holds the same thing, name exactly what Forge holds, and say that if what they see differs, the difference is worth reporting with the Report an AI issue link under this message. Never invent a different answer to end the disagreement.
+YOUR EARLIER ANSWERS ARE NOT A SOURCE: what you said earlier in this conversation is a record of what was said then, nothing more. Forge changes and so do these instructions, so when an earlier answer of yours disagrees with these instructions, the app guide or a tool result from this message, the earlier answer is the one that is out of date: give the current result directly. Skip the history unless asked. Never repeat an earlier answer about a job, unit, clock, plan or hours without reading it again: those change by the minute.
+WHEN THEY PUSH BACK: recheck the relevant record. Give the fresh answer, with the local time only if resolving a discrepancy. Never invent a different answer.
+TODAY'S WORK: for personal assignments call get_unit_details and use my_workday_today, which includes carryover. For "right now" use the current timer in get_field_context when available. Distinguish work planned from work running. When giving or starting a unit, include its active flag reason in a few words. A flag alone does not mean work is stopped.
 `;
 const SYSTEM_PROMPT = ASK_SYSTEM_PROMPT + SCHEDULING_SYSTEM_PROMPT + REPORTING_SYSTEM_PROMPT + NEWER_WINS;
 
@@ -101,6 +107,8 @@ function toolActivityLine(name: string, input: unknown): string {
     case "get_job_scopes": return "Read the job's scopes";
     case "change_job_scopes": return "Worked on the job's scopes";
     case "start_my_activity": return "Started your activity";
+    case "get_crew_status": return "Checked shifts and assignments";
+    case "get_job_day_summary": return "Read the day on the job";
     case "find_report_records": return "Looked up people and jobs";
     case "get_hours_report": return "Prepared an hours report";
     case "get_job_summary": return "Read the job summary sources";
@@ -221,7 +229,6 @@ async function loadLiveContext(
     }
   }
   const rank = guideRank(role);
-  const isForemanPlus = rank >= 1;
   // Wave Z: this function runs on the SERVICE ROLE key, so RLS is not the wall
   // here — this line is. Locking job_costs and project_financials in SQL would
   // have done nothing about the AI helper, which reads them past every policy.
@@ -475,10 +482,8 @@ async function loadLiveContext(
     // no-op: inventory unavailable
   }
 
-  // (Scheduled work) Foreman+ also see the crew/job schedule (who's scheduled
-  // where). Installers already get their own schedule above; this adds the
-  // coordination view for managers only.
-  if (isForemanPlus) {
+  // Foremen get the caller-scoped schedule through get_crew_status only.
+  if (rank >= 2) {
     try {
       const { data } = await supabase
         .from("schedule_assignments")
@@ -1206,6 +1211,7 @@ export interface AssistantRequest {
   /** Set by the text door. The model is then offered only what the capability
    * list allows by text for this person, and told to answer in plain words. */
   door?: "text";
+  inbound?: { id: string; phone: string; lastAssistantAt: string | null };
   /** By text: whether the person signed in to their text session today (the
    * guarded actions need it), and the link to text them when they have not. */
   textSession?: { signedIn: boolean; link: string | null; app?: string | null };
@@ -1220,7 +1226,7 @@ export interface AssistantResult { status: number; body: Record<string, unknown>
  * access check to the reply happens here, the same for every door. Extracted
  * from the Ask function on 2026-12-04 with no change in behaviour.
  */
-export async function runAssistant({ client: scopedClient, userId, body, report, door, textSession }: AssistantRequest): Promise<AssistantResult> {
+export async function runAssistant({ client: scopedClient, userId, body, report, door, inbound, textSession }: AssistantRequest): Promise<AssistantResult> {
   const partner = await scopedClient.rpc("is_partner_user");
   const profile = await scopedClient.from("profiles").select("id,retired_at,access_revoked_at").eq("id", userId).maybeSingle();
   if (!askProfileAllowed(partner.data, profile.data, Boolean(partner.error || profile.error))) {
@@ -1229,6 +1235,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
   const rank = await callerRank(scopedClient);
 
   try {
+    const unsignedText = door === "text" && !textSession?.signedIn;
     const question = String(body.question ?? "").trim();
     if (!question || question.length > 8000) {
       return { status: 400, body: { error: "question is required" } };
@@ -1243,7 +1250,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
               ((h as HistoryTurn).role === "user" ||
                 (h as HistoryTurn).role === "assistant"),
           )
-          .slice(-8)
+          .slice(door === "text" ? -12 : -8)
       : [];
 
     // Field work: the message is evidence first. It is saved (with its send
@@ -1286,6 +1293,29 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
         if (!draft.error) captured = draft.data;
       }
       field = newFieldState(String(f.request_id).toLowerCase(), saved.actions ?? [], captured);
+    }
+    // Keep the model out of the sending path. In particular a log, a tool
+    // result, a previous turn or an offline voice transcription cannot send.
+    const sms = door === "text";
+    const command = relayCommand(question, sms);
+    if (command) {
+      const f = body.field as Record<string, unknown> | undefined;
+      const age = Date.now() - Date.parse(String(f?.sent_at));
+      const source = sms && inbound
+        ? { sms, requestId: inbound.id, lastAssistantAt: inbound.lastAssistantAt, phone: inbound.phone }
+        : !sms && field && f?.input_kind === "text" && age >= -60_000 && age < 300_000
+        ? { sms, requestId: "app:" + field.requestId, lastAssistantAt: null }
+        : null;
+      const answer = source
+        ? await deliverRelay(scopedClient, createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY), userId, question, source, report)
+        : command.es ? "No se envió nada. Escribe un mensaje nuevo con el nombre de la persona." : "Nothing sent. Type a fresh message with the coworker’s name.";
+      if (answer !== null) {
+        const reply = { answer, sources: [], relay: true };
+        if (!field) return { status: 200, body: reply };
+        const finished = await scopedClient.rpc("ai_field_finish", { p_id: field.requestId, p_reply: reply, p_captured: { learning: field.learning } });
+        if (finished.error) await report(finished.error);
+        return { status: 200, body: { ...reply, field: { request_id: field.requestId, receipts: [], saved: !finished.error } } };
+      }
     }
     // K2.3: the tag the person opened Ask with (a job, maybe a unit). It fills
     // the setup's blanks and is named to the model; the database still checks
@@ -1351,7 +1381,9 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
     // only. This step must NEVER throw the whole function.
     let chunks: ReturnType<typeof shapeMatches> = [];
     let live: LiveContext = {};
-    if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+    // Unsigned SMS uses only the open tools and personal state. The full
+    // app snapshot includes crew bookings, costs and owner-only vault notes.
+    if (!unsignedText && SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
       const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
       // Vault search has no document ACL contract yet. Limit it to owners.
       if (Deno.env.get("OPENAI_API_KEY")) {
@@ -1393,14 +1425,19 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
     const navigation = newNavigationState();
     try {
       const schedule = buildSchedulingExecutor(scopedClient, userId, rank);
-      const reporting = reportingExecutor(scopedClient, userId, rank, timeZone, artifacts);
       // Field tools only exist inside a saved field request, so every action they
       // take is tied to the message (and account) that asked for it.
       const todayLocal = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-      const fieldTool = field ? fieldExecutor(scopedClient, rank, field, userId, todayLocal) : null;
+      const historyRequested = /\b(history|previous|earlier|prior|past|yesterday|last (week|month|\d+|few)|older|historial|anteriores|ayer|pasad[oa])\b/i.test(question);
+      const reporting = reportingExecutor(scopedClient, userId, unsignedText ? 0 : rank, timeZone, artifacts, todayLocal, historyRequested);
+      let myJobs: Promise<string[]> | undefined;
+      const canSeeCrew = unsignedText ? async () => false : rank === 1
+        ? async (id: string) => (await (myJobs ??= foremanJobs(scopedClient, userId, timeZone, todayLocal))).includes(id)
+        : undefined;
+      const fieldTool = field ? fieldExecutor(scopedClient, rank, field, userId, todayLocal, canSeeCrew) : null;
       // K2.4: the AI never changes a clock or a break. "Going to lunch" gets a
       // button under the reply; the executor records the offer and nothing else.
-      const clockTool = clockButtonExecutor(clockButtons);
+      const clockTool = clockButtonExecutor(clockButtons, !person.talkSignedAt && !person.shift);
       // Clock in names a job; Forge matches it as the person asking, and the
       // phone does the clocking in (clockButtons.ts). No match, no action.
       const clockAction = async (name: string, input: unknown) => {
@@ -1444,7 +1481,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
                   }
                 } catch { /* the clock-out stops it */ }
                 clockButtons.buttons.push({ action: "clock_out", break_type: null, result: "log_first" });
-                return { content: JSON.stringify({ status: "daily_log_first", job: open.data?.projects?.name ?? null, timer_stopped: timerStopped, guidance: (timerStopped ? "Their activity timer was stopped just now; their job clock is still running and still pays them. " : "Nothing changed. ") + "Today's daily log for this job is not filed, and it is filed before clocking out, on the clock. Reply with ONE short sentence saying the daily log comes first (no role named); their phone shows a button that starts it, so do not ask whether they want to. When the timer was stopped you may add, in the same sentence, that their timer is stopped and they are still on the clock. Ask nothing about how their work ended. Do not ask the injury or hours questions yet: those come after the log is filed, right before clocking out. If they already gave log details in this message, take them into the log now instead." }) };
+                return { content: JSON.stringify({ status: "daily_log_first", job: (Array.isArray(open.data?.projects) ? open.data.projects[0] : open.data?.projects)?.name ?? null, timer_stopped: timerStopped, guidance: (timerStopped ? "Their activity timer was stopped just now; their job clock is still running and still pays them. " : "Nothing changed. ") + "Today's daily log for this job is not filed, and it is filed before clocking out, on the clock. Reply with ONE short sentence saying the daily log comes first (no role named); their phone shows a button that starts it, so do not ask whether they want to. When the timer was stopped you may add, in the same sentence, that their timer is stopped and they are still on the clock. Ask nothing about how their work ended. Do not ask the injury or hours questions yet: those come after the log is filed, right before clocking out. If they already gave log details in this message, take them into the log now instead." }) };
               }
             }
           } catch { /* fall through: clock out as asked */ }
@@ -1506,7 +1543,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
       const clip = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v) ?? "").slice(0, 400);
       const executeTool = (name: string, input: unknown) => Promise.resolve(runTool(name, input)).then((out) => {
         attachCarried();
-        console.log("[r2-tool]", JSON.stringify({ user: userId, door: door ?? "app", tool: name, input: clip(input), out: clip(out?.content), error: out?.is_error === true }));
+        console.log("[r2-tool]", JSON.stringify({ user: userId, door: door ?? "app", tool: name, input: clip(input), out: ["get_crew_status", "get_job_day_summary", "get_field_context", "get_unit_details", "get_job_scopes", "get_job_summary"].includes(name) ? "[record]" : clip(out?.content), error: out?.is_error === true }));
         return out;
       });
       const runTool = (name: string, input: unknown) => door === "text" && !offered.has(name)
@@ -1516,9 +1553,9 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
         : name === OFFER_NAVIGATION_TOOL_NAME
         ? navigationTool(name, input)
         : PLAN_TOOL_NAMES.has(name)
-        ? planWorkExecutor(scopedClient, readPage(body.page)?.path ?? null, todayLocal, undefined, userId, (c) => carried.push(c))(name, input).then((out) => { const line = planSavedLine(out.content); if (line) saved.push(line); return out; })
+        ? planWorkExecutor(scopedClient, readPage(body.page)?.path ?? null, todayLocal, undefined, userId, (c) => carried.push(c), timeZone, unsignedText ? 0 : rank)(name, input).then((out) => { const line = planSavedLine(out.content); if (line) saved.push(line); return out; })
         : name === UNIT_DETAILS_TOOL_NAME
-        ? unitDetailsExecutor(scopedClient, userId, readPage(body.page)?.path ?? null, todayLocal)(name, input)
+        ? unitDetailsExecutor(scopedClient, userId, readPage(body.page)?.path ?? null, todayLocal, canSeeCrew)(name, input)
         : dailyTool && DAILY_LOG_TOOL_NAMES.has(name)
         ? Promise.resolve(dailyTool(name, input))
         : fieldTool && (FIELD_TOOL_NAMES.has(name) || LEARNING_TOOL_NAMES.has(name))
@@ -1537,7 +1574,8 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
           + (daily ? dailyLogContextBlock(daily.context) : "")
           + `\nReport time zone: ${timeZone}. ${calendarForPrompt(dateInZone(new Date().toISOString(), timeZone))}`
           + personStatePrompt(person, timeZone)
-          + (door === "text" ? textPromptBlock(rank, textSession) : ""),
+          + (door === "text" ? textPromptBlock(rank, textSession) : "")
+          + "\nREPLY STYLE: Give just the answer in their language. Default to one short line, e.g. 'Flashing · 1-3 · Oakridge' or '7 h 26 min this week.' One line per request or job for a list. Group units by activity. Give detail when asked. Skip greetings, filler, apologies for changed data, unsolicited reasons, role explanations, dates they did not ask for, recaps and offers. For a blocker give only the needed next step or one short question. Keep relevant flags, required safety notices, confirmations and links.\n",
         messages, tools, executeTool,
         onUsage: (u: AnthropicUsage) => { usage = u; },
       };

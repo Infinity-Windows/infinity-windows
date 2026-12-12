@@ -92,10 +92,60 @@ cost-code picker (Matthew, 2026-12-04).
 **How the text door acts as the person.** `sms-inbound` checks the provider's
 signature, finds the verified `phone_links` row for the sending number, and
 opens a one-off session for that person (`_shared/actAs.ts`). The assistant
-runs on that session and it is ended when the reply is sent. Each text is
-answered on its own: there is no conversation memory by text yet. A
-provider message id is taken once (`sms_messages_seen`), so a resent or
+runs on that session and it is ended when the reply is sent. R2 keeps up to
+six short exchanges on the verified link for an hour of inactivity. STOP
+clears that history. A provider message id is taken once (`sms_messages_seen`), so a resent or
 replayed webhook is neither answered nor acted on twice.
+
+### R2 batch 2 under local review
+
+The following additions need dev verification before release.
+
+**Coworker texts.** In typed Ask or by SMS, try “Text Ivan Smith: Are the
+frames here?” or “Dile a Iván López: ¿Ya llegaron los marcos?”. Both people
+need verified phones. The sender's own directory must show a single current
+internal coworker in the same test or real crew. Give a name for “my boss”
+until Forge has a reliable reporting relationship. No direct numbers, group
+texts or voice sends. In the app, type the message again if it was held
+offline for five minutes.
+
+The coworker sees the sender's name and original words from the Forge
+number. For an hour they can text “Reply: arriving at two” or “Responde:
+llego a las dos”. A short answer such as “yes” goes back automatically only
+when there is one recent sender and no newer exchange with R2. Use a name
+if two coworkers wrote. Other questions stay with the assistant. Each
+successful send opens the return path for an hour. Provider acceptance
+does not prove delivery. STOP closes the routes and turns off forwarding.
+START restores eligibility. Relinking invalidates old routes.
+
+Apply the phone link, text memory and relay migrations in order. The
+service-only relay table keeps request IDs, participants and timestamps,
+without phone numbers or message bodies. App requests keep their usual
+field history. The provider message claim and app request ID prevent
+duplicate sends. A sender can make one attempt per ten-second time bucket.
+No model tool can send a message. The configured Forge number must match
+the signed webhook's destination.
+
+**Day summaries.** “Summary of today on Oakridge” reads the local day's
+shifts and activity timers. For supervisors and owners “How did all jobs
+go today?” includes up to 20 jobs with time or a filed log and reports
+omissions. Foremen see only jobs they have a published assignment or non-void
+shift on today, including past logs for those same jobs when requested.
+The crew lookup distinguishes scheduled, on break, clocked in and clocked
+out. A named person’s work includes the recorded units and activities.
+Installers see personal time only. Team status and summaries by SMS need
+a signed-in session. Workday carries unsuperseded unfinished units when
+read. Ask uses that same window, with no daily batch job.
+
+**Before switching the one number.** Verify two linked test phones in dev,
+including ambiguity, ordinary questions, opt-out, relinking and replies.
+Check scheduling drafts, Plan changes, short durations and log-only days
+under both management roles. Verify the phone-link, text memory, timer,
+lock-order and relay migrations with the rollback harness. Confirm the
+production model, spending limits, function configuration and webhook target
+together. Switch the inbound webhook only after the production functions
+and links are ready. Retain the previous target for rollback. Announce R2
+as a work in progress in English and Spanish when it ships.
 
 **The app is preferred; text is the fallback.** Anything that needs a photo,
 a location or a safety question is better done in the app, and R2 says so.

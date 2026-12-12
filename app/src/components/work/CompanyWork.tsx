@@ -11,7 +11,7 @@
 // (Matt, 2026-12-01).
 import { serverNowMs } from "../../lib/clockSkew";
 import { useEffect, useState, type ReactNode } from "react";
-import { Clock, Coffee, Play, Square, Tractor } from "lucide-react";
+import { Check, Clock, Coffee, Play, Square, Tractor } from "lucide-react";
 import { ToolboxSignCard } from "../clock/ToolboxSignCard";
 import { openClockGlobally, useClock } from "../../lib/clockContext";
 import { clockText, localWorkDate, seconds, type WorkSession } from "../../lib/customWork/model";
@@ -193,7 +193,7 @@ export function CompanyWork({ profileId, work, es, simulator, hasJob, jobPicker,
           <p>{text("Turn this on only while you are running a machine. It is tracked with your time.", "Actívalo solo mientras operas una máquina. Se registra con tu tiempo.")}</p>
           <div className="wd-shift-choices">
             <button type="button" className="wd-shift-confirm" onClick={() => { setMachineryConfirmed(true); setAskMachinery(false); toggleMachinery(); }}>
-              {text("Yes, I am", "Sí")}</button>
+              <Check size={18} aria-hidden="true" />{text("Yes, I am", "Sí")}</button>
             <button type="button" className="wd-shift-cancel" onClick={() => setAskMachinery(false)}>{text("No", "No")}</button>
           </div>
         </section>}

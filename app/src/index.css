@@ -6465,6 +6465,7 @@ button.clock-out {
 }
 .clock-note-input:focus { outline: none; border-color: var(--accent-line); }
 
+.clock-start-actions { display: contents; }
 .clock-pick-summary {
   margin: 0;
   text-align: center;

@@ -71,7 +71,7 @@ Deno.serve(withSentry("phone-link", async (req) => {
 
       const code = newCode(), now = new Date();
       const { error } = await links().upsert({
-        profile_id: me, phone, consent_at: now.toISOString(), verified_at: null, session_until: null, attempts: 0, last_sent_at: now.toISOString(),
+        profile_id: me, phone, consent_at: now.toISOString(), verified_at: null, session_until: null, recent_turns: [], recent_at: null, attempts: 0, last_sent_at: now.toISOString(),
         code_hash: await hashCode(me, code), code_expires_at: new Date(now.getTime() + CODE_MINUTES * 60_000).toISOString(),
       });
       if (error) throw error;

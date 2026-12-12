@@ -13,6 +13,7 @@ import type { Profile } from "../../lib/install/types";
 import type { WorkSession, WorkUnit } from "../../lib/customWork/model";
 import type { WorkStore } from "../../lib/customWork/useWork";
 
+vi.mock("../../lib/jobScopes", () => ({ useFlaggedUnits: () => new Set(["o-1"]) }));
 vi.mock("../../lib/modelstudio/units", () => ({ listStudioUnits: async () => [] }));
 vi.mock("../../lib/install/api", () => ({
   listMarkSpecs: async () => [],
@@ -91,6 +92,7 @@ describe("AddActivity", () => {
     await set("Person", "p-1");
     await set("Activity", "Flashing");
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(host!.querySelectorAll(".wd-unit-flag")).toHaveLength(1);
     await press("Add unit 1-1");
     await press("Add unit 1-2");
     await press("1-1: not finished"); // nothing is finished until it is tapped

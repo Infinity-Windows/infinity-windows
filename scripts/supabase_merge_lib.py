@@ -493,6 +493,7 @@ DEDUP_KEYS: dict[str, tuple[str, ...] | None] = {
     # a provider's own message id, which is the same wherever it was received.
     "phone_links": ("profile_id",),
     "sms_messages_seen": ("provider", "message_id"),
+    "sms_relays": ("sender_id", "request_id"),
     # -- Child rows identified by their parent plus a position or code.
     "project_windows": ("project_id", "window_type_id"),
     "installer_clearance": ("installer_id", "window_type_id"),

@@ -15,7 +15,7 @@ import { useWorkdayPreview } from "../installerPilot/workdayPreview";
 // chunk has a budget and this file's strings register themselves from its
 // own chunk (lib/i18n/workCatalog.ts).
 
-import { CalendarDays } from "lucide-react";
+import { ArrowRight, CalendarDays } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HeadsUps } from "../../components/work/HeadsUps";
@@ -321,7 +321,7 @@ export function WorkScreen() {
               }).format(new Date(job.start * 60_000))}
                 </span>
               </span>
-              <span className="ws-today-job-action">{es ? "Elegir obra" : "Choose Job"}</span>
+              <span className="ws-today-job-action">{es ? "Elegir obra" : "Choose job"}<ArrowRight size={18} aria-hidden="true" /></span>
             </button>)}
             <WorkdayJobs profileId={profileId} onChoose={chooseJob} />
           </section>}</CompanyWork>}

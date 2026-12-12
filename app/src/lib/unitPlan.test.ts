@@ -1,7 +1,7 @@
 // The assistant's unit lookup carries what Workday shows: the Plan's lead and
 // crew per activity, not only the map's single owner.
 import { expect, it } from "vitest";
-import { planForUnit, withUnitPlans } from "../../../supabase/functions/_shared/unitPlan";
+import { planForUnit, unitDetailsExecutor, withUnitPlans } from "../../../supabase/functions/_shared/unitPlan";
 
 const blocks = [
   { kind: "unit", activity: "RO checked", start: "2026-12-04", end: "2026-12-04", openingIds: ["u1"], openingCrew: { u1: { crewIds: ["me", "ivan", "ike"] } } },
@@ -22,4 +22,79 @@ it("leaves the lookup as it was when the Plan cannot be read", async () => {
   const context = { units: [{ opening_id: "u1" }] };
   const client = { rpc: () => { throw new Error("offline"); }, from: () => { throw new Error("offline"); } };
   expect(await withUnitPlans(client, "job", "me", context)).toBe(context);
+});
+
+it("includes flag notes only on their opening, even without planned activities", async () => {
+  const client = {
+    rpc: () => ({ data: [] }),
+    from: () => ({
+      select() { return this; }, eq() { return this; }, is() { return this; }, order() { return this; },
+      limit: () => ({ data: [
+        { body: "No parking", job_scope_units: [] },
+        { body: "Check sill", job_scope_units: [{ opening_id: "u1" }] },
+      ] }),
+    }),
+  };
+  const lookup = await withUnitPlans(client, "job", "me", { units: [{ opening_id: "u1" }, { opening_id: "u2" }] });
+  expect(lookup.units).toEqual([{ opening_id: "u1", flags: ["Check sill"], flag_count: 1 }, { opening_id: "u2" }]);
+});
+
+it("uses Workday's carried units and hours, keeping the original plan for other days", async () => {
+  const today = "2026-12-12";
+  const old = { ...blocks[1], id: "a", start: "2026-12-11", end: "2026-12-11", openingIds: ["u1", "done"] };
+  const carried = { ...old, start: today, end: today, startMinute: 420, endMinute: 720, openingIds: ["u1"] };
+  const afternoon = { ...blocks[0], id: "b", start: today, end: today, startMinute: 720, endMinute: 1140 };
+  const client = {
+    rpc(name: string, args: Record<string, unknown>) {
+      if (name === "get_my_installer_plan_window") {
+        expect(args).toEqual({ p_start: today, p_end: today });
+        return { data: [{ projectId: "j", jobName: "Oakridge", blocks: [carried, afternoon], unitLabels: { u1: "1-3" } }] };
+      }
+      if (name === "ai_field_context") return { data: args.p_job
+        ? { units: [{ opening_id: "u1", label: "1-3" }, { opening_id: "done", label: "1-2" }] }
+        : { jobs: [{ id: "j", name: "Oakridge" }] } };
+      if (name === "get_published_installer_plan") return { data: [old, afternoon] };
+      return { data: [] };
+    },
+    from() { return { select() { return this; }, in: () => ({ data: [] }) }; },
+  };
+  for (const job of [null, "Oakridge"]) {
+    const response = await unitDetailsExecutor(client, "me", null, today)("get_unit_details", { job });
+    const result = JSON.parse(response.content);
+    expect(result.my_workday_today[0].work).toEqual([
+      { activity: "Flashing", start: "07:00", end: "12:00", units: ["1-3"] },
+      { activity: "RO checked", start: "12:00", end: "19:00", units: ["1-3"] },
+    ]);
+    expect(result.planned_today.lines).toMatchObject([{ unit: "1-3", activity: "Flashing" }, { unit: "1-3", activity: "RO checked" }]);
+    expect(result.units[0].workday_plan[0].from).toBe("2026-12-11");
+    expect(result.units[1].workday_plan).toHaveLength(1);
+  }
+});
+
+it("distinguishes a failed personal read from a day with no assignments", async () => {
+  for (const error of [true, false]) {
+    const client = {
+      rpc: (name: string) => name === "ai_field_context" ? { data: {} } : { error, data: [] },
+      from: () => { throw Error(); },
+    };
+    const result = await unitDetailsExecutor(client, "me", null, "2026-12-13")("get_unit_details", {});
+    expect(JSON.parse(result.content).my_workday_today).toEqual(error ? null : []);
+  }
+});
+
+it("keeps flags and unit facts but hides crew and timers on a job outside foreman scope", async () => {
+  const client = {
+    rpc: (name: string, args: Record<string, unknown>) => name !== "ai_field_context" ? { data: [] } : {
+      data: args.p_job ? { units: [{ opening_id: "u1", label: "1-1", assigned_to: "Ivan", working_now: [{ name: "Ivan" }], status: "working" }] }
+        : { jobs: [{ id: "j", name: "Smith" }] },
+    },
+    from: () => ({
+      select() { return this; }, eq() { return this; }, is() { return this; }, order() { return this; },
+      limit: () => ({ data: [{ body: "Check sill", job_scope_units: [{ opening_id: "u1" }] }] }),
+    }),
+  };
+  const read = unitDetailsExecutor(client, "me", null, "2026-12-12", async () => false);
+  const result = await read("get_unit_details", { job: "Smith" });
+  expect(result.content).not.toContain("Ivan");
+  expect(JSON.parse(result.content)).toMatchObject({ crew_unavailable: true, units: [{ label: "1-1", flags: ["Check sill"] }] });
 });

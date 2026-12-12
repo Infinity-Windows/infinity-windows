@@ -3,8 +3,10 @@
 /* Outside the Workday's heading the scopes list still needs something to float from. */
 .ws-scopes-anchor { position:relative; display:inline-flex; }
 .ws-scopes-open { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:6px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; font-size:16px; font-weight:600; }
-.ws-scopes-open svg { color:var(--accent); }
-.ws-scopes-open b { min-width:20px; padding:1px 6px; border-radius:999px; background:var(--accent); color:#16110d; font-size:16px; text-align:center; }
+.ws-scopes-icon { display:inline-flex; flex:none; align-items:flex-start; margin-inline-end:4px; color:var(--accent); }
+.ws-scopes-icon b { margin-block-start:-7px; margin-inline-start:-10px; min-width:17px; padding:0 3px; border:1px solid var(--surface); border-radius:999px; background:var(--accent); color:#16110d; font-size:11px; line-height:15px; text-align:center; }
+.ws-scopes-flags { display:inline-flex; gap:3px; align-items:center; margin-inline-start:8px; margin-inline-end:auto; }
+.ws-scopes-flags svg { color:#ff6b5e; }
 /* The list floats over the page from under its button: opening it must not
    push the Workday around (Matt, 2026-12-01). */
 .ws-scopes { position:absolute; top:calc(100% + 6px); inset-inline-end:0; z-index:30; width:min(420px, calc(100vw - 32px)); max-height:min(70vh, 560px); overflow:auto;
@@ -31,6 +33,10 @@
 .ws-unit-flag-panel { display:grid; gap:10px; text-align:start; }
 .ws-unit-flag > .ws-unit-flag-panel { position:absolute; top:calc(100% + 6px); inset-inline-end:0; z-index:30; display:grid; gap:10px; width:min(360px, calc(100vw - 88px)); max-height:60vh; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 12px 32px rgb(0 0 0 / .35); text-align:start; }
 .ws-unit-flag-panel h4 { margin:0; font-size:16px; }
+.ws-unit-flag-notes { display:grid; gap:6px; padding:10px 12px; border:1px solid #ff6b5e; border-radius:10px; text-align:start; }
+.ws-unit-flag-notes p { display:flex; gap:8px; align-items:flex-start; margin:0; overflow-wrap:anywhere; }
+.ws-unit-flag-notes svg { flex:none; margin-top:3px; color:#ff6b5e; }
+.ws-unit-flag-notes small { color:var(--text-muted, inherit); opacity:.75; }
 .ws-unit-flag-mine { display:grid; gap:8px; padding:10px; border:1px solid #ff6b5e; border-radius:10px; }
 .ws-unit-flag-mine p { margin:0; overflow-wrap:anywhere; }
 .ws-unit-flag-mine button { justify-self:start; min-height:44px; padding:4px 14px; }

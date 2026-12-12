@@ -52,7 +52,7 @@ export const removeJobScope = (id: string) => call("remove_job_scope", { p_id: i
 export const markJobScopesSeen = (projectId: string) => call("mark_job_scopes_seen", { p_project_id: projectId });
 
 /** The ids of the job's flagged units, for the flag on a tile. */
-export function useFlaggedUnits(projectId: string) {
-  const scopes = useQuery({ queryKey: ["jobScopes", projectId], queryFn: () => listJobScopes(projectId), refetchInterval: 60_000 });
+export function useFlaggedUnits(projectId: string, enabled = true) {
+  const scopes = useQuery({ enabled: enabled && !!projectId, queryKey: ["jobScopes", projectId], queryFn: () => listJobScopes(projectId), refetchInterval: 60_000 });
   return new Set((scopes.data ?? []).flatMap(scope => scope.unit_ids));
 }

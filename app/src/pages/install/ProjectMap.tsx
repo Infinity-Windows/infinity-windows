@@ -34,6 +34,8 @@ import {
 } from "../../components/install/OpeningDetailCard";
 import { ConfirmDanger } from "../../components/ConfirmDanger";
 import { EmptyState } from "../../components/ui/States";
+import { useFlaggedUnits } from "../../lib/jobScopes";
+import { UnitFlagMark } from "../../components/work/UnitFlag";
 import { OpeningRowButton } from "../../components/install/OpeningRowButton";
 import { InstallChip } from "../../components/install/InstallChip";
 import {
@@ -200,6 +202,7 @@ function isHandDrawnOutline(features: unknown): boolean {
 
 export function ProjectMap({ embedded = false }: { embedded?: boolean }) {
   const { projectId = "" } = useParams();
+  const flagged = useFlaggedUnits(projectId);
   const t = useT();
   // The crew's iPhone should open a drawing without parsing every page of two
   // plansets first. Page numbers and saved pins remain available below.
@@ -2570,7 +2573,7 @@ export function ProjectMap({ embedded = false }: { embedded?: boolean }) {
                     OPENING_KIND_COLORS[unitKind(o) === "door" ? "door" : "window"],
                 }}
               />
-              <strong>{o.opening_code}</strong>
+              <strong>{o.opening_code}{flagged.has(o.id) && <UnitFlagMark />}</strong>
               <span className="muted">
                 {o.window_types?.type_code ?? "type?"} {o.label ?? ""}
               </span>

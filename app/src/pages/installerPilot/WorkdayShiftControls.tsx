@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { Coffee, Play, Square } from "lucide-react";
+import { CircleStop, ClipboardList, Coffee, Play, Square } from "lucide-react";
 import { openClockGlobally, useClock } from "../../lib/clockContext";
 import { announceClockedOut } from "../../lib/dailyLogNudge";
 import { useDailyLogHold } from "../../lib/dailyLogHold";
@@ -109,7 +109,7 @@ export function useWorkdayShiftControls(es: boolean, breaks?: {
         <h3>{text("Daily log first", "Primero el registro diario")}</h3>
         <p>{text("Write today's daily log for this job, then clock out. Your activity timer stops and you stay on the clock while you write it.", "Escribe el registro diario de hoy para esta obra y luego marca salida. El cronómetro de la actividad se detiene y sigues en el reloj mientras lo escribes.")}</p>
         <div className="wd-shift-choices">
-          <button type="button" className="wd-shift-confirm" onClick={() => logHold.writeLog(shift.projects)}>{text("Write the daily log", "Escribir el registro diario")}</button>
+          <button type="button" className="wd-shift-confirm" onClick={() => logHold.writeLog(shift.projects)}><ClipboardList size={18} aria-hidden="true" />{text("Write the daily log", "Escribir el registro diario")}</button>
           <button type="button" className="wd-shift-cancel" onClick={() => setOpen(null)}>{text("Cancel", "Cancelar")}</button>
         </div>
       </section>
@@ -124,7 +124,7 @@ export function useWorkdayShiftControls(es: boolean, breaks?: {
         </label>}
         <label><input type="checkbox" checked={timeWrong} onChange={event => setTimeWrong(event.target.checked)} />{t("clock.timeWrong")}</label>
         <div className="wd-shift-choices">
-          <button type="button" className="wd-shift-confirm" disabled={busy}
+          <button type="button" className="wd-shift-confirm wd-shift-end" disabled={busy}
             onClick={() => void send(() => punches.clockOut({ injured, injuryNote, timeWrong }), result => {
               toastSuccess(t(waits(result) ? "clock.toast.clockedOutQueued" : "clock.toast.clockedOut"));
               setInjured(false);
@@ -132,7 +132,7 @@ export function useWorkdayShiftControls(es: boolean, breaks?: {
               setTimeWrong(false);
               // Last, as in the sheet: the punch is saved before anything asks about a daily log.
               announceClockedOut(shift.project_id ?? null, shift.projects);
-            })}><Square size={15} fill="currentColor" aria-hidden="true" />{text("Clock out", "Marcar salida")}</button>
+            })}><CircleStop size={19} aria-hidden="true" />{text("Clock out", "Marcar salida")}</button>
           <button type="button" className="wd-shift-cancel" disabled={busy} onClick={() => setOpen(null)}>{text("Cancel", "Cancelar")}</button>
         </div>
         {failed}

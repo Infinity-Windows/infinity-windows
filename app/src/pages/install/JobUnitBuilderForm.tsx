@@ -12,7 +12,8 @@ import { UNIT_MATERIALS } from "../../lib/install/unitVocabulary";
 import { MM_PER_INCH } from "../../lib/install/dimensionEntry";
 import { unitDefinitionDiagram, unitDefinitionPresets } from "../../lib/install/unitDefinitionDiagram";
 import type { CadUnitDraft } from "../../lib/install/cadUnitPreview";
-import { UnitFlag } from "../../components/work/UnitFlag";
+import { useLanguage } from "../../lib/i18n";
+import { UnitFlag, UnitFlagNotes } from "../../components/work/UnitFlag";
 
 export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCancel }: {
   projectId: string;
@@ -23,6 +24,7 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
   onCancel: () => void;
 }) {
   const client = useQueryClient();
+  const es = useLanguage().lang === "es";
   const numberInput = useRef<HTMLInputElement>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   // A modal sheet rather than a block at the top of the page: Edit and Copy sit
@@ -115,10 +117,11 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
           {!opening && !cad && !copy && <p>Separate several numbers with commas to create matching units at once.</p>}
         </div>
         {/* Flag this unit from its own details; the reason is kept in Job scopes. */}
-        {opening && <UnitFlag projectId={projectId} openingId={opening.id} es={false} />}
+        {opening && <UnitFlag projectId={projectId} openingId={opening.id} es={es} />}
         <button type="button" data-variant="ghost" aria-label="Close" onClick={onCancel} disabled={busy}><X size={18} aria-hidden="true"/></button>
       </header>
       <fieldset className="cad-import-fields ub-sheet-body" disabled={busy}>
+        {opening && <div className="ub-span"><UnitFlagNotes projectId={projectId} openingId={opening.id} es={es} /></div>}
         <h3>Identity</h3>
         <label className={opening ? undefined : "ub-span"}>{opening ? "Unit number" : "Unit numbers"}
           <input ref={numberInput} required value={code} placeholder={opening ? undefined : "2-4, 2-5, 2-6"} autoComplete="off" onChange={event => setCode(event.target.value)}/>
