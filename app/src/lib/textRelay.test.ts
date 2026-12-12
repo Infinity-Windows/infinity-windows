@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { relay, relayCommand, REPLY_WINDOW } from "../../../supabase/functions/_shared/textRelay";
+import { answerCandidate, relay, relayCommand, REPLY_WINDOW } from "../../../supabase/functions/_shared/textRelay";
 import { isOperationalAsk } from "./askRouting";
 
 const now = Date.parse("2026-12-12T12:00:00Z");
 const at = (age: number) => new Date(now - age).toISOString();
-const route = { sender_id: "ivan", recipient_verified_at: "me", sender_verified_at: "ivan", accepted_at: at(45_000) };
+const route = { request_id: "one", pending_question: "Which unit should I finish first?" as string | null, sender_id: "ivan", recipient_verified_at: "me", sender_verified_at: "ivan", accepted_at: at(45_000) };
 function setup() {
   const people = [{ id: "me", display_name: "Ana" }, { id: "ivan", display_name: "Iván Smith" }];
   const db = {
@@ -15,14 +15,15 @@ function setup() {
     send: vi.fn(async (_to: string, _body: string) => {}),
     accepted: vi.fn(async () => {}),
   };
-  const run = (text: string, last: string | null = null) => relay(relayCommand(text, true)!, "me", db, now, last);
+  const run = (text: string) => relay(relayCommand(text, true)!, "me", db, now);
   return { db, run, people };
 }
 describe("one Forge number", () => {
   it.each(["Text Ivan: Are the frames here?", "Can you ask Iván Smith Are the frames here?", "Dile a Iván: Are the frames here?"])("routes %s from Ask or SMS", async text => {
     expect(isOperationalAsk(text)).toBe(true);
     const { db, run } = setup();
-    await run(text);
+    expect(await run(text)).toMatch(/^(Sent to|Enviado a) Iván Smith\.$/);
+    expect(db.accepted).toHaveBeenCalledWith("Are the frames here?");
     expect(db.send).toHaveBeenCalledWith("phone-of-ivan", expect.stringContaining("Forge · Ana\nAre the frames here?"));
     expect(db.accepted).toHaveBeenCalledOnce();
   });
@@ -32,20 +33,59 @@ describe("one Forge number", () => {
     for (const text of ["Text my boss: Ready?", "Text +15555550123: Ready?", "Text Ivan Brown: Ready?", "Text Ana: Ready?", "Text Ivan: Ready?"]) await run(text);
     expect(db.send).not.toHaveBeenCalled();
   });
-  it("routes a short or explicit reply only while one verified return route is open", async () => {
+  it("routes an explicit reply only while one verified return route is open", async () => {
     const { db, run } = setup();
-    expect(await run("yes")).toContain("Iván");
+    expect(relayCommand("yes", true)).toBeNull();
     expect(await run("Reply: I can do 2")).toContain("Iván");
-    expect(await run("yes", at(500))).toBeNull();
+    expect(db.accepted).toHaveBeenCalledWith(null);
     db.inbox.mockResolvedValue([{ ...route, accepted_at: at(REPLY_WINDOW) }]);
     expect(await run("Reply: at 2")).toMatch(/No open/);
     db.inbox.mockResolvedValue([route, { ...route, sender_id: "other" }]);
-    expect(await run("yes")).toMatch(/full name/);
+    expect(await run("Reply: yes")).toMatch(/full name/);
     db.inbox.mockResolvedValue([{ ...route, sender_verified_at: "old" }]);
     await run("Reply: at 2");
     db.inbox.mockResolvedValue([{ ...route, recipient_verified_at: "old" }]);
     await run("Reply: at 2");
-    expect(db.send).toHaveBeenCalledTimes(2);
+    expect(db.send).toHaveBeenCalledTimes(1);
+  });
+  it("uses an isolated answer check, attributes the answer, and never opens a new return route", async () => {
+    const { db } = setup();
+    const check = vi.fn(async () => "DIRECT");
+    const answer = "Finish 1-3 first.";
+    const cmd = answerCandidate(answer, null, check)!;
+    expect(await relay(cmd, "me", db, now)).toBe("Sent to Iván Smith.");
+    expect(check).toHaveBeenCalledWith(route.pending_question, answer);
+    expect(db.send).toHaveBeenCalledWith("phone-of-ivan", "Ana says “Finish 1-3 first.”");
+    expect(db.accepted).toHaveBeenCalledWith(null);
+    expect(db.claim).toHaveBeenCalledWith(expect.anything(), expect.anything(), route);
+  });
+  it("never routes a new assistant question, mixed request, formatting instruction or private chat", async () => {
+    const { db } = setup();
+    const check = vi.fn(async () => "DIRECT");
+    for (const text of ["Yes, show my hours", "What about 1-3?", "OK", "Thanks", "clock me in", "reply in Spanish", "What's my schedule", "muéstrame mis horas", "Yes. R2, look up Ivan"]) {
+      expect(relayCommand(text, true)).toBeNull();
+      expect(answerCandidate(text, null, check)).toBeNull();
+    }
+    await relay(answerCandidate("yes", at(1000), check)!, "me", db, now);
+    await relay(answerCandidate("yes", at(60000), check)!, "me", db, now);
+    await relay(answerCandidate("Finish 1-3", at(1000), check)!, "me", db, now);
+    expect(check).not.toHaveBeenCalled();
+    expect(db.send).not.toHaveBeenCalled();
+  });
+  it("defaults to private on uncertain or invalid classification, error, ambiguity, old link or missing context", async () => {
+    const { db } = setup();
+    const check = vi.fn(async () => "DIRECT");
+    const attempt = () => relay(answerCandidate("Finish 1-3", null, check)!, "me", db, now);
+    check.mockResolvedValueOnce("PRIVATE").mockResolvedValueOnce("DIRECT: send more").mockRejectedValueOnce(new Error("offline"));
+    for (let n = 0; n < 3; n++) expect(await attempt()).toBeNull();
+    for (const rows of [[], [route, { ...route, request_id: "two" }], [{ ...route, pending_question: null }],
+      [{ ...route, accepted_at: at(REPLY_WINDOW) }], [{ ...route, recipient_verified_at: "old" }]]) {
+      db.inbox.mockResolvedValueOnce(rows);
+      expect(await attempt()).toBeNull();
+    }
+    expect(check).toHaveBeenCalledTimes(3);
+    expect(db.claim).not.toHaveBeenCalled();
+    expect(db.send).not.toHaveBeenCalled();
   });
   it("keeps personal commands and app answers with R2", () => {
     for (const text of ["show my hours", "yes, show my hours", "text me my hours", "STOP", "clock in", "what did Ivan say?"]) expect(relayCommand(text, true)).toBeNull();

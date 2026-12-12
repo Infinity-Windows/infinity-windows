@@ -1,5 +1,5 @@
 import { deliverRelay } from "../_shared/relayDelivery.ts";
-import { relayCommand } from "../_shared/textRelay.ts";
+import { ANSWER_CHECK, relayCommand } from "../_shared/textRelay.ts";
 import { askProfileAllowed } from "../_shared/askAccess.ts";
 import { REPORTING_TOOLS, REPORTING_SYSTEM_PROMPT, validateZone, dateInZone, calendarForPrompt, type AskArtifact } from "../_shared/askReporting.ts";
 import { reportingExecutor } from "./operations.ts";
@@ -1211,7 +1211,7 @@ export interface AssistantRequest {
   /** Set by the text door. The model is then offered only what the capability
    * list allows by text for this person, and told to answer in plain words. */
   door?: "text";
-  inbound?: { id: string; phone: string; lastAssistantAt: string | null };
+  inbound?: { id: string; phone: string; lastChat: string | null };
   /** By text: whether the person signed in to their text session today (the
    * guarded actions need it), and the link to text them when they have not. */
   textSession?: { signedIn: boolean; link: string | null; app?: string | null };
@@ -1294,7 +1294,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
       }
       field = newFieldState(String(f.request_id).toLowerCase(), saved.actions ?? [], captured);
     }
-    // Keep the model out of the sending path. In particular a log, a tool
+    // Handle explicitly addressed messages before any assistant work. In particular a log, a tool
     // result, a previous turn or an offline voice transcription cannot send.
     const sms = door === "text";
     const command = relayCommand(question, sms);
@@ -1302,9 +1302,9 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
       const f = body.field as Record<string, unknown> | undefined;
       const age = Date.now() - Date.parse(String(f?.sent_at));
       const source = sms && inbound
-        ? { sms, requestId: inbound.id, lastAssistantAt: inbound.lastAssistantAt, phone: inbound.phone }
+        ? { sms, requestId: inbound.id, phone: inbound.phone }
         : !sms && field && f?.input_kind === "text" && age >= -60_000 && age < 300_000
-        ? { sms, requestId: "app:" + field.requestId, lastAssistantAt: null }
+        ? { sms, requestId: "app:" + field.requestId }
         : null;
       const answer = source
         ? await deliverRelay(scopedClient, createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY), userId, question, source, report)
@@ -1381,6 +1381,36 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
     // only. This step must NEVER throw the whole function.
     let chunks: ReturnType<typeof shapeMatches> = [];
     let live: LiveContext = {};
+    // An answer check is isolated from the user's own assistant. No history,
+    // tools, coworker directory or phone numbers go to this model call.
+    let checkUsage: AnthropicUsage | null = null;
+    if (sms && inbound && meter && !command) {
+      const text = await deliverRelay(scopedClient, meter, userId, question,
+        { requestId: inbound.id, sms: true, phone: inbound.phone }, report, {
+          lastChat: inbound.lastChat,
+          check: async (pending, candidate) => {
+            const options = {
+              system: ANSWER_CHECK, maxRounds: 1, maxTokens: 16, tools: [],
+              messages: [{ role: "user" as const, content: JSON.stringify({ question: pending, candidate }) }],
+              executeTool: async () => ({ content: "", is_error: true }),
+              onUsage: (used: AnthropicUsage) => { checkUsage = used; },
+            };
+            const response = useOpenAI
+              ? await openaiAsk({ ...options, apiKey: openaiKey, model })
+              : await anthropicToolChat(options);
+            return response.truncated ? "" : response.text;
+          },
+        });
+      if (text !== null) {
+        if (checkUsage) await settleAiSpend(meter, gate.reservationId, checkUsage, model);
+        else await releaseAiSpend(meter, gate.reservationId, "provider_failed", false);
+        return { status: 200, body: { answer: text, sources: [], relay: true } };
+      }
+    }
+    const totalUsage = (u: AnthropicUsage): AnthropicUsage => checkUsage ? {
+      inputTokens: (checkUsage.inputTokens ?? 0) + (u.inputTokens ?? 0),
+      outputTokens: (checkUsage.outputTokens ?? 0) + (u.outputTokens ?? 0),
+    } : u;
     // Unsigned SMS uses only the open tools and personal state. The full
     // app snapshot includes crew bookings, costs and owner-only vault notes.
     if (!unsignedText && SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
@@ -1416,7 +1446,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
       buildAskUserMessage(question, contextBlock),
     );
 
-    let usage: AnthropicUsage | null = null;
+    let usage: AnthropicUsage | null = checkUsage;
     let answer: string;
     let toolActivity: string[] = [];
     // Proof lines for changes saved outside the field receipts (the Plan).
@@ -1579,13 +1609,13 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
           + (door === "text" ? textPromptBlock(rank, textSession) : "")
           + "\nREPLY STYLE: Answer only the question asked, in their language. Match the person, job and time requested. Use prior turns only to resolve references. Default to one short line per request. For work done, give the activity and unit. For a schedule or assignment list, output only one line per activity, in time order: activity + unit numbers. Stop after the last activity. No times, AM/PM labels, notes or flags unless asked. Only break this rule for an explicit stop-work order or immediate danger. A routine flag is not a stop-work order. Include carried items without explaining their history. Give times, counts, background and reasons only when requested or essential to avoid misleading them. If a fact is unavailable, say just that and stop. Never substitute another person's work, your own summary or an explanation of access. Skip introductions, recaps, offers and apologies. Keep needed safety notices, action confirmations, required links and essential clarifying questions.\n",
         messages, tools, executeTool,
-        onUsage: (u: AnthropicUsage) => { usage = u; },
+        onUsage: (u: AnthropicUsage) => { usage = totalUsage(u); },
       };
       const result = useOpenAI
         ? await openaiAsk({ ...options, system: options.system + options.systemTail, apiKey: openaiKey, model })
         : await anthropicToolChat(options);
       answer = result.text;
-      usage = result.usage;
+      usage = totalUsage(result.usage);
       toolActivity = result.toolCalls.map((c) => toolActivityLine(c.name, c.input));
       if (!answer && result.truncated) {
         answer = "I reached the response limit. Any report cards below are complete snapshots. " +
