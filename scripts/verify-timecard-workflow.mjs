@@ -30,6 +30,11 @@ await original('20260730230000_runaway_shift_guard.sql','finish_shift_at');
 const migration=await source('20261012000000_timecard_descriptions_and_weekly_approval.sql');
 await db.exec(migration);
 await db.exec(migration); // replay is safe and never changes stored time
+await db.exec('alter table time_shifts add column voided_at timestamptz, add column voided_by uuid, add column voided_reason text');
+await original('20260729200000_profiles_rls_lockdown.sql','public.role_rank');
+const access='20261204000000_release_1_access_changes.sql';
+for(const name of ['public._may_manage_time_for','void_shift','restore_shift']) await original(access,name);
+await db.exec(await source('20261212020000_foreman_punch_guard.sql'));
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const roles=['installer','foreman','foreman','supervisor','owner','admin','lead','big_boss','owner'];
 for (let i=0;i<roles.length;i++) await db.query('insert into profiles values($1,$2,$3)',[id(i+1),roles[i],i===8]);
@@ -113,5 +118,32 @@ await asUser(2); await denied(()=>db.query('select reject_shift($1)',[sup]));
 const rejected=await seed(1,{status:'rejected'}); await asUser(2); saved=await edit(rejected,'Corrected details','Reviewed correction'); equal(saved.status,'submitted');
 await admin(); await db.query('insert into timecard_periods values($1,$2,now())',[id(2),start]);
 await asUser(2); saved=await edit(a,'Signed-period detail'); equal(saved.edited_after_signing,true);
+// Run the actual RPCs through the trigger. Calling the permission helper
+// alone missed the old supervisor-only check on the underlying update.
+const removePunch=shift=>db.query("select * from void_shift($1,'Duplicate punch')",[shift]);
+const restorePunch=shift=>db.query('select * from restore_shift($1)',[shift]);
+for(const [actor,target] of [[2,1],[2,2],[7,1],[4,2],[5,4]]) {
+  const shift=await seed(target);
+  await asUser(actor);
+  equal((await removePunch(shift)).rows[0].status,'voided');
+  if(actor===2) {
+    await denied(()=>db.query("update time_shifts set status='submitted' where id=$1",[shift]));
+    await denied(()=>db.query("delete from time_shifts where id=$1",[shift]));
+  }
+  equal((await restorePunch(shift)).rows[0].status,'submitted');
+  equal((await read("select count(*)::int n from time_shift_edits where shift_id=$1 and edited_by=$2 and field='status'",[shift,id(actor)]))[0].n,2);
+}
+for(const [actor,target] of [[1,1],[2,3],[2,4],[2,5],[9,1]]) {
+  const shift=await seed(target);
+  await asUser(actor);
+  await denied(()=>removePunch(shift));
+  await asUser(5);
+  await removePunch(shift);
+  await asUser(actor);
+  await denied(()=>restorePunch(shift));
+}
+const direct=await seed(1);
+await asUser(2);
+await denied(()=>db.query("update time_shifts set status='voided',voided_at=now(),voided_by=auth.uid(),voided_reason='Direct' where id=$1",[direct]));
 console.log(`${checks} timecard database checks passed (minimal disposable schema; real RPCs, no production writes).`);
 await db.close();
