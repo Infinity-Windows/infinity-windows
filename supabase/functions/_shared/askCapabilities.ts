@@ -217,9 +217,11 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     receipt: "read_only",
     live: true,
     release: null,
-    tools: ["get_crew_status"],
+    // A verified phone can ask about daily work without opening the app.
+    // Full labor reports and scheduling changes keep their separate gates.
+    tools: ["get_crew_status", "get_job_day_summary"],
     requires: null,
-    text: { signInFrom: 1 },
+    text: "open",
     screen: { path: "/team-timecards", label: q("Team timecards", "Tarjetas del equipo") },
   },
   {
@@ -432,7 +434,9 @@ export function textModeFor(id: CapabilityId, rank: number): TextMode {
  * same list as the tools it is offered, so the two cannot disagree. */
 export function textPromptBlock(rank: number, session: { signedIn: boolean; link: string | null; app?: string | null } = { signedIn: false, link: null }): string {
   const mode = (m: TextMode) => ASK_CAPABILITIES.filter((c) => textModeFor(c.id, rank) === m);
-  const names = (list: AskCapability[]) => list.map((c) => c.label.en.replace(" {unit}", "")).join("; ");
+  const names = (list: AskCapability[]) => list.map((c) =>
+    c.id === "crew_status" ? "Crew status, activities, daily summaries and logs" :
+    c.id === "job_summary" && rank >= 1 ? "Full job labor totals and targets" : c.label.en.replace(" {unit}", "")).join("; ");
   const open = [...mode("open"), ...(session.signedIn ? mode("sign_in") : [])];
   const how = session.link
     ? `give them this link exactly, say to open it and sign in to the Forge app, then text again: ${session.link}`
@@ -442,6 +446,7 @@ export function textPromptBlock(rank: number, session: { signedIn: boolean; link
     "Reply in plain words, in their language, in under 600 characters. No markdown, no lists of more than four lines. Put the numbers they asked for in the reply itself.",
     "You are shown at most this person's last six texts and your replies from the past hour, and nothing older. Read a short text (\"yes\", a job name, a unit) as answering your last reply. Answer what you can before asking; ask at most one question, and only when you cannot answer without it. Never close with an offer or a \"want me to\" question.",
     `BY TEXT THIS PERSON CAN: ${names(open) || "nothing yet"}.`,
+    rank >= 1 ? "The linked number is enough for job and crew questions, even off shift. Use get_crew_status for a named person’s work or schedule, and get_job_day_summary for daily logs and work summaries. No app sign-in or clock-in for these. Use fresh results, never old replies as proof. Give just the job, activity, unit and status when relevant." : "",
     !session.signedIn && mode("sign_in").length ? `NEEDS A SIGN-IN FIRST (do not attempt it; ${how}): ${names(mode("sign_in"))}.` : "",
     // A text asking to clock in gets the way there, not only a refusal (Matt, 2026-12-10).
     `ANYTHING ELSE (clocking in or out, breaks, timers and the rest): say plainly that it is done in the Forge app${session.app ? `, and end with this link exactly so one tap opens it: ${session.app}` : ""}. Never attempt or pretend it here. Only a tool result proves a change; without one, never say anything was saved.`,

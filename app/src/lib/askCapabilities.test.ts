@@ -181,7 +181,7 @@ describe("what a text may do (R2)", () => {
       if (needsScreen) expect(textModeFor(c.id, 3), c.id).toBe("off");
     }
   });
-  it("asks for a sign-in only where the person would reach more than their own work", () => {
+  it("keeps labor reports and schedule changes behind text sign-in", () => {
     expect(textModeFor("my_hours", 3)).toBe("open");
     expect(textModeFor("job_summary", 0)).toBe("open");
     expect(textModeFor("job_summary", 1)).toBe("sign_in");
@@ -195,7 +195,14 @@ describe("what a text may do (R2)", () => {
     expect(askToolNames({ field: false, dailyLog: false, rank: 0 })).not.toContain("change_job_scopes");
     expect(askToolNames({ field: false, dailyLog: false, rank: 1 })).toContain("change_job_scopes");
     expect(askToolNames({ field: false, dailyLog: false, textRank: 3, textSignedIn: true })).not.toContain("change_job_scopes");
-    // A foreman's job summary and hours reports wait for a sign-in; their own hours do not.
+    // A verified phone gets everyday crew answers without signing in.
+    expect(textModeFor("crew_status", 0)).toBe("not_yours");
+    expect(textModeFor("crew_status", 1)).toBe("open");
+    const linked = textPromptBlock(1).split("NEEDS A SIGN-IN FIRST");
+    expect(linked[0]).toContain("get_crew_status");
+    expect(linked[0]).toContain("get_job_day_summary");
+    expect(linked[1]).not.toMatch(/Crew status|daily logs|daily summaries/);
+    expect(linked[1]).toContain("Hours report");
     expect(askToolNames({ field: false, dailyLog: false, textRank: 1 })).not.toContain("get_job_summary");
     expect(textPromptBlock(1, { signedIn: false, link: "https://forge.example/settings?text-sign-in=1" })).toContain("NEEDS A SIGN-IN FIRST (do not attempt it; give them this link exactly");
     expect(textPromptBlock(0)).not.toContain("NEEDS A SIGN-IN FIRST");

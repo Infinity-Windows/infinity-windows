@@ -16,7 +16,9 @@
 //   for that person (askCapabilities.ts, `text`). The relay runs before the
 //   model and can only forward the sender’s own words.
 //
-// - The guarded actions (other people's hours, targets, the schedule) also
+// - Status, activities and day summaries use the verified account and job
+//   permissions without an app login or an active shift.
+// - Team hours reports, labor targets and schedule changes also
 //   need a text session, which only the person can open: R2 texts a link,
 //   they open it signed in to the app, and that is the sign-in. The link
 //   holds no secret. APP_URL is the app's public address for that link;
