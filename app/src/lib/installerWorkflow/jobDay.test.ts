@@ -40,7 +40,8 @@ it.each([2, 3])("checks schedule, plan, hours and day-summary access for rank %i
   expect(tools).toEqual(expect.arrayContaining(["get_scheduling_picture", "draft_assignments", "clear_ai_drafts", "change_job_plan", "get_hours_report", "get_job_day_summary"]));
   expect(tools.join(" ")).not.toMatch(/approve|publish|pay_rate/);
   const text = { ...app, field: false, textRank: rank };
-  expect(askToolNames(text)).not.toContain("get_job_day_summary");
+  expect(askToolNames(text)).toEqual(expect.arrayContaining(["get_job_day_summary", "get_crew_status"]));
+  expect(askToolNames(text)).not.toContain("draft_assignments");
   expect(askToolNames({ ...text, textSignedIn: true })).toContain("get_job_day_summary");
   const { summary } = fixture(rank);
   expect(await summary("Oakridge")).toMatchObject({ clocked_time: "40 min", people: 2, daily_log: { excerpt: "Waiting on glass" } });
@@ -54,7 +55,7 @@ it.each([0])("keeps log text out of rank %i's day summary", async rank => {
   expect((await summary("all jobs")).status).toBe("which_job");
   expect(reads).not.toContain("daily_logs");
 });
-it("an unsigned session stays personal even if the role lookup later reports owner", async () => {
+it("an installer request stays personal even if the role lookup later reports owner", async () => {
   const { summary, reads } = fixture(3, false, 0);
   expect(await summary("Oakridge")).toMatchObject({ people: 1, clocked_time: "20 min" });
   expect(reads).not.toContain("daily_logs");
@@ -82,7 +83,10 @@ it("foreman with a shift today can request prior logs on that job without seeing
 });
 
 it("a published assignment alone lets Felipe see Ivan's actual work, scoped to Oakridge", async () => {
-  const f = fixture(1);
+  const rank = 1;
+  const tools = askToolNames({ rank, textRank: rank, textSignedIn: false, field: false, dailyLog: false });
+  expect(tools).toEqual(expect.arrayContaining(["get_crew_status", "get_job_day_summary"]));
+  const f = fixture(rank);
   f.tables.schedule_assignments = [assignment];
   f.tables.time_shifts = [];
   expect((await f.crew("Ivan")).crew).toEqual([{ name: "Ivan Installer", job: "Oakridge", status: "scheduled" }]);

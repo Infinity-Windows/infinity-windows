@@ -59,13 +59,13 @@ rule only decides how sure R2 must be of who is asking.
 | Sign in | R2 texts a link; opening it signed in to the app opens their text session for 12 hours |
 | Off | R2 says which screen to use |
 
-**Most texts need no sign-in (Matthew, 2026-12-04).** A person's own work
-and own hours are of no use to anyone else, so the linked number alone is
-enough for them. A sign-in is asked only where the person texting would
-reach other people's hours, labor targets or the schedule: job summary and
-hours reports from foreman up, schedule planning from supervisor up. Off
-covers what needs the screen: a card to tap, a draft to review, a photo.
-In the app nothing changes: cards, drafts and one-tap buttons work as before.
+**Everyday questions by text (2026-12-12).** A verified link identifies
+the active account. Crew leads can ask who is scheduled, where someone
+worked, what they did, and what the daily log says while signed out and
+off shift. For foremen, only jobs on today's published schedule or jobs
+worked today count. Earlier logs on these jobs are available on request.
+Use the crew and day tools for these reads. Team hours reports, full labor
+totals and targets, and drafting schedule changes still use text sign-in.
 
 **Signing in to a text session (Matthew, 2026-12-04).** There is no
 passphrase and no button. When a person asks by text for a guarded action
@@ -76,10 +76,10 @@ opens the session (`phone-link`, `open_session`) and it lasts 12 hours. The
 link carries no secret and can only open the session of whoever is signed in
 where it is opened. Only the server writes `phone_links.session_until`.
 
-**What a text can do today.** Read: your own hours and, for an installer, the
-job summary, on the linked number alone. With a text session: job summary
-and hours reports from foreman up, and schedule drafting from supervisor up
-(drafts only; publishing stays on the Scheduling screen). Off for now,
+**What a text can do today.** Anyone linked can read personal hours, unit
+details and scopes. Crew leads also get the job reads above. A supervisor
+can draft assignments after opening a text session. Publishing stays on
+the Scheduling screen. Off for now,
 though they are a person's own work: finishing a unit, idle time and
 releasing a unit (they run inside a saved field request, which leans on what
 only the phone reports: the clock version it last read and anything unsent),

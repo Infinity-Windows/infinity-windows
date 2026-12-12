@@ -1429,9 +1429,11 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
       // take is tied to the message (and account) that asked for it.
       const todayLocal = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
       const historyRequested = /\b(history|previous|earlier|prior|past|yesterday|last (week|month|\d+|few)|older|historial|anteriores|ayer|pasad[oa])\b/i.test(question);
+      // Linked phones keep their role for crew and day reads. Only the separate
+      // report tools stay personal until the user opens a text session.
       const reporting = reportingExecutor(scopedClient, userId, unsignedText ? 0 : rank, timeZone, artifacts, todayLocal, historyRequested);
       let myJobs: Promise<string[]> | undefined;
-      const canSeeCrew = unsignedText ? async () => false : rank === 1
+      const canSeeCrew = unsignedText && rank < 1 ? async () => false : rank === 1
         ? async (id: string) => (await (myJobs ??= foremanJobs(scopedClient, userId, timeZone, todayLocal))).includes(id)
         : undefined;
       const fieldTool = field ? fieldExecutor(scopedClient, rank, field, userId, todayLocal, canSeeCrew) : null;
@@ -1553,7 +1555,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
         : name === OFFER_NAVIGATION_TOOL_NAME
         ? navigationTool(name, input)
         : PLAN_TOOL_NAMES.has(name)
-        ? planWorkExecutor(scopedClient, readPage(body.page)?.path ?? null, todayLocal, undefined, userId, (c) => carried.push(c), timeZone, unsignedText ? 0 : rank)(name, input).then((out) => { const line = planSavedLine(out.content); if (line) saved.push(line); return out; })
+        ? planWorkExecutor(scopedClient, readPage(body.page)?.path ?? null, todayLocal, undefined, userId, (c) => carried.push(c), timeZone, rank)(name, input).then((out) => { const line = planSavedLine(out.content); if (line) saved.push(line); return out; })
         : name === UNIT_DETAILS_TOOL_NAME
         ? unitDetailsExecutor(scopedClient, userId, readPage(body.page)?.path ?? null, todayLocal, canSeeCrew)(name, input)
         : dailyTool && DAILY_LOG_TOOL_NAMES.has(name)
