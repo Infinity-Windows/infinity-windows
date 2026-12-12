@@ -128,7 +128,7 @@ describe("unit-timer rules from the owner's capability map", () => {
 });
 
 describe("job scopes through the assistant", () => {
-  const scope = { id: "s1", body: "No parking on the east side", author_name: "Fay Foreman", created_at: "2026-12-06T15:00:00Z", job_scope_units: [{ opening_id: "o1" }] };
+  const scope = { id: "s1", body: "No parking on the east side", author_name: "Fay Foreman", created_at: "2026-12-07T01:00:00Z", job_scope_units: [{ opening_id: "o1" }] };
   function forge(error: { code?: string; message?: string } | null = null) {
     const calls: { name: string; args: Record<string, unknown> }[] = [];
     const query = { select: () => query, eq: () => query, is: () => query, order: () => query, limit: async () => ({ data: [scope], error: null }) };
@@ -144,7 +144,7 @@ describe("job scopes through the assistant", () => {
     };
     return { run: planWorkExecutor(client, null, "2026-12-06"), calls };
   }
-  it("reads them with who wrote each and the units it flags", async () => {
+  it("reads the local date even after midnight UTC, the author and flagged units", async () => {
     const out = JSON.parse((await forge().run("get_job_scopes", { job: "Oakridge" })).content);
     expect(out.scopes).toEqual([{ id: "s1", text: "No parking on the east side", by: "Fay Foreman", on: "2026-12-06", flags_units: ["1-1"] }]);
   });
