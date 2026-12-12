@@ -438,7 +438,8 @@ export function DailyLogDialog({
         projectId,
         logDate,
         headline: request.fields.headline.trim() || null,
-        notes: request.fields.notes.trim(),
+        // Keep request.fields identical to the draft for the post-save edit check.
+        notes: request.fields.notes.trim() || synthesizeNotes(request.fields.workStages, STAGE_LABEL_KEYS, t),
         dayFlow: request.fields.dayFlow,
         // Smooth (or nothing picked) hides the reflection inputs; saving
         // clears whatever might still be sitting in their state, per spec.
@@ -901,8 +902,7 @@ export function DailyLogDialog({
                 disabled={!!pending || conflict || save.isPending || photoBusy || photoStorageIssue || !ownerId}
                 onClick={() => {
                   if (!ownerId) return;
-                  const notes = fields.notes.trim() || synthesizeNotes(fields.workStages, STAGE_LABEL_KEYS, t);
-                  save.mutate({ ownerId, mark: signInMark(), fields: { ...fields, notes }, revision: baseRevision, reviewedConflict: reviewedConflict.current });
+                  save.mutate({ ownerId, mark: signInMark(), fields, revision: baseRevision, reviewedConflict: reviewedConflict.current });
                 }}
               >
                 {save.isPending ? t("dailyLog.action.saving") : t("dailyLog.action.save")}
