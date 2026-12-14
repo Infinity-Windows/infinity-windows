@@ -23,16 +23,6 @@ export const DESIGN_CATALOG = {
     en: "The owner has turned the new design off for everyone for now. Your choice is kept for when it comes back.",
     es: "El dueño desactivó el nuevo diseño para todos por ahora. Tu elección se guarda para cuando vuelva.",
   },
-  "design.owner.heading": { en: "New design master switch", es: "Interruptor general del nuevo diseño" },
-  "design.owner.help": {
-    en: "Owner only. Off sends everyone back to the classic screens at once; people's own choices are kept and come back when it's on again.",
-    es: "Solo el dueño. Apagado regresa a todos a las pantallas clásicas de una vez; la elección de cada persona se guarda y vuelve cuando se encienda de nuevo.",
-  },
-  "design.owner.on": { en: "On — people can choose it", es: "Encendido: la gente puede elegirlo" },
-  "design.owner.off": { en: "Off for everyone", es: "Apagado para todos" },
-  "design.owner.turnOff": { en: "Turn off for everyone", es: "Apagar para todos" },
-  "design.owner.turnOn": { en: "Turn on", es: "Encender" },
-  "design.owner.saving": { en: "Saving…", es: "Guardando…" },
   // K1.3 / Q69: the paid-time rule's effective date (owner only).
   "paidTime.heading": { en: "Paid time starts at Start day", es: "El tiempo pagado empieza al Iniciar el día" },
   "paidTime.help": {

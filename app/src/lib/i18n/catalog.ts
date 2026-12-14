@@ -5523,10 +5523,7 @@ export const CATALOG = {
   // has been supervisor-only since #610, so installers and foremen could not
   // set one at all. The English is word for word what it always said.
   "askModel.heading": { en: "Ask AI model", es: "Modelo de IA" },
-  "askModel.help": {
-    en: "For your questions in the app and by text. Haiku is the default.",
-    es: "Para tus preguntas en la app y por mensaje de texto. Haiku es la opción predeterminada.",
-  },
+  "askModel.help": { en: "Applies to Ask and texts", es: "Para el chat y los mensajes de texto" },
   "askModel.retry": { en: "Retry loading your model", es: "Volver a cargar tu modelo" },
   "askModel.error": { en: "Couldn't save your choice. Try again.", es: "No se pudo guardar tu selección. Inténtalo de nuevo." },
   // Linking your own phone so Forge can answer your texts as you (R2). On

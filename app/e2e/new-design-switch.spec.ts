@@ -1,6 +1,5 @@
-// The design switch (crew redesign K-X2, the owner's rollout, 2026-09-23):
-// everybody gets the option, the classic screens stay, the owner can turn
-// the new design off for everyone at once.
+// Personal design choices remain available. Existing company settings
+// are still respected even though the global toggle is no longer offered.
 
 import { expect, test } from "@playwright/test";
 import { useSupabaseFixtures } from "./support/supabaseFixtures";
@@ -20,7 +19,8 @@ test("classic by default: the old landing, the old bar, and a one-time Try the n
   const bar = page.getByRole("navigation", { name: "Main" });
   await expect(bar.getByText("Today")).toBeVisible();
   await expect(bar.getByText("Clock")).toBeVisible();
-  await expect(page.locator(".ask-fab")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Forge AI chat" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Talk to Forge AI" })).toBeVisible();
   // The invitation, once.
   const card = page.getByRole("region", { name: "Try the new Forge" });
   await expect(card).toBeVisible();
@@ -39,13 +39,12 @@ test("the person's own choice switches the whole front door, and back", async ({
   await stubGeolocationDenied(page);
   const world = await morningFixtures(page);
   await page.goto("/");
-  // New design: Work lands, the bar is Work · Schedule · (+) · Ask · More,
-  // no Clock tab, no floating Ask.
+  // The center button opens Ask on tap and records on hold.
   await expect(page.getByTestId("work-screen")).toBeVisible();
   const bar = page.getByRole("navigation", { name: "Main" });
   await expect(bar.getByText("Work")).toBeVisible();
   await expect(bar.getByText("Schedule")).toBeVisible();
-  await expect(bar.getByText("Ask")).toBeVisible();
+  await expect(bar.getByRole("button", { name: /Ask AI.*Hold to talk/ })).toBeVisible();
   await expect(bar.getByText("More")).toBeVisible();
   await expect(bar.getByText("Clock")).toHaveCount(0);
   await expect(page.locator(".ask-fab")).toHaveCount(0);
@@ -74,12 +73,12 @@ test("the owner's master switch off sends a person who chose the new design back
   await expect(page.getByText("turned the new design off for everyone")).toBeVisible();
 });
 
-test("the owner sees the master switch and the paid-time date; an installer does not", async ({ page }) => {
+test("the owner keeps the paid-time date without the master switch", async ({ page }) => {
   await useSupabaseFixtures(page, { role: "owner" });
   await hideWrongProjectBanner(page);
   await morningFixtures(page);
   await page.goto("/settings");
-  await expect(page.getByText("New design master switch")).toBeVisible();
   await expect(page.getByText("Paid time starts at Start day")).toBeVisible();
+  await expect(page.getByText("New design master switch")).toHaveCount(0);
   await expect(page.getByText("Off — today's timing applies.")).toBeVisible();
 });
