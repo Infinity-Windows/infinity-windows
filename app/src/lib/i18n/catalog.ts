@@ -5522,6 +5522,13 @@ export const CATALOG = {
   // since 2026-09-25 so every role can reach it: it sat on the Roster, which
   // has been supervisor-only since #610, so installers and foremen could not
   // set one at all. The English is word for word what it always said.
+  "askModel.heading": { en: "Ask AI model", es: "Modelo de IA" },
+  "askModel.help": {
+    en: "For your questions in the app and by text. Haiku is the default.",
+    es: "Para tus preguntas en la app y por mensaje de texto. Haiku es la opción predeterminada.",
+  },
+  "askModel.retry": { en: "Retry loading your model", es: "Volver a cargar tu modelo" },
+  "askModel.error": { en: "Couldn't save your choice. Try again.", es: "No se pudo guardar tu selección. Inténtalo de nuevo." },
   // Linking your own phone so Forge can answer your texts as you (R2). On
   // Settings beside the PIN, for the same reason: every role needs it.
   "phoneLink.heading": { en: "Text Forge from your phone", es: "Escríbele a Forge desde tu teléfono" },

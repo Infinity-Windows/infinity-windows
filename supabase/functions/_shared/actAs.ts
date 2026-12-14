@@ -17,7 +17,12 @@
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-export interface ActingClient { client: SupabaseClient; /** Ends the one-off session. Never throws. */ done(): Promise<void> }
+export interface ActingClient {
+  client: SupabaseClient;
+  askPreference?: unknown;
+  /** Ends the one-off session. Never throws. */
+  done(): Promise<void>;
+}
 
 export async function clientActingAs(service: SupabaseClient, profileId: string, url: string, anonKey: string): Promise<ActingClient | null> {
   if (!url || !anonKey) return null;
@@ -36,6 +41,7 @@ export async function clientActingAs(service: SupabaseClient, profileId: string,
   // The auth server can answer for a different account only if something is badly wrong; act for nobody then.
   if (!token || data.user?.id !== profileId) return null;
   return {
+    askPreference: data.user.user_metadata?.forge_ask_model,
     client: createClient(url, anonKey, { ...options, global: { headers: { Authorization: `Bearer ${token}` } } }),
     done: async () => { await signIn.auth.signOut({ scope: "local" }).catch(() => undefined); },
   };

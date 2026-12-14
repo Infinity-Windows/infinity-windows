@@ -16,6 +16,10 @@ import {
 // The figures asserted here are the ones docs/ask-infinity-token-free.md costed
 // the runaway on, so if a price moves the test says which number moved.
 describe("costMicros", () => {
+  it("uses standard GPT-6.1 Terra rates for CAD reviews", () => {
+    expect(costMicros("gpt-6.1-terra", 617_753, 22_324)).toBe(729_373);
+  });
+
   it("prices a real Ask question at 2.7 cents", () => {
     // 12,000 tokens in and 300 out on Claude, the shape the investigation
             // measured: $2/M in, $10/M out.

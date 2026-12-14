@@ -93,7 +93,8 @@ async function replyTo(text: InboundText, req: Request, anonKey: string, appUrl:
     // No session means the login is gone or its access was pulled: to this door, an unknown number.
     if (!acting) return UNLINKED;
     try {
-      const result = await runAssistant({ client: acting.client, userId: link.profile_id, body: { question: text.text, history }, report, door: "text",
+      const result = await runAssistant({ client: acting.client, userId: link.profile_id, askPreference: acting.askPreference,
+        body: { question: text.text, history }, report, door: "text",
         inbound: { id: text.provider + ":" + text.id, phone: text.from, lastChat: link.recent_at },
         // Signed in means they opened the texted link in the app, as themselves, within the last working day.
         textSession: { signedIn, link: appUrl ? appUrl.replace(/\/+$/, "") + TEXT_SIGN_IN_PATH : null, app: appUrl ? appUrl.replace(/\/+$/, "") : null } });

@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { BuildIdentityCard } from "../components/BuildIdentityCard";
 import { PermissionsSettings } from "../components/permissions/PermissionsSettings";
 import { PhoneLinkCard } from "../components/PhoneLinkCard";
+import { AskModelPicker } from "../components/AskModelPicker";
 import { PinSetter } from "../components/PinGate";
 import { SkeletonCard } from "../components/ui/States";
 
@@ -126,6 +127,8 @@ export function Settings() {
         </p>
         <PinSetter />
       </section>
+
+      <AskModelPicker />
 
       {/* Your own phone number for texting Forge (R2). Every role, like the PIN. */}
       <section className="detail-card" style={{ marginBottom: 12 }}>
