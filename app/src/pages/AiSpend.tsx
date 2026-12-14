@@ -60,12 +60,12 @@ export function AiSpend() {
   const save = useMutation({
     mutationFn: () =>
       saveAiSpendLimits({
-        perUserDailyCalls: Number(daily),
+        perUserDailyCalls: limits?.enforced ? Number(daily) : limits?.per_user_daily_calls,
         monthlyCapCents: Math.round(Number(monthly) * 100),
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(["aiSpendOverview"], data);
-      pushToast("Limits saved", "info");
+      pushToast(data.limits.enforced ? "Limits saved" : "Budget saved", "info");
     },
     onError: (e) => toastError(e),
   });
@@ -100,7 +100,7 @@ export function AiSpend() {
         <div>
           <h1>AI spend</h1>
           <p className="muted" style={{ margin: 0 }}>
-            What the assistant costs, and the limits that stop it running away.
+            Estimated AI costs across Forge.
           </p>
         </div>
         <BackChip fallback="/" label="Home" />
@@ -109,8 +109,7 @@ export function AiSpend() {
       {overview.isLoading && <p className="muted">Reading the meter…</p>}
       {overview.isError && (
         <p className="muted">
-          Couldn't read the spend meter. The limits are still being enforced —
-          this screen is only the view.
+          Couldn't load AI spending. Try again shortly.
         </p>
       )}
 
@@ -136,7 +135,7 @@ export function AiSpend() {
                   height: "100%",
                   background: capped
                     ? "#f87171"
-                    : pct >= 80
+                    : pct >= limits.alert_at_pct
                       ? "#fbbf24"
                       : "#34d399",
                 }}
@@ -157,30 +156,36 @@ export function AiSpend() {
 
           {/* The two numbers an owner can change. */}
           <div className="detail-card" style={{ display: "grid", gap: 12 }}>
-            <label className="field-label">The limits</label>
+            <label className="field-label">{limits.enforced ? "The limits" : "Monitor only"}</label>
+
+            {limits.enforced ? (
+              <div style={{ display: "grid", gap: 4 }}>
+                <label htmlFor="ai-daily">Questions per person per day</label>
+                <input
+                  id="ai-daily"
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  value={daily}
+                  disabled={!data.can_edit}
+                  onChange={(e) => setDaily(e.target.value)}
+                />
+                <p className="muted" style={{ margin: 0 }}>
+                  The heaviest real user asks about 20 a day, so {limits.per_user_daily_calls}{" "}
+                  leaves plenty of room. It also means one account — even a stolen
+                  one — can never spend more than{" "}
+                  {formatMicros(worstCasePerUserPerDay(limits.per_user_daily_calls))} in
+                  a day.
+                </p>
+              </div>
+            ) : (
+              <p style={{ margin: 0 }}>No daily message limit or monthly cutoff.</p>
+            )}
 
             <div style={{ display: "grid", gap: 4 }}>
-              <label htmlFor="ai-daily">Questions per person per day</label>
-              <input
-                id="ai-daily"
-                type="number"
-                min={0}
-                inputMode="numeric"
-                value={daily}
-                disabled={!data.can_edit}
-                onChange={(e) => setDaily(e.target.value)}
-              />
-              <p className="muted" style={{ margin: 0 }}>
-                The heaviest real user asks about 20 a day, so {limits.per_user_daily_calls}{" "}
-                leaves plenty of room. It also means one account — even a stolen
-                one — can never spend more than{" "}
-                {formatMicros(worstCasePerUserPerDay(limits.per_user_daily_calls))} in
-                a day.
-              </p>
-            </div>
-
-            <div style={{ display: "grid", gap: 4 }}>
-              <label htmlFor="ai-monthly">Company ceiling for the month ($)</label>
+              <label htmlFor="ai-monthly">
+                {limits.enforced ? "Company ceiling for the month ($)" : "Monthly reference budget ($)"}
+              </label>
               <input
                 id="ai-monthly"
                 type="number"
@@ -191,16 +196,19 @@ export function AiSpend() {
                 onChange={(e) => setMonthly(e.target.value)}
               />
               <p className="muted" style={{ margin: 0 }}>
-                A busy month of normal use is $17–$115. Above the ceiling, the app
-                keeps answering from the company brain and stops paying.
+                {limits.enforced
+                  ? "At the ceiling, Forge answers questions from company notes."
+                  : limits.monthly_cap_cents > 0
+                    ? `Forge warns once a month at ${formatCents(Math.round(limits.monthly_cap_cents * limits.alert_at_pct / 100))} (${limits.alert_at_pct}%), including pending charges.`
+                    : "Monthly spending warnings are off."}
               </p>
             </div>
 
-            <p className="muted" style={{ margin: 0 }}>
+            {limits.enforced && <p className="muted" style={{ margin: 0 }}>
               The AI answer path is for {limits.min_role}s and above. Installers
               always get the company brain, which is free and works with no
               signal.
-            </p>
+            </p>}
 
             {data.can_edit ? (
               <button
@@ -208,7 +216,7 @@ export function AiSpend() {
                 disabled={save.isPending || !dirty}
                 onClick={() => save.mutate()}
               >
-                {save.isPending ? "Saving…" : "Save limits"}
+                {save.isPending ? "Saving…" : limits.enforced ? "Save limits" : "Save budget"}
               </button>
             ) : (
               <p className="muted" style={{ margin: 0 }}>
@@ -241,9 +249,9 @@ export function AiSpend() {
                   </span>
                   <span className="muted" style={{ textAlign: "right" }}>
                     {formatMicros(p.cost_micros)} · {p.calls} calls
-                    {p.calls_today > 0
+                    {limits.enforced && p.calls_today > 0
                       ? ` · ${p.calls_today}/${limits.per_user_daily_calls} today`
-                      : ""}
+                      : p.calls_today > 0 ? ` · ${p.calls_today} today` : ""}
                     {p.blocked > 0 ? ` · ${p.blocked} turned away` : ""}
                   </span>
                 </div>
@@ -276,7 +284,7 @@ export function AiSpend() {
                 <p key={a.level} className="muted" style={{ margin: 0 }}>
                   {a.level === "cap"
                     ? "The ceiling was reached"
-                    : "The budget passed 80%"}{" "}
+                    : "The spending warning was triggered"}{" "}
                   on {new Date(a.created_at).toLocaleDateString()}.
                 </p>
               ))}
