@@ -1,8 +1,8 @@
 import type { LiveEndReason, LiveStatus } from "./liveAskSession";
 
 /**
- * Live Ask is a gated pilot. Production builds expose the entry point to
- * the real owner; VITE_LIVE_ASK_PILOT=false is the emergency build switch.
+ * Keep the pilot out of regular builds, including for owners. Dedicated
+ * fixture builds can opt in to exercise the existing voice tests.
  * A session only works once the server's own switch is on
  * (live-ask-session: LIVE_ASK_ENABLED and its OpenAI credential).
  * The Ask page also limits the button to the real owner account, and the
@@ -10,8 +10,7 @@ import type { LiveEndReason, LiveStatus } from "./liveAskSession";
  * is verified end to end.
  */
 export function liveAskPilotEnabled(env: Record<string, unknown> = import.meta.env): boolean {
-  if (env.VITE_LIVE_ASK_PILOT === "false") return false;
-  return env.VITE_LIVE_ASK_PILOT === "true" || env.PROD === true;
+  return env.VITE_LIVE_ASK_PILOT === "true";
 }
 
 // The strings live beside the feature, not in the shared field catalog, while
