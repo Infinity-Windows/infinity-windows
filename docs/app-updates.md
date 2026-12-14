@@ -14,6 +14,22 @@ The database enforces role, partner, retirement and access-revocation restrictio
 
 The frontend also accepts only IDs in `INCLUDED_UPDATE_IDS`. Therefore a backend-first deployment cannot tell an older phone that a new feature is already on that phone. Withdrawing a note removes it from subsequent reads. Every changed announcement needing renewed attention gets a new ID; editing an old ID does not reset a dismissal.
 
+## Writing for the crew
+
+Write for someone checking a phone between tasks. Give each note a short
+headline and one useful point. Aim for one sentence, two if needed. Use the
+button names people see in their language. For example, “Open Job scopes to
+see crew notes and flagged units.”
+
+Lead with what people need to find, do or know. Skip the full list of role
+permissions and unrelated changes. If a tool went away, name it. If a change
+only matters to one role, address that role directly. Read the notes together
+as each role so the popup stays short even for people who see several.
+
+For a wording correction, update the existing row in a new migration. To
+retire a notice, set its `withdrawn_at`. Keep the original IDs in the manifest
+so a copy edit does not turn into another unread announcement.
+
 ## Include notes in each future release
 
 1. Write short English and Spanish titles and descriptions explaining what changed for a person. Use no payroll figures, names, secrets, or internal implementation details.
