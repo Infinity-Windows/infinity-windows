@@ -1,19 +1,9 @@
-// The design switch in Settings (crew redesign K-X2, 2026-09-23) — the
-// person's own "Use the new design" choice, and for the owner the two
-// release-level controls: the master switch (K-X2) and the paid-time rule's
-// effective date (K1.3 / Q69).
-//
-// Both designs mount this card, so a person on the new design can go back
-// from the same place they left. The owner controls key off the REAL role:
-// an owner previewing "installer" still sees them (they are about the
-// company, not about the previewed role), and a non-owner never does — the
-// RPCs refuse anyway, but a button that always fails is fat.
+// Both designs keep the personal choice. Only the real owner can set the paid-time date.
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getCompanySettings,
-  setNewDesignSwitch,
   setPaidTimeRuleDate,
   type CompanySettings,
 } from "../../lib/companySettings";
@@ -84,22 +74,16 @@ export function DesignSettings() {
           </button>
         </div>
       </section>
-      {isOwner(realRole) && <OwnerReleaseControls />}
+      {isOwner(realRole) && <OwnerPaidTimeSettings />}
     </>
   );
 }
 
-/** Owner only: the master switch and the paid-time rule date. */
-function OwnerReleaseControls() {
+function OwnerPaidTimeSettings() {
   const t = useT();
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["companySettings"], queryFn: getCompanySettings });
   const row = settings.data ?? null;
-  // A database that predates the column reads undefined → the controls
-  // simply do not offer themselves (the house rule for a feature ahead of
-  // its migration).
-  const masterKnown = row != null && row.new_design_r1_enabled !== undefined;
-  const masterOn = row?.new_design_r1_enabled ?? true;
   const today = todayLocalISO();
   const [date, setDate] = useState<string>("");
   const ruleDate = row?.paid_time_from_start_day_on ?? null;
@@ -109,11 +93,6 @@ function OwnerReleaseControls() {
     queryClient.setQueryData(["companySettings"], next);
     void queryClient.invalidateQueries({ queryKey: ["companySettings"] });
   };
-  const flipMaster = useMutation({
-    mutationFn: (enabled: boolean) => setNewDesignSwitch("r1", enabled),
-    onSuccess: applyRow,
-    onError: (e) => toastError(e),
-  });
   const saveDate = useMutation({
     mutationFn: (on: string | null) => setPaidTimeRuleDate(on),
     onSuccess: (next) => {
@@ -124,71 +103,49 @@ function OwnerReleaseControls() {
     onError: (e) => toastError(e),
   });
 
-  if (!masterKnown) return null;
+  if (row?.paid_time_from_start_day_on === undefined) return null;
   const pendingDate = normalizeRuleDate(date);
 
   return (
-    <>
-      <section className="detail-card" style={{ marginBottom: 12 }} aria-label={t("design.owner.heading")}>
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>{t("design.owner.heading")}</h2>
-        <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>{t("design.owner.help")}</p>
-        <p style={{ margin: "0 0 8px", fontWeight: 600 }}>
-          {masterOn ? t("design.owner.on") : t("design.owner.off")}
-        </p>
+    <section className="detail-card" style={{ marginBottom: 12 }} aria-label={t("paidTime.heading")}>
+      <h2 style={{ marginTop: 0, fontSize: 18 }}>{t("paidTime.heading")}</h2>
+      <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>{t("paidTime.help")}</p>
+      <p style={{ margin: "0 0 8px", fontWeight: 600 }}>
+        {state === "off"
+          ? t("paidTime.state.off")
+          : state === "scheduled"
+            ? t("paidTime.state.scheduled", { date: prettyDate(ruleDate!) })
+            : t("paidTime.state.on", { date: prettyDate(ruleDate!) })}
+      </p>
+      <label className="field-label" htmlFor="paid-time-from">{t("paidTime.from")}</label>
+      <input
+        id="paid-time-from"
+        type="date"
+        className="design-date"
+        value={date}
+        min={today}
+        onChange={(e) => setDate(e.target.value)}
+      />
+      <div className="row-gap" style={{ marginTop: 8 }}>
         <button
           type="button"
-          className={`button-like design-choice${masterOn ? "" : " active-pill"}`}
-          disabled={flipMaster.isPending}
-          onClick={() => flipMaster.mutate(!masterOn)}
+          className="button-like design-choice active-pill"
+          disabled={!pendingDate || saveDate.isPending}
+          onClick={() => saveDate.mutate(pendingDate)}
         >
-          {flipMaster.isPending
-            ? t("design.owner.saving")
-            : masterOn
-              ? t("design.owner.turnOff")
-              : t("design.owner.turnOn")}
+          {t("paidTime.save")}
         </button>
-      </section>
-
-      <section className="detail-card" style={{ marginBottom: 12 }} aria-label={t("paidTime.heading")}>
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>{t("paidTime.heading")}</h2>
-        <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>{t("paidTime.help")}</p>
-        <p style={{ margin: "0 0 8px", fontWeight: 600 }}>
-          {state === "off"
-            ? t("paidTime.state.off")
-            : state === "scheduled"
-              ? t("paidTime.state.scheduled", { date: prettyDate(ruleDate!) })
-              : t("paidTime.state.on", { date: prettyDate(ruleDate!) })}
-        </p>
-        <label className="field-label" htmlFor="paid-time-from">{t("paidTime.from")}</label>
-        <input
-          id="paid-time-from"
-          type="date"
-          className="design-date"
-          value={date}
-          min={today}
-          onChange={(e) => setDate(e.target.value)}
-        />
-        <div className="row-gap" style={{ marginTop: 8 }}>
+        {ruleDate && (
           <button
             type="button"
-            className="button-like design-choice active-pill"
-            disabled={!pendingDate || saveDate.isPending}
-            onClick={() => saveDate.mutate(pendingDate)}
+            className="button-like design-choice"
+            disabled={saveDate.isPending}
+            onClick={() => saveDate.mutate(null)}
           >
-            {t("paidTime.save")}
+            {t("paidTime.clear")}
           </button>
-          {ruleDate && (
-            <button
-              type="button"
-              className="button-like design-choice"
-              disabled={saveDate.isPending}
-              onClick={() => saveDate.mutate(null)}
-            >
-              {t("paidTime.clear")}
-            </button>
-          )}
-        </div>
-      </section>
-    </>
+        )}
+      </div>
+    </section>
   );
 }

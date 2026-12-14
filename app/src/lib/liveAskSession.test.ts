@@ -271,11 +271,11 @@ describe("liveAskPilot", () => {
     expect(canContinueLive("ended", "user")).toBe(false);
     expect(canContinueLive("failed", "live_limit")).toBe(false);
   });
-  it("exposes the owner pilot in production, with a build-time stop switch", () => {
+  it("hides the owner pilot in regular builds and allows explicit test builds", () => {
     expect(liveAskPilotEnabled({})).toBe(false);
     expect(liveAskPilotEnabled({ VITE_LIVE_ASK_PILOT: "1" })).toBe(false);
     expect(liveAskPilotEnabled({ VITE_LIVE_ASK_PILOT: "true" })).toBe(true);
-    expect(liveAskPilotEnabled({ PROD: true })).toBe(true);
+    expect(liveAskPilotEnabled({ PROD: true })).toBe(false);
     expect(liveAskPilotEnabled({ PROD: true, VITE_LIVE_ASK_PILOT: "false" })).toBe(false);
   });
 

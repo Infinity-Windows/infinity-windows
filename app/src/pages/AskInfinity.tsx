@@ -1,6 +1,7 @@
 import {useQuery} from "@tanstack/react-query";
 import {getRealProfile} from "../lib/install/api";
 import {LearningPanel} from "../components/hexPortal/LearningPanel";
+import { AskModelPicker } from "../components/AskModelPicker";
 import {LearningCard} from "../components/hexPortal/LearningCard";
 import {LearningReviewForm} from "../components/hexPortal/LearningReviewForm";
 import {findPortalGuidance,type PortalSource,type LearningDraft} from "../lib/hexPortal";
@@ -1228,10 +1229,14 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls, 
     </button>
   ) : null;
 
+  const modelPicker = userId && active && panelOpen && (
+    <AskModelPicker key={userId} userId={userId} disabled={thinking || liveOn || voice !== "idle"} />
+  );
   return (
     <div className="page ask-page">
       {popup && <div className="ask-popup-bar">
         <span className="ask-popup-title"><Sparkles size={15} aria-hidden="true" /> Forge AI</span>
+        {modelPicker}
         <button type="button" className="ask-popup-close" onClick={onClosePopup} aria-label={t("ask.popup.close")}><X size={18} aria-hidden="true" /></button>
       </div>}
       <header className="page-header">
@@ -1241,6 +1246,7 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls, 
           </p>
           <h1>{t("ask.title")}</h1>
         </div>
+        {!popup && modelPicker}
         <BackChip label={t("ask.back")} />
       </header>
 

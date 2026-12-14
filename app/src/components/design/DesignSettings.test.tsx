@@ -2,7 +2,7 @@
 //
 // The design switch in Settings (K-X2). Mounted for real with a seeded
 // design context: the person's two buttons write their choice, and the
-// owner-only release controls appear for an owner and nobody else.
+// paid-time rule date is visible to owners only.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -21,13 +21,6 @@ vi.mock("../../lib/useEffectiveRole", () => ({
   }),
 }));
 
-const setNewDesignSwitch = vi.fn(async (_r: string, enabled: boolean) => ({
-  id: 1,
-  evening_nudge_local_time: "17:30:00",
-  evening_nudge_enabled: true,
-  new_design_r1_enabled: enabled,
-  paid_time_from_start_day_on: null,
-}));
 const setPaidTimeRuleDate = vi.fn(async (on: string | null) => ({
   id: 1,
   evening_nudge_local_time: "17:30:00",
@@ -43,7 +36,6 @@ vi.mock("../../lib/companySettings", () => ({
     new_design_r1_enabled: true,
     paid_time_from_start_day_on: null,
   }),
-  setNewDesignSwitch: (...a: [string, boolean]) => setNewDesignSwitch(...a),
   setPaidTimeRuleDate: (...a: [string | null]) => setPaidTimeRuleDate(...a),
 }));
 
@@ -56,7 +48,6 @@ afterEach(() => {
   host?.remove();
   root = null;
   host = null;
-  setNewDesignSwitch.mockClear();
   setPaidTimeRuleDate.mockClear();
 });
 
@@ -112,14 +103,13 @@ describe("DesignSettings", () => {
     expect(el.textContent).toContain("turned the new design off for everyone");
   });
 
-  it("gives the owner the master switch and the paid-time date, wired to the two RPCs", async () => {
+  it("keeps the paid-time date for owners without offering a global design switch", async () => {
     realRole = "owner";
     const el = await mount({ choice: "new", design: "new" });
-    expect(el.textContent).toContain("New design master switch");
+    expect(el.textContent).not.toContain("New design master switch");
     expect(el.textContent).toContain("Paid time starts at Start day");
     expect(el.textContent).toContain("Off — today's timing applies.");
-    await act(async () => buttonNamed(el, /Turn off for everyone/)!.click());
-    expect(setNewDesignSwitch).toHaveBeenCalledWith("r1", false);
+    expect(buttonNamed(el, /Turn off for everyone/)).toBeUndefined();
 
     const date = el.querySelector<HTMLInputElement>("#paid-time-from")!;
     const save = buttonNamed(el, /Save date/)!;
