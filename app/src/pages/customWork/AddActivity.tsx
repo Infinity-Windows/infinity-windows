@@ -11,6 +11,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { JobSearchSelect } from "../../components/JobSearchSelect";
 import { UnitKindIcon } from "../../components/install/UnitKindIcon";
+import { useFlaggedUnits } from "../../lib/jobScopes";
+import { UnitFlagMark } from "../../components/work/UnitFlag";
 import { UnitTile } from "../../components/install/UnitTile";
 import { listMarkSpecs, listOpenings } from "../../lib/install/api";
 import { indexSpecsByMark } from "../../lib/install/specs";
@@ -65,6 +67,7 @@ export function AddActivity({ work, jobs, people, job: startJob, existing, onClo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const unitWork = Boolean(existing) || UNIT_ACTIVITIES.includes(activity);
+  const flagged = useFlaggedUnits(job, unitWork && !!work.user);
   const openings = useQuery({
     queryKey: ["customWorkCrewOpenings", work.user, job],
     queryFn: () => listOpenings(job),
@@ -221,7 +224,7 @@ export function AddActivity({ work, jobs, people, job: startJob, existing, onClo
                 const complete = unitState.complete(opening.id);
                 const activityDone = !complete && Boolean(activity) && unitState.activityDone(opening.id, activity);
                 return <UnitTile key={opening.id} code={opening.opening_code} picture={picture(opening)} done={complete}
-                  codeExtra={complete ? <Check size={12} aria-label="Unit complete" /> : undefined}
+                  codeExtra={<>{complete && <Check size={12} aria-label="Unit complete" />}{flagged.has(opening.id) && <UnitFlagMark />}</>}
                   status={selected ? chosen[opening.id] ? "Selected · finished" : "Selected" : complete ? "Unit complete" : activityDone ? `${activity} finished` : undefined}
                   card={{ "data-selected-unit": selected, "data-activity-done": activityDone }}
                   pick={{ "aria-label": `Add unit ${opening.opening_code}`, "aria-pressed": selected,

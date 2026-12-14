@@ -117,13 +117,13 @@ describe("bottomBarForRole (phone bottom bar)", () => {
   describe("the new design's bar (K1.1)", () => {
     const roles = ["installer", "foreman", "supervisor", "owner"] as const;
 
-    it("is Work · Schedule · Capture · Ask · More for every role", () => {
+    it("is Work · Schedule · assistant · Capture · More for every role", () => {
       for (const role of roles) {
         const tabs = bottomBarForRole(role, "new");
-        expect(tabs.map((t) => t.kind)).toEqual(["link", "link", "capture", "link", "menu"]);
+        expect(tabs.map((t) => t.kind)).toEqual(["link", "link", "assistant", "capture", "menu"]);
         const links = tabs.filter((t): t is Extract<typeof t, { kind: "link" }> => t.kind === "link");
-        expect(links.map((t) => t.label)).toEqual(["Work", "Schedule", "Ask"]);
-        expect(links.map((t) => t.to)).toEqual(["/", "/my-schedule", "/ask"]);
+        expect(links.map((t) => t.label)).toEqual(["Work", "Schedule"]);
+        expect(links.map((t) => t.to)).toEqual(["/", "/my-schedule"]);
         expect(links.every((t) => t.i18nKey), `${role}'s new bar speaks both languages`).toBe(true);
       }
     });
@@ -508,11 +508,13 @@ describe("every NAV destination has a door", () => {
     // materials ledger and the History button — per-job doors, not menu rows.
     "/warehouse/send",
     "/warehouse/history",
-    // The global capture button: Scan gave up the installer bar's centre slot
-    // to Capture and is now the "Scan a unit" tile inside the capture sheet —
-    // the same shape as the warehouse paths above, which lost their menu rows
-    // and not their doors. One tap deeper than it was, on purpose.
+    // Retired by the owner's feature review (2026-12-02): QR scanning, Model
+    // Studio and Memo review lost every door on purpose. Their routes stay for
+    // bookmarks, and Memo review is still linked from a notification while a
+    // memo waits to be confirmed. The pages are removed in a later step.
     "/scan",
+    "/studio",
+    "/review",
     // Both are linked from the Settings "My values" card. They deliberately
     // do not take a bottom-bar slot or another menu row.
     "/values",

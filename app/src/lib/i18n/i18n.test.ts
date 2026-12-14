@@ -166,7 +166,6 @@ describe("the crew flow reads fully in Spanish (slice 7)", () => {
       ["feed.addPhoto", "Add photo", "Agregar foto"],
       ["clock.toast.clockedIn", "Clocked in", "Entrada marcada"],
       ["clock.a11y.timeClock", "Time clock", "Reloj de tiempo"],
-      ["summon.a11y.live", "Live summons", "Llamadas activas"],
       ["mywork.jobToday", "Your job today", "Tu trabajo de hoy"],
       ["mywork.loadError", "Couldn't load your work", "No se pudo cargar tu trabajo"],
       ["deljob.delete", "Delete…", "Eliminar…"],

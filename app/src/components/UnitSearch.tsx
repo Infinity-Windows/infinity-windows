@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ScanLine } from "lucide-react";
 import { searchUnits } from "../lib/api";
 import { STATUS_LABELS } from "../lib/types";
 import { typeCodeLabel } from "../lib/catalogTypes";
@@ -39,9 +38,6 @@ export function UnitSearch({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <Link to="/scan" className="locate-go" aria-label="Scan">
-          <ScanLine size={20} />
-        </Link>
       </div>
 
       {query.trim().length >= 2 && (

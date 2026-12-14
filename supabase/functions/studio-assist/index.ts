@@ -29,7 +29,7 @@ import { UNEXPECTED_ERROR, reportCaughtError, withSentry } from "../_shared/sent
 
 /**
  * Model Studio's "Ask about this model" assistant (Studio 100x #42). Mirrors
- * `ask/index.ts`'s shape end to end — same auth, same spend-guard plumbing,
+ * `ask/core.ts`'s shape end to end — same auth, same spend-guard plumbing,
  * same non-streaming plain-text `anthropicChat` call, same degrade-to-200
  * voice on a declined spend — because that function is the house pattern for
  * "a person taps a button and gets a paid AI answer," and this is exactly
@@ -96,14 +96,14 @@ Deno.serve(withSentry("studio-assist", async (req) => {
       : [];
 
     // Without the Anthropic key this function cannot spend a cent, so there
-    // is nothing to meter — see ask/index.ts for why this sits BEFORE the
+    // is nothing to meter — see ask/core.ts for why this sits BEFORE the
     // guard. A blank answer is the client's signal there's nothing to show.
     if (!ANTHROPIC_API_KEY) {
       return jsonResponse({ answer: "" }, 200, cors);
     }
 
     // ---- Spend guard -------------------------------------------------------
-    // Identical shape to ask/index.ts: reserve before the paid call, settle
+    // Identical shape to ask/core.ts: reserve before the paid call, settle
     // with the provider's real token counts after, release on failure. A
     // question-kind reservation, so it shares the same per-user daily count
     // and role floor as Ask Forge — one "AI questions today" budget, not

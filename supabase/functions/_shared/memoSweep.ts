@@ -5,10 +5,16 @@ export const SWEEP_BATCH = 50;
 export const SWEEP_REQUEST_TIMEOUT_MS = 30_000;
 /** Every request ends well before the one-hour cleanup lease can be reclaimed. */
 export function boundedSweepFetch(fetcher: typeof fetch = fetch, timeoutMs = SWEEP_REQUEST_TIMEOUT_MS): typeof fetch {
-  return (input, init) => fetcher(input, {
-    ...init,
-    signal: AbortSignal.any([...(init?.signal ? [init.signal] : []), AbortSignal.timeout(timeoutMs)]),
-  });
+  return (input, init) => {
+    // The request holds its own deadline until it settles. Handed only to
+    // AbortSignal.any, the timeout signal had no owner, and under Node 22 the
+    // request sometimes never timed out (a test hung about one run in two,
+    // 2026-12-04; ten of ten pass with the reference held). The likely cause
+    // is the unowned signal being collected before it fires.
+    const deadline = AbortSignal.timeout(timeoutMs);
+    return fetcher(input, { ...init, signal: AbortSignal.any([...(init?.signal ? [init.signal] : []), deadline]) })
+      .finally(() => void deadline);
+  };
 }
 
 export interface SweepClient {

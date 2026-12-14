@@ -1,4 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { foremanJobs } from "../_shared/foremanScope.ts";
 import { buildTimeReport, completeReportRows, parseReportScope, reportBounds, validId, type AskArtifact, type JobSummaryArtifact, type ReportScope, type ReportShift } from '../_shared/askReporting.ts';
 
 // Deliberately no service-role client. Authentication/rank/partner checks happen
@@ -26,7 +27,7 @@ export async function readReportShifts(client: SupabaseClient, scope: ReportScop
     original: Object.fromEntries(Object.entries(row.source_import.original ?? {}).filter(([key]) => allowed.includes(key))),
   } : null }));
 }
-export function reportingExecutor(client: SupabaseClient, userId: string, rank: number, timeZone: string, artifacts: AskArtifact[]) {
+export function reportingExecutor(client: SupabaseClient, userId: string, rank: number, timeZone: string, artifacts: AskArtifact[], today: string, historyRequested: boolean) {
   return async (name: string, input: unknown): Promise<{ content: string; is_error?: boolean }> => {
     try {
       if (artifacts.length >= 4) return { content: 'Four reports are ready. Download them or request additional reports in a new message.', is_error: true };
@@ -46,30 +47,38 @@ export function reportingExecutor(client: SupabaseClient, userId: string, rank: 
       }
       if (name === 'get_hours_report') {
         const scope = parseReportScope(input,timeZone,userId,rank);
-        const rows = await readReportShifts(client,scope);
+        const access = rank === 1 && !(scope.profileIds?.length === 1 && scope.profileIds[0] === userId)
+          ? await foremanJobs(client, userId, timeZone, today) : null;
+        const rows = (await readReportShifts(client,scope)).filter(r => !access || r.profile_id === userId || (r.project_id && access.includes(r.project_id)));
         const report = buildTimeReport(rows,scope,Date.now(),crypto.randomUUID(),rank);
         artifacts.push(report);
-        return { content: JSON.stringify({ reportId: report.id, generatedAt:report.generatedAt, scope:report.scope, accessScope:report.accessScope, totals:report.totals, groups:report.groups.slice(0,60), groupCount:report.groups.length, people:report.people, jobs:report.jobs, downloads:'The report card has real CSV and printable PDF controls. All rows are on the card, even if groups here are abbreviated.' }) };
+        return { content: JSON.stringify({ reportId: report.id, ...(access ? { coverage: 'Only your jobs today. State that scope for team totals.' } : {}), generatedAt:report.generatedAt, scope:report.scope, accessScope:report.accessScope, totals:report.totals, groups:report.groups.slice(0,60), groupCount:report.groups.length, people:report.people, jobs:report.jobs, downloads:'The report card has real CSV and printable PDF controls. All rows are on the card, even if groups here are abbreviated.' }) };
       }
       if (name === 'get_job_summary') {
-        if (rank < 1) throw new Error('Whole-job labor summaries require foreman access. You can request your own hours.');
+        // Keep personal reports free of shared log text and crew totals.
+        const own = rank < 1;
         if (!validId(args.projectId)) throw new Error('Find the exact job before requesting its summary.');
         const projectId = args.projectId;
+        const access = rank === 1 ? await foremanJobs(client, userId, timeZone, today) : null;
+        if (access && !access.includes(projectId)) throw new Error("Only your scheduled or worked jobs are available.");
         const {data:project,error} = await client.from('projects').select('id,name,job_code,status').eq('id',projectId).is('deleted_at',null).maybeSingle();
         if (error || !project) throw new Error('The job is unavailable or you do not have access.');
         const unavailable: string[] = [];
-        const scope: ReportScope = { from:null,through:null,timeZone,profileIds:null,projectIds:[projectId],groupBy:'job',includeProjects:true };
-        const rows = await readReportShifts(client,scope);
+        const scope: ReportScope = { from:null,through:null,timeZone,profileIds:own ? [userId] : null,projectIds:[projectId],groupBy:'job',includeProjects:true };
+        const rows = (await readReportShifts(client,scope)).filter(r => !access || (r.project_id && access.includes(r.project_id)));
+        const logQuery = client.from('daily_logs').select('id,log_date,headline,notes').eq('project_id',projectId);
+        if (access && !historyRequested) logQuery.eq('log_date', today);
         const [target,stages,logs] = await Promise.all([
-          client.from('project_labor_targets').select('projected_hours,goal_hours,square_feet').eq('project_id',projectId).maybeSingle(),
+          own ? Promise.resolve({ data:null, error:null }) : client.from('project_labor_targets').select('projected_hours,goal_hours,square_feet').eq('project_id',projectId).maybeSingle(),
           client.from('project_stage_progress').select('stage_key,completed,note,updated_at').eq('project_id',projectId),
-          client.from('daily_logs').select('id,log_date,headline,notes').eq('project_id',projectId).order('log_date',{ascending:false}).order('id').limit(10),
+          own ? Promise.resolve({ data: [], error: null }) : logQuery.order('log_date',{ascending:false}).order('id').limit(10),
         ]);
+        if (access && !historyRequested) unavailable.push("Only today’s log was requested.");
         if (target.error) unavailable.push('Labor targets could not be read.');
         if (stages.error) unavailable.push('Stage progress could not be read.');
         if (logs.error) unavailable.push('Daily logs could not be read.');
         unavailable.push('This summary does not yet read unit maps, materials, QC, service records or upcoming crews. Daily logs cover only the latest 10 records.');
-        const report: JobSummaryArtifact = { kind:'job_summary',id:crypto.randomUUID(),generatedAt:new Date().toISOString(),project,
+        const report: JobSummaryArtifact = { kind:'job_summary',id:crypto.randomUUID(),generatedAt:new Date().toISOString(),project,accessScope:own ? 'self' : 'team',
           labor:buildTimeReport(rows,scope,Date.now(),'summary',rank).totals,
           targets:target.error ? null : target.data,
           stages:stages.error ? [] : stages.data ?? [],logs:logs.error ? [] : logs.data ?? [],unavailable };

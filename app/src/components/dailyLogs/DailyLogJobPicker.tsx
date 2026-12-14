@@ -1,8 +1,8 @@
 // "Log today" from the cross-job Daily Logs page has no job in context yet
 // — Horizon's own flow is job picker, THEN the narrow form (HORIZON-
-// REFERENCE.md). A small, self-contained sheet rather than reusing the
-// clock's JobPickSheet, which also asks cost code / mode / note that a
-// daily log has no use for.
+// REFERENCE.md). A small, self-contained sheet rather than the clock's
+// own job picking, which also asks cost code / mode / note that a daily log
+// has no use for.
 import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useT } from "../../lib/i18n";

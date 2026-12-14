@@ -34,6 +34,8 @@ import {
 } from "../../components/install/OpeningDetailCard";
 import { ConfirmDanger } from "../../components/ConfirmDanger";
 import { EmptyState } from "../../components/ui/States";
+import { useFlaggedUnits } from "../../lib/jobScopes";
+import { UnitFlagMark } from "../../components/work/UnitFlag";
 import { OpeningRowButton } from "../../components/install/OpeningRowButton";
 import { InstallChip } from "../../components/install/InstallChip";
 import {
@@ -200,6 +202,7 @@ function isHandDrawnOutline(features: unknown): boolean {
 
 export function ProjectMap({ embedded = false }: { embedded?: boolean }) {
   const { projectId = "" } = useParams();
+  const flagged = useFlaggedUnits(projectId);
   const t = useT();
   // The crew's iPhone should open a drawing without parsing every page of two
   // plansets first. Page numbers and saved pins remain available below.
@@ -2046,12 +2049,12 @@ export function ProjectMap({ embedded = false }: { embedded?: boolean }) {
           Numbers
         </button>
         {/*
-          Wave E: anyone signed in may add a window the plans never had — the
-          server checks that they are clocked in on this job, which is the
-          permission that matters. Armed here, placed by the next tap on the
-          drawing, so the unit lands where it actually is.
+          Wave E: add a window the plans never had. Armed here, placed by the
+          next tap on the drawing, so the unit lands where it actually is.
+          Foremen and up since 2026-12-04 (an installer asks their foreman);
+          the server still only checks for a shift on this job.
         */}
-        <button
+        {isLead && <button
           type="button"
           className={missedMode ? "chip active" : "chip"}
           aria-pressed={missedMode}
@@ -2061,7 +2064,7 @@ export function ProjectMap({ embedded = false }: { embedded?: boolean }) {
           }}
         >
           {t("missed.add")}
-        </button>
+        </button>}
       </nav>
 
       {missedMode && (
@@ -2570,7 +2573,7 @@ export function ProjectMap({ embedded = false }: { embedded?: boolean }) {
                     OPENING_KIND_COLORS[unitKind(o) === "door" ? "door" : "window"],
                 }}
               />
-              <strong>{o.opening_code}</strong>
+              <strong>{o.opening_code}{flagged.has(o.id) && <UnitFlagMark />}</strong>
               <span className="muted">
                 {o.window_types?.type_code ?? "type?"} {o.label ?? ""}
               </span>

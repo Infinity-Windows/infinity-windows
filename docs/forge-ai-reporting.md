@@ -26,17 +26,13 @@ Existing scheduling draft tools remain available. This release does not add job 
 
 ## Provider configuration
 
-Default Ask continues using Claude. The OpenAI adapter uses the Responses API with `store: false`, bounded tool rounds and caller-owned tool execution. No browser key is accepted or exposed.
+Settings → Ask AI model lets each person choose Claude Haiku 5.5 (default) or GPT-6.1 Terra. Both Ask and SMS read `forge_ask_model` from the verified account's user metadata. Only `terra` selects OpenAI. All other values select Haiku. The preference has no effect on permissions, transcription, live voice, embeddings, or other AI features.
 
-To activate OpenAI after review and deployment, configure server-side secrets/settings:
-
-- `OPENAI_API_KEY`: the new project key, through the existing secure deployment process.
-- `ASK_AI_PROVIDER=openai`.
-- `ASK_OPENAI_MODEL=gpt-5.6-terra` (default). `gpt-6-astra` is also allowlisted with separately reviewed pricing.
+Configure `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` server-side for each environment. Ask ignores the previous global `ASK_AI_PROVIDER` and `ASK_OPENAI_MODEL` settings. The OpenAI adapter uses the Responses API with `store: false`, bounded tool rounds and caller-owned tool execution.
 
 A local `.env.local` is sufficient for the opt-in synthetic provider test; it does not configure Supabase production. Do not use a `VITE_` credential. No production credential/settings changes were made by this implementation.
 
-The spend guard reserves a conservative whole-loop estimate, settles returned token usage, and charges completed provider rounds even when a later round fails. The adapter never falls back silently to a second billed provider. Revert `ASK_AI_PROVIDER` to the existing default to return to Claude without removing reporting tools.
+The spend guard reserves a whole-loop estimate, settles returned token usage, and charges completed provider rounds even when a later round fails. The adapter never falls back silently to a second billed provider.
 
 ## Verification
 

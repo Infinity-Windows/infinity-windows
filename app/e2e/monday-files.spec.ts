@@ -136,7 +136,7 @@ function routeIncoming(page: Page): { patched: Record<string, unknown>[] } {
 test("the Build form lists the Monday files with the right slot already chosen", async ({
   page,
 }) => {
-  await useSupabaseFixtures(page, { role: "foreman" });
+  await useSupabaseFixtures(page, { role: "supervisor" });
   routeIncoming(page);
   routeMondaySync(page, (files) =>
     files.map((f) => ({
@@ -178,7 +178,7 @@ test("the Build form lists the Monday files with the right slot already chosen",
 test("building the job pulls the files that stayed ticked, in the slots the office chose", async ({
   page,
 }) => {
-  await useSupabaseFixtures(page, { role: "foreman" });
+  await useSupabaseFixtures(page, { role: "supervisor" });
   const { patched } = routeIncoming(page);
   const { calls } = routeMondaySync(page, (files) =>
     files.map((f) => ({
@@ -226,7 +226,7 @@ test("building the job pulls the files that stayed ticked, in the slots the offi
 });
 
 test("a file that will not come across never undoes the job", async ({ page }) => {
-  await useSupabaseFixtures(page, { role: "foreman" });
+  await useSupabaseFixtures(page, { role: "supervisor" });
   const { patched } = routeIncoming(page);
   routeMondaySync(page, (files) =>
     files.map((f, i) => ({
@@ -258,7 +258,7 @@ test("a file that will not come across never undoes the job", async ({ page }) =
 
 test("the Plans page offers only what Monday has and the job does not", async ({ page }) => {
   const job = jobFixtures()[0];
-  await useSupabaseFixtures(page, { role: "foreman" });
+  await useSupabaseFixtures(page, { role: "supervisor" });
 
   // The LP sheet is already here as a planset; the ironwork order is already
   // here as a document. Only the CU sheet is new.
@@ -341,7 +341,7 @@ test("a refusal from the server is read as the sentence the server wrote", async
   // away. That is the incident monday-sync's own header already records once,
   // and nothing in this suite exercised it because every mock here answers 200.
   const job = jobFixtures()[0];
-  await useSupabaseFixtures(page, { role: "foreman" });
+  await useSupabaseFixtures(page, { role: "supervisor" });
 
   void page.route("**/rest/v1/project_plansets**", (r) => json(r, [], 0));
   void page.route("**/rest/v1/project_documents**", (r) => json(r, [], 0));
@@ -372,7 +372,7 @@ test("a refusal from the server is read as the sentence the server wrote", async
 
 test("failed file retries beside its name and a second failure preserves the first success", async ({ page }, testInfo) => {
   const job = jobFixtures()[0];
-  await useSupabaseFixtures(page, { role: "foreman" });
+  await useSupabaseFixtures(page, { role: "supervisor" });
   let imported = false;
   let attempts = 0;
   const calls: Record<string, unknown>[] = [];
@@ -418,7 +418,7 @@ test("failed file retries beside its name and a second failure preserves the fir
 
 test("network failure gives a reconnect instruction and an already-present retry is a success", async ({ page }) => {
   const job = jobFixtures()[0];
-  await useSupabaseFixtures(page, { role: "foreman" });
+  await useSupabaseFixtures(page, { role: "supervisor" });
   void page.route("**/rest/v1/project_plansets**", (r) => json(r, [], 0));
   void page.route("**/rest/v1/project_documents**", (r) => json(r, [], 0));
   void page.route("**/rest/v1/monday_jobs**", (r) => json(r, { ...STAGED_ROW, project_id: job.projectId }, 1));
@@ -441,7 +441,7 @@ test("a pending file prevents duplicate clicks and Spanish results fit a narrow 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ colorScheme: "dark" });
   const job = jobFixtures()[0];
-  await useSupabaseFixtures(page, { role: "foreman", language: "es" });
+  await useSupabaseFixtures(page, { role: "supervisor", language: "es" });
   void page.route("**/rest/v1/project_plansets**", (r) => json(r, [], 0));
   void page.route("**/rest/v1/project_documents**", (r) => json(r, [], 0));
   void page.route("**/rest/v1/monday_jobs**", (r) => json(r, { ...STAGED_ROW, project_id: job.projectId }, 1));
@@ -471,7 +471,7 @@ test("a pending file prevents duplicate clicks and Spanish results fit a narrow 
 
 test("a completed document import does not claim extraction and a late result cannot follow another job", async ({ page }) => {
   const [firstJob, nextJob] = jobFixtures();
-  await useSupabaseFixtures(page, { role: "foreman" });
+  await useSupabaseFixtures(page, { role: "supervisor" });
   void page.route("**/rest/v1/project_plansets**", (r) => json(r, [], 0));
   void page.route("**/rest/v1/project_documents**", (r) => json(r, [], 0));
   void page.route("**/rest/v1/monday_jobs**", (r) => {

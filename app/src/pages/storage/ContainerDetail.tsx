@@ -619,9 +619,9 @@ export function ContainerDetail() {
         >
           {checkin ? "Done checking in" : "Check in packages"}
         </button>
-        <button className="button-like" onClick={() => poster.mutate()}>
+        {lead && <button className="button-like" onClick={() => poster.mutate()}>
           Print poster
-        </button>
+        </button>}
         {/* The building never moves — no button, matching the server's refusal. */}
         {containerKind(container) !== "building" && (
           <button className="button-like" onClick={() => setMoving((v) => !v)}>
@@ -631,9 +631,10 @@ export function ContainerDetail() {
         <button className="button-like" onClick={() => setEditing(true)}>
           Edit
         </button>
-        <button className="button-like" onClick={() => setArchiving((v) => !v)}>
+        {/* Foremen and up since 2026-12-04; save_storage_container refuses an installer. */}
+        {lead && <button className="button-like" onClick={() => setArchiving((v) => !v)}>
           {archiving ? "Cancel archive" : "Archive container"}
-        </button>
+        </button>}
       </div>
 
       {archiving && (

@@ -85,6 +85,10 @@ export interface ReplyEvidence {
   artifacts?: unknown[] | null;
   /** The reply filled a draft on the phone (daily log, lesson write-up). */
   draftApplied?: boolean;
+  /** Proof lines the server built from a save it made itself (a job's Plan). */
+  saved?: string[] | null;
+  /** Daily-log words the server did not record (no saved message behind them). */
+  dailyNotRecorded?: boolean;
 }
 
 /**
@@ -93,6 +97,23 @@ export interface ReplyEvidence {
  * proof: it is kept for the conversation, not saved to the job.
  */
 export function needsNothingSavedNotice(reply: ReplyEvidence): boolean {
-  if (reply.receipts?.length || reply.artifacts?.length || reply.draftApplied) return false;
+  if (reply.receipts?.length || reply.artifacts?.length || reply.draftApplied || reply.saved?.length) return false;
   return soundsDone(reply.text);
+}
+
+/**
+ * The ONE status line under a reply (Matthew, 2026-12-05: one proof system,
+ * not a notice per feature). Saved when the server sent proof of a save it
+ * made itself; Nothing changed when words were not recorded or the reply only
+ * sounds done. Receipt cards carry the same three words for their own action,
+ * so a reply with cards gets no second line unless the server sent one.
+ */
+export type ReplyStatus =
+  | { kind: "saved_in_forge"; lines: string[] }
+  | { kind: "nothing_changed"; why: "daily_not_recorded" | "unproven" };
+
+export function replyStatus(reply: ReplyEvidence): ReplyStatus | null {
+  if (reply.saved?.length) return { kind: "saved_in_forge", lines: reply.saved };
+  if (reply.dailyNotRecorded) return { kind: "nothing_changed", why: "daily_not_recorded" };
+  return needsNothingSavedNotice(reply) ? { kind: "nothing_changed", why: "unproven" } : null;
 }

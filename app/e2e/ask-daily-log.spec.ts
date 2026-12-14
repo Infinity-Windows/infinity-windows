@@ -61,7 +61,7 @@ test("an installer's entry is added under Frank's and Ben's, never over them, an
   const card = page.locator(".ai-log-card");
   await expect(card.getByRole("textbox", { name: "Work completed" })).toHaveValue("Set six frames on the east wall");
   await expect(card.getByRole("textbox", { name: "People involved" })).toHaveValue("Ben");
-  await expect(page.locator(".field-nothing-saved")).toHaveCount(0);
+  await expect(page.locator(".field-reply-status.field-status-nothing_changed")).toHaveCount(0);
 
   // The job is the person's tap.
   await card.getByRole("button", { name: "Choose a job" }).click();

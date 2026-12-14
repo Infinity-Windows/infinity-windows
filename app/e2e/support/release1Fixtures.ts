@@ -1,6 +1,6 @@
 // The morning a Release 1 spec walks through, replayed from hand-built rows.
 //
-// Shared by the new-design, Work, Start day, Schedule and Prep time specs so
+// Shared by the new-design, Work, Schedule and clock specs so
 // they agree on the one geometry that matters: today's published job is
 // OAKRIDGE, yesterday's punch was BLACK22, a talk exists for today, and
 // whether it is signed and whether the paid-time rule is on are the two
@@ -257,21 +257,4 @@ export async function morningFixtures(page: Page, opts: MorningOptions = {}): Pr
     return json(r, null, null);
   });
   return world;
-}
-
-/** Sign the talk card on screen: pledge, typed name, a stroke, the button. */
-export async function signTalk(page: Page, scope = page.locator("body")) {
-  await scope.getByText("I read and understood today's talk").scrollIntoViewIfNeeded();
-  await scope.getByText("I read and understood today's talk").click();
-  await scope.getByPlaceholder("Full name").fill("E2E Fixture");
-  const pad = scope.locator("canvas.sig-canvas");
-  // A 667px phone: the pad is below the fold, and mouse events aimed past
-  // the viewport's edge land on nothing.
-  await pad.scrollIntoViewIfNeeded();
-  const box = (await pad.boundingBox())!;
-  await page.mouse.move(box.x + 20, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2 + 10, { steps: 8 });
-  await page.mouse.up();
-  await scope.getByRole("button", { name: "Sign today's talk" }).click();
 }

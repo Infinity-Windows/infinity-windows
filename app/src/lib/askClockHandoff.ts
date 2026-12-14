@@ -1,24 +1,19 @@
-import { isUuid, type SetupDraft } from "../../../supabase/functions/_shared/fieldTools";
+import { isUuid } from "../../../supabase/functions/_shared/fieldTools";
 import type { FieldReceipt } from "./fieldAsk";
 import type { ClockInPick, TimeShift } from "./timeclock";
 import { shiftGuard } from "./shiftGuard";
 
 /** A waiting Ask receipt can guide the person to the right clock screen.
- * The receipt's job ID is server-issued; the draft supplies display text only. */
+ * The receipt's job ID is server-issued. */
 export interface AskClockHandoff {
   reason: "needs_clock" | "wrong_job";
   projectId: string | null;
   jobName: string | null;
 }
 
-export function askClockHandoff(receipt: FieldReceipt, draft?: SetupDraft | null): AskClockHandoff | null {
+export function askClockHandoff(receipt: FieldReceipt): AskClockHandoff | null {
   if (receipt.status !== "needs_choice" || (receipt.reason !== "needs_clock" && receipt.reason !== "wrong_job")) return null;
-  const projectId = isUuid(receipt.project_id) ? receipt.project_id.toLowerCase() : null;
-  const job = draft?.job;
-  const jobName = projectId && job?.project_id?.toLowerCase() === projectId && typeof job.name === "string"
-    ? job.name.trim().slice(0, 80) || null
-    : null;
-  return { reason: receipt.reason, projectId, jobName };
+  return { reason: receipt.reason, projectId: isUuid(receipt.project_id) ? receipt.project_id.toLowerCase() : null, jobName: null };
 }
 
 export function askClockPick(handoff: AskClockHandoff): ClockInPick {

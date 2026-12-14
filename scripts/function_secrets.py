@@ -28,6 +28,8 @@ the sources instead:
      that function: the author is feature-detecting, so absence degrades instead
      of breaking. `ask` does this for OPENAI_API_KEY — its RAG step is optional
      and it answers from live data without it.
+     The guard counts in whichever module imports the helper that reaches VAR:
+     the function's index.ts, or a module it imports (ask/core.ts).
   5. The same guard inside a SHARED module a function imports registers VAR as
      optional for that function too. A helper every function wraps itself in —
      _shared/sentry.ts and its SENTRY_DSN — is feature-detecting on behalf of
@@ -89,6 +91,8 @@ FEATURE_NAMES = {
     'ask': 'Ask Forge',
     'hex-portal': 'reviewed Hex-Portal learning',
     'hex-portal-review': 'sending approved lessons to Hex-Portal',
+    'phone-link': 'linking a phone for texting Forge',
+    'sms-inbound': 'texting Forge',
     'extract-placement': 'placing windows on the plan',
     'extract-receipt': 'reading receipts',
     'review-cad-opening': 'matching openings to drawings',
@@ -341,7 +345,13 @@ def _imported_vars(entry: str, module: Module, seen: set[str]) -> set[str]:
             if not name:
                 continue
             for var in dep.vars_for_export(name):
-                if var in dep.required_vars():
+                # Rule 4, wherever the import is: the module that pulls the
+                # helper in is the one that feature-detects around it. `ask`
+                # keeps its OPENAI_API_KEY guard in ask/core.ts since the
+                # assistant moved there for R2's second door (2026-12-04),
+                # and a door that only imports the core must not be told it
+                # needs a key the core copes without.
+                if var in dep.required_vars() and var not in module.guarded:
                     out.add(var)
         out |= _imported_vars(target, dep, seen)
     return out

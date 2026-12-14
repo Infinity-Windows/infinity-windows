@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Project } from "../../lib/types";
 import { useT } from "../../lib/i18n";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
-import { isForemanPlus } from "../../lib/install/types";
+import { isSupervisorPlus } from "../../lib/install/types";
 import { addDays, timecardRange } from "../../lib/timeclock";
 import { dateFieldValue } from "../../lib/timeReportFilters";
 import { TimeEntryExportDialog } from "./TimeEntryExportDialog";
@@ -12,7 +12,9 @@ export function JobTimecardExport({ project, compact = false }: { project: Proje
   const t = useT();
   const { effectiveRole } = useEffectiveRole();
   const [open, setOpen] = useState(false);
-  if (!isForemanPlus(effectiveRole)) return null;
+  // Supervisors and up since 2026-12-04 (owner's capability map). A screen
+  // rule only: time records are still readable by the crew in the database.
+  if (!isSupervisorPlus(effectiveRole)) return null;
   const period = timecardRange("pay", new Date());
   const completed = project.status === "completed";
   return <section className={`${compact ? "" : "detail-card "}job-timecard-export${completed ? " job-billing-reminder" : ""}`}>

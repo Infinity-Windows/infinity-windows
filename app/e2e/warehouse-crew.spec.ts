@@ -193,8 +193,9 @@ test("an installer sees the yard and the counts", async ({ page }) => {
     ).toHaveCount(1);
   }
 
-  // And the tools that came with the section.
-  await expect(page.getByRole("button", { name: "New container" })).toBeVisible();
+  // And the tools that came with the section. Adding a container went back
+  // to foremen on 2026-12-04; the blank stickers stayed with everyone.
+  await expect(page.getByRole("button", { name: "New container" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Print blank stickers" })).toBeVisible();
 });
 

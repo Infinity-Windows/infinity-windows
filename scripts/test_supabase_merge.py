@@ -212,7 +212,7 @@ class TestSchemaParsing(unittest.TestCase):
         # frozen accounting/provenance, plus reserved reminder claims.
         # +4: the job plan, its done marks and lead changes, and unit edit history.
         # +3: job scopes, each person's read stamp, and the units a scope flags.
-        self.assertEqual(len(SCHEMA.tables), 220)
+        self.assertEqual(len(SCHEMA.tables), 222)
         for expected in ("window_types", "windows", "profiles", "project_openings"):
             self.assertIn(expected, SCHEMA)
 

@@ -2,7 +2,7 @@
 // the stylesheet the new screens are built from: buttons at least 48px
 // (56px for the primary action), text at least 16px, nothing by colour
 // alone, one-thumb use. Playwright measures the RENDERED screens for the
-// same rule (e2e/new-design-work.spec.ts); this test reads the numbers at
+// same rule (e2e/schedule-offline.spec.ts); this test reads the numbers at
 // their source so a stray "font-size: 13px" fails in seven seconds rather
 // than in a browser run.
 
@@ -39,7 +39,7 @@ describe("the crew screen rule, read off work.css (K-X4)", () => {
 
   it("every tap target is at least 48px tall", () => {
     const targets = all.filter((b) =>
-      /\.ws-(btn|chip|list-item|headsup|link|search|check|input|textarea)\b/.test(b.selector) &&
+      /\.ws-(btn|chip|headsup|link|check|textarea)\b/.test(b.selector) &&
       !b.selector.includes("--primary") && !b.selector.includes("--inline") && !b.selector.includes("--ghost") &&
       !b.selector.includes(":disabled") && !b.selector.includes(":hover"),
     );
@@ -50,7 +50,7 @@ describe("the crew screen rule, read off work.css (K-X4)", () => {
       expect(h, `${b.selector} min-height`).toBeGreaterThanOrEqual(48);
     }
     // The base button and chip MUST declare it, not inherit it.
-    for (const sel of [".ws-btn", ".ws-chip", ".ws-headsup", ".ws-list-item"]) {
+    for (const sel of [".ws-btn", ".ws-chip", ".ws-headsup"]) {
       const b = all.find((x) => x.selector === sel);
       expect(b, sel).toBeDefined();
       expect(px(b!.body, "min-height"), `${sel} declares min-height`).toBeGreaterThanOrEqual(48);
@@ -76,15 +76,10 @@ describe("the crew screen rule, read off work.css (K-X4)", () => {
   });
 
   it("nothing means something by colour alone — every state that recolours also carries a word or a border", () => {
-    // The Changed tag and the locked line are words; the break dot sits
-    // beside the words "On break"; the finish state changes a border AND
-    // the label. This pins the ones that could quietly become colour-only.
+    // The Changed tag is a word in a border, never a tint alone. This pins
+    // the one that could quietly become colour-only.
     const changed = all.find((b) => b.selector === ".ws-tag--changed");
     expect(changed!.body).toMatch(/border-color/);
-    const finish = all.find((b) => b.selector === ".ws-clock--finish");
-    expect(finish!.body).toMatch(/border-color/);
-    const locked = all.find((b) => b.selector === ".ws-locked");
-    expect(px(locked!.body, "font-size")).toBeGreaterThanOrEqual(16);
   });
 
   it("works at phone width: the layout is a single column with a 16px gutter and no fixed pixel widths", () => {

@@ -217,7 +217,7 @@ Deno.serve(withSentry("summarize-learning-video", async (req) => {
         );
       }
 
-      // Feature-detect, degrade, never break — the ask/index.ts pattern
+      // Feature-detect, degrade, never break — the ask/core.ts pattern
       // (`if (Deno.env.get("OPENAI_API_KEY")) { ... }`), which is also what
       // keeps OPENAI_API_KEY OPTIONAL rather than required for this
       // function in the secrets census: scripts/function_secrets.py demotes

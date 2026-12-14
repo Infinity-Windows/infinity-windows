@@ -115,3 +115,13 @@ verify_jwt = true
 
 [functions.hex-portal-review]
 verify_jwt = true
+
+[functions.phone-link]
+verify_jwt = true
+
+[functions.sms-inbound]
+# A texting provider's webhook (Twilio; Telnyx also supported) carries no Supabase login. The
+# credential is the provider's signature over the raw body, checked inside the
+# function before anything is read. R2's text door; not deployed until the
+# number is approved (2026-12-04).
+verify_jwt = false

@@ -125,6 +125,10 @@ test("a photo taken with no signal is counted everywhere, and sends exactly once
   expect(net.rows[0].client_id).toBe(clientId);
 });
 
+// Failed once on GitHub (2026-12-09) and passed every run since: the old
+// store's deletion can lag the pill. Two retries, for this test only.
+test.describe("the retired upload queue", () => {
+test.describe.configure({ retries: 2 });
 test("a photo left in the retired upload queue is moved on the next start and sent exactly once", async ({
   page,
 }) => {
@@ -219,6 +223,7 @@ test("a photo left in the retired upload queue is moved on the next start and se
   await page.reload();
   await expect(pillText(page)).toHaveText("All synced");
   expect(net.rows).toHaveLength(1);
+});
 });
 
 test("the pill opens the same place whatever is queued, and a refused work change is listed there", async ({

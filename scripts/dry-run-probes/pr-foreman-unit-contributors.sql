@@ -11,9 +11,8 @@
 -- WRITE below uses v_foreman and v_installer together (both QA/test), and
 -- v_installer2 (real) is used only as a READER, to prove the opposite side
 -- of the partition rule (a real, non-supervisor person must not see a test
--- job's contributor summary). The two-actual-installers case the compact
--- panel is built for is covered locally (UnitContributors.test.tsx), where
--- a second QA installer identity is not required to prove the RPC contract.
+-- job's contributor summary). The panel this was built for was removed
+-- 2026-12-04 (nobody used it); the RPCs remain, so the probe does too.
 do $$
 declare
   v_foreman uuid;

@@ -5,7 +5,6 @@ import type { TimeShift } from "./timeclock";
 
 const JOB = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
-const draft = { job: { project_id: JOB, name: "Black Desert", location: null }, unit: null };
 const waiting = (reason: "wrong_job" | "needs_clock", project_id: string | undefined = JOB): FieldReceipt => ({
   action_id: "a", action: "start_unit", status: "needs_choice", reason, project_id,
 });
@@ -18,22 +17,20 @@ const shift = (project_id = OTHER, break_started_at: string | null = null): Time
 });
 
 describe("Ask guided clock handoff", () => {
-  it("uses the receipt job ID and matches display text only to that ID", () => {
-    const handoff = askClockHandoff(waiting("wrong_job"), draft)!;
-    expect(handoff).toEqual({ reason: "wrong_job", projectId: JOB, jobName: "Black Desert" });
-    expect(askClockLabel(handoff, false)).toBe("Switch to Black Desert");
-    expect(askClockLabel(handoff, true)).toBe("Cambiar a Black Desert");
+  it("uses the receipt job ID", () => {
+    const handoff = askClockHandoff(waiting("wrong_job"))!;
+    expect(handoff).toEqual({ reason: "wrong_job", projectId: JOB, jobName: null });
+    expect(askClockLabel(handoff, false)).toBe("Switch job");
     expect(askClockPick(handoff)).toEqual({ projectId: JOB, costCodeId: null, note: null, mode: null, returnToAsk: true });
-    expect(askClockHandoff(waiting("wrong_job"), { job: { ...draft.job!, project_id: OTHER }, unit: null })?.jobName).toBeNull();
   });
 
   it("opens the normal clock for an invalid or absent target and ignores finished receipts", () => {
-    expect(askClockHandoff(waiting("needs_clock", "not-a-job"), draft)).toEqual({ reason: "needs_clock", projectId: null, jobName: null });
-    expect(askClockHandoff({ ...waiting("wrong_job"), status: "done" }, draft)).toBeNull();
+    expect(askClockHandoff(waiting("needs_clock", "not-a-job"))).toEqual({ reason: "needs_clock", projectId: null, jobName: null });
+    expect(askClockHandoff({ ...waiting("wrong_job"), status: "done" })).toBeNull();
   });
 
   it("opens on the switch confirmation only for a safe different-job handoff", () => {
-    const pick = askClockPick(askClockHandoff(waiting("wrong_job"), draft)!);
+    const pick = askClockPick(askClockHandoff(waiting("wrong_job"))!);
     expect(askClockEntryMode(shift(), pick)).toBe("switch");
     expect(askClockEntryMode(shift(), { ...pick, returnToAsk: false, switchToProject: true })).toBe("switch");
     expect(askClockEntryMode(shift(), { ...pick, returnToAsk: false })).toBe("main");

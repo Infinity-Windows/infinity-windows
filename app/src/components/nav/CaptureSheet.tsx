@@ -28,7 +28,6 @@ import {
   FolderOpen,
   NotebookPen,
   Receipt,
-  ScanLine,
   Search,
   X,
 } from "lucide-react";
@@ -71,7 +70,7 @@ interface CaptureSheetProps {
 /** Which flow is on screen instead of the tile grid. */
 type Flow = "photo" | "receipt" | "dailyLog" | "problem" | "photoDone" | null;
 
-type TileKey = "photo" | "receipt" | "daily-log" | "problem" | "gallery" | "scan";
+type TileKey = "photo" | "receipt" | "daily-log" | "problem" | "gallery";
 
 interface CaptureTile {
   key: TileKey;
@@ -144,13 +143,8 @@ const TILES: CaptureTile[] = [
     Icon: FolderOpen,
     job: "none",
   },
-  {
-    key: "scan",
-    labelKey: "capture.tile.scan",
-    hintKey: "capture.tile.scanHint",
-    Icon: ScanLine,
-    job: "none",
-  },
+  // The Scan tile is retired with QR codes (owner's feature review,
+  // 2026-12-02). /scan still opens for a bookmark.
 ];
 
 /** A job offered as a chip, with the reason it is being offered. */
@@ -315,11 +309,7 @@ export function CaptureSheet({ open, onClose, role }: CaptureSheetProps) {
     if (key === "receipt") return setFlow("receipt");
     if (key === "daily-log") return setFlow("dailyLog");
     if (key === "problem") return setFlow("problem");
-    if (key === "gallery") {
-      navigate(pid ? `/photos?project=${pid}` : "/photos");
-      return onClose();
-    }
-    navigate("/scan");
+    navigate(pid ? `/photos?project=${pid}` : "/photos");
     onClose();
   };
 

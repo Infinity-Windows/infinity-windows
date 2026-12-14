@@ -600,15 +600,22 @@ describe("stalled export cancellation", () => {
   it("refunds failed partial chunks so another worker can use that capacity", async () => {
     let put!: (chunk: Uint8Array) => void;
     let fail!: (error: Error) => void;
+    let arrive!: () => void;
     onFetch = url => {
       if (url.includes("partial")) return new Response(new ReadableStream<Uint8Array>({
         start(controller) { put = chunk => controller.enqueue(chunk); fail = error => controller.error(error); },
       }));
-      return new Promise(resolve => setTimeout(() => resolve(bytes(8)), 15));
+      // The other photo arrives only when the test lets it, after the partial
+      // one has failed. It used to arrive on a 15 ms timer, racing two 2 ms
+      // waits below; on Windows those waits take 15 ms or more each, so it
+      // arrived first, found no room and failed as too large.
+      return new Promise(resolve => { arrive = () => resolve(bytes(8)); });
     };
     const pending = prepareMediaExport([item({ id: "partial", storagePath: "install-media/photos/partial.jpg" }), item({ id: "other" })], undefined, { maxBytes: 10 });
-    await new Promise(resolve => setTimeout(resolve, 2)); put(new Uint8Array(6));
+    await vi.waitFor(() => { expect(put).toBeTypeOf("function"); expect(arrive).toBeTypeOf("function"); });
+    put(new Uint8Array(6));
     await new Promise(resolve => setTimeout(resolve, 2)); fail(new Error("transport failed"));
+    await new Promise(resolve => setTimeout(resolve, 2)); arrive();
     const result = await pending;
     expect(result.failed.map(f => f.id)).toEqual(["partial"]);
     expect(result.files.map(f => [f.name, f.size])).toEqual([["photo_2026-10-06_other.jpg", 8]]);

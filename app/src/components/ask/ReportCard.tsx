@@ -16,9 +16,11 @@ export function ReportCard({artifact}:{artifact:AskArtifact}) {
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   if(artifact.kind==='job_summary') {
     const done=artifact.stages.filter(s=>s.completed).length;
+    // An installer's card: their own hours on the job, no crew totals or targets.
+    const own=artifact.accessScope==='self';
     return <section className="ask-report" aria-label={t('ask.report.jobSummary')}>
       <div className="ask-report-heading"><FileText size={20}/><div><span className="ask-report-kicker">{t('ask.report.jobSummary')}</span><h2>{artifact.project.job_code} · {artifact.project.name}</h2></div></div>
-      <div className="ask-report-metrics"><div><strong>{artifact.labor.recordedHours.toFixed(2)}h</strong><span>{t('ask.report.recorded')}</span></div><div><strong>{artifact.targets?.projected_hours != null ? `${artifact.targets.projected_hours}h` : '—'}</strong><span>{t('ask.report.projected')}</span></div><div><strong>{artifact.targets?.goal_hours != null ? `${artifact.targets.goal_hours}h` : '—'}</strong><span>{t('ask.report.goal')}</span></div></div>
+      <div className="ask-report-metrics"><div><strong>{artifact.labor.recordedHours.toFixed(2)}h</strong><span>{t(own?'ask.report.yourHours':'ask.report.recorded')}</span></div>{!own&&<><div><strong>{artifact.targets?.projected_hours != null ? `${artifact.targets.projected_hours}h` : '—'}</strong><span>{t('ask.report.projected')}</span></div><div><strong>{artifact.targets?.goal_hours != null ? `${artifact.targets.goal_hours}h` : '—'}</strong><span>{t('ask.report.goal')}</span></div></>}</div>
       <p>{artifact.project.status} · {done} / {JOB_STAGES.length} {t('ask.report.stages')}</p>
       <div className="ask-report-stages">{JOB_STAGES.map(([key,label])=><span key={key} data-complete={artifact.stages.some(s=>s.stage_key===key&&s.completed)}>{artifact.stages.some(s=>s.stage_key===key&&s.completed)?'✓ ':''}{label}</span>)}</div>
       {artifact.logs.length>0&&<details><summary>{t('ask.report.recentLogs')}</summary>{artifact.logs.map(log=><div className="ask-report-log" key={log.id}><strong>{log.log_date} · {log.headline}</strong><p>{log.notes}</p></div>)}</details>}

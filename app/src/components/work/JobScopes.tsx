@@ -30,6 +30,7 @@ export function JobScopes({ projectId, profileId: person, es }: { projectId: str
   const remove = useMutation({ mutationFn: removeJobScope, onSuccess: () => { setRemoving(undefined); return refresh(); } });
 
   const list = scopes.data ?? [];
+  const flagged = new Set(list.flatMap(scope => scope.unit_ids)).size;
   // A flag names its units, so the list reads "Units 1-16, 1-17" beside the reason.
   const openings = useQuery({ queryKey: ["openings", projectId], queryFn: () => listOpenings(projectId), enabled: open && list.some(scope => scope.unit_ids.length > 0) });
   const unitCodes = (ids: string[]) => ids.flatMap(id => openings.data?.find(opening => opening.id === id)?.opening_code ?? [])
@@ -50,11 +51,15 @@ export function JobScopes({ projectId, profileId: person, es }: { projectId: str
   const isNew = (scope: (typeof list)[number]) => newSince !== undefined && scope.created_by !== profileId && (!newSince || scope.created_at > newSince);
   return <>
     <button type="button" className="ws-scopes-open" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      <Megaphone size={16} aria-hidden="true" />{text("Job scopes", "Alcances de la obra")}
-      {unread > 0 && <b aria-label={text(`${unread} unread`, `${unread} sin leer`)}>{unread}</b>}
+      <span className="ws-scopes-icon">
+        <Megaphone size={22} aria-hidden="true" />
+        {unread > 0 && <b aria-label={text(`${unread} unread`, `${unread} sin leer`)}>{unread}</b>}
+      </span>
+      {text("Job scopes", "Alcances de la obra")}
     </button>
     {open && <section className="ws-scopes" aria-label={text("Job scopes", "Alcances de la obra")}>
       <header><h3>{text("Job scopes", "Alcances de la obra")}</h3>
+        {flagged > 0 && <span className="ws-scopes-flags" aria-label={text(`Flagged units: ${flagged}`, `Unidades marcadas: ${flagged}`)}><Flag size={14} aria-hidden="true" />{flagged}</span>}
         <button type="button" onClick={() => setOpen(false)} aria-label={text("Close", "Cerrar")}><X size={18} aria-hidden="true" /></button></header>
       {scopes.isError && <p role="alert">{formatApiError(scopes.error)}</p>}
       {!list.length && scopes.isSuccess && <p>{text("No scopes on this job yet.", "Aún no hay alcances en esta obra.")}</p>}

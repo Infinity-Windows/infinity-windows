@@ -7,17 +7,19 @@
 import { describe, expect, it } from "vitest";
 import {
   AI_BOUNDARY, ASK_CAPABILITIES, allActionsForRank, askToolNames, capabilityPromptBlock, cardLabel, cardsForRank,
-  registeredToolNames, ROLE_CARDS, toolDefsFor,
+  registeredToolNames, ROLE_CARDS, textModeFor, textPromptBlock, toolDefsFor,
 } from "../../../supabase/functions/_shared/askCapabilities";
 import { FIELD_TOOLS } from "../../../supabase/functions/_shared/fieldTools";
 import { LEARNING_TOOLS } from "../../../supabase/functions/_shared/learningTools";
 import { SCHEDULING_TOOLS } from "../../../supabase/functions/_shared/schedulingTools";
 import { REPORTING_TOOLS } from "../../../supabase/functions/_shared/askReporting";
 import { DAILY_LOG_TOOLS } from "../../../supabase/functions/_shared/aiDailyLog";
-import { OFFER_CLOCK_BUTTON_TOOL } from "../../../supabase/functions/_shared/clockButtons";
+import { clockButtonExecutor, newClockButtonState, OFFER_CLOCK_BUTTON_TOOL, OFFER_CLOCK_BUTTON_TOOL_NAME } from "../../../supabase/functions/_shared/clockButtons";
 import { OFFER_NAVIGATION_TOOL } from "../../../supabase/functions/_shared/askNavigation";
+import { UNIT_DETAILS_TOOL } from "../../../supabase/functions/_shared/unitPlan";
+import { PLAN_TOOLS } from "../../../supabase/functions/_shared/planWork";
 
-const ALL_DEFS = [...SCHEDULING_TOOLS, ...REPORTING_TOOLS, ...FIELD_TOOLS, ...LEARNING_TOOLS, ...DAILY_LOG_TOOLS, OFFER_CLOCK_BUTTON_TOOL, OFFER_NAVIGATION_TOOL];
+const ALL_DEFS = [...SCHEDULING_TOOLS, ...REPORTING_TOOLS, ...FIELD_TOOLS, ...LEARNING_TOOLS, ...DAILY_LOG_TOOLS, OFFER_CLOCK_BUTTON_TOOL, OFFER_NAVIGATION_TOOL, UNIT_DETAILS_TOOL, ...PLAN_TOOLS];
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
 
 describe("the capability registry is the one list", () => {
@@ -75,17 +77,17 @@ describe("the capability registry is the one list", () => {
 });
 
 describe("action cards per role (K2.2)", () => {
-  it("installer: Build a unit · Daily log · My hours — Take supplies is absent until Release 4", () => {
+  it("installer: Start work on a unit · Daily log · My hours — Take supplies is absent until Release 4", () => {
     expect(ROLE_CARDS[0]).toEqual(["build_unit", "daily_log", "take_supplies", "my_hours"]);
     expect(ids(cardsForRank(0))).toEqual(["build_unit", "daily_log", "my_hours"]);
   });
-  it("foreman: Build a unit · Daily log — Crew status and Units completed are absent until Release 3", () => {
+  it("foremen can check crew status without scheduling access", () => {
     expect(ROLE_CARDS[1]).toEqual(["crew_status", "build_unit", "daily_log", "units_completed"]);
-    expect(ids(cardsForRank(1))).toEqual(["build_unit", "daily_log"]);
+    expect(ids(cardsForRank(1))).toEqual(["crew_status", "build_unit", "daily_log"]);
   });
-  it("supervisor and owner: Plan the schedule · Job summary · Hours report — Crew status absent until Release 3", () => {
-    expect(ids(cardsForRank(2))).toEqual(["plan_schedule", "job_summary", "hours_report"]);
-    expect(ids(cardsForRank(3))).toEqual(["plan_schedule", "job_summary", "hours_report"]);
+  it("supervisors and owners can check the crew and draft assignments", () => {
+    expect(ids(cardsForRank(2))).toEqual(["crew_status", "plan_schedule", "job_summary", "hours_report"]);
+    expect(ids(cardsForRank(3))).toEqual(["crew_status", "plan_schedule", "job_summary", "hours_report"]);
     expect(ids(cardsForRank(9))).toEqual(ids(cardsForRank(3)));
   });
   it("a running unit puts Finish unit N first, for every role", () => {
@@ -112,7 +114,6 @@ describe("All actions (K2.1)", () => {
   });
   it("never lists an action above the person's role", () => {
     expect(ids(allActionsForRank(0).map((r) => r.capability))).not.toContain("plan_schedule");
-    expect(ids(allActionsForRank(0).map((r) => r.capability))).not.toContain("record_crew_work");
     expect(ids(allActionsForRank(1).map((r) => r.capability))).toContain("crew_status");
     expect(ids(allActionsForRank(2).map((r) => r.capability))).toContain("plan_schedule");
   });
@@ -137,7 +138,7 @@ describe("the model's tool list derives from the registry", () => {
     expect(plain).not.toContain("save_field_unit");
     expect(plain).not.toContain("record_daily_log_answers");
     const field = askToolNames({ field: true, dailyLog: false });
-    expect(field).toEqual(expect.arrayContaining(["get_field_context", "save_field_unit", "stop_my_work", "prepare_learning_draft", "record_crew_work"]));
+    expect(field).toEqual(expect.arrayContaining(["get_field_context", "start_my_activity", "save_field_unit", "stop_my_work", "prepare_learning_draft"]));
     expect(field).not.toContain("record_daily_log_answers");
     expect(askToolNames({ field: true, dailyLog: true })).toContain("record_daily_log_answers");
     // A draft with no field request has no evidence row: no tool.
@@ -147,25 +148,79 @@ describe("the model's tool list derives from the registry", () => {
   it("tells the model what the person can do, what is not in Ask yet, and what it never does", () => {
     const installer = capabilityPromptBlock(0);
     expect(installer).toContain("(installer)");
+    expect(installer).toContain("schedule is unavailable");
+    expect(installer).toContain("No substitute answers");
+    expect(installer).not.toContain("offer what you can do");
+    expect(textPromptBlock(1)).toContain("Answer only the detail requested");
     expect(installer).toContain("Take supplies → the Supplies screen");
-    expect(installer).toContain("Plan the schedule — supervisor and above");
+    // No refusal names a role, and a refused tool is never offered (2026-12-05).
+    expect(installer).toMatch(/NOT AVAILABLE TO THIS PERSON[^\n]*\n(- [^\n]+\n)*- Plan the schedule\n/);
+    expect(installer).not.toMatch(/supervisor and above|foreman and above/);
+    // The old voice-setup tools are offered to nobody (2026-12-06).
+    for (const gone of ["create_field_job", "record_setup_answers", "start_unit_work", "start_idle_time", "release_unit_claim", "record_crew_work"]) expect(askToolNames({ field: true, dailyLog: false, rank: 3 })).not.toContain(gone);
+    expect(askToolNames({ field: true, dailyLog: false, rank: 1 })).not.toContain("get_scheduling_picture");
+    expect(askToolNames({ field: true, dailyLog: false, rank: 2 })).toContain("get_scheduling_picture");
     expect(installer).toContain("NEVER, whatever is asked");
     expect(installer).toContain("Only a tool result proves a change");
     expect(installer).toContain("Answer in the language of THIS message");
     const owner = capabilityPromptBlock(3);
-    expect(owner).not.toContain("NOT FOR THIS ROLE");
-    expect(owner).toContain("Crew status → the Team timecards screen");
+    expect(owner).not.toContain("NOT AVAILABLE TO THIS PERSON");
+    expect(owner).not.toContain("Crew status → the Team timecards screen");
+    expect(owner).toContain("get_crew_status");
     // Screen-only (K2.8): named under its own heading, with no release promised.
     expect(owner).toContain("ON A SCREEN, NEVER IN ASK");
     expect(owner).toContain("- Review AI drafts → the Scheduling screen\n");
     expect(owner).not.toMatch(/Review AI drafts → the Scheduling screen \(Ask learns/);
     expect(installer).not.toContain("ON A SCREEN, NEVER IN ASK");
-    expect(installer).toContain("Review AI drafts — supervisor and above, on the Scheduling screen");
+    expect(installer).toContain("- Review AI drafts\n");
   });
 });
 
-// The boundary as source: no Ask-side module ever calls the RPCs that move a
-// clock, sign a talk, approve or publish — the tap on the phone does those.
+// R2 by text: the linked number is enough for a person's own work; only what
+// reaches other people's hours, targets or the schedule asks for a sign-in.
+describe("what a text may do (R2)", () => {
+  it("keeps anything that needs the screen, or is not live in Ask, off by text", () => {
+    for (const c of ASK_CAPABILITIES) {
+      const needsScreen = !c.live || c.screenOnly || c.receipt === "saved_on_phone" || c.receipt === "needs_choice";
+      if (needsScreen) expect(textModeFor(c.id, 3), c.id).toBe("off");
+    }
+  });
+  it("keeps labor reports and schedule changes behind text sign-in", () => {
+    expect(textModeFor("my_hours", 3)).toBe("open");
+    expect(textModeFor("job_summary", 0)).toBe("open");
+    expect(textModeFor("job_summary", 1)).toBe("sign_in");
+    expect(textModeFor("plan_schedule", 2)).toBe("sign_in");
+    expect(textModeFor("plan_schedule", 1)).toBe("not_yours");
+  });
+  it("offers the model, by text, only tools of actions open to that person: today, reading", () => {
+    expect(askToolNames({ field: false, dailyLog: false, textRank: 0 }).sort()).toEqual(["find_report_records", "get_hours_report", "get_job_day_summary", "get_job_scopes", "get_job_summary", "get_unit_details"]);
+    // Job scopes (2026-12-06): anyone reads them; only foremen and above are offered the change, and never by text.
+    expect(askToolNames({ field: false, dailyLog: false, rank: 0 })).toContain("get_job_scopes");
+    expect(askToolNames({ field: false, dailyLog: false, rank: 0 })).not.toContain("change_job_scopes");
+    expect(askToolNames({ field: false, dailyLog: false, rank: 1 })).toContain("change_job_scopes");
+    expect(askToolNames({ field: false, dailyLog: false, textRank: 3, textSignedIn: true })).not.toContain("change_job_scopes");
+    // A verified phone gets everyday crew answers without signing in.
+    expect(textModeFor("crew_status", 0)).toBe("not_yours");
+    expect(textModeFor("crew_status", 1)).toBe("open");
+    const linked = textPromptBlock(1).split("NEEDS A SIGN-IN FIRST");
+    expect(linked[0]).toContain("get_crew_status");
+    expect(linked[0]).toContain("get_job_day_summary");
+    expect(linked[1]).not.toMatch(/Crew status|daily logs|daily summaries/);
+    expect(linked[1]).toContain("Hours report");
+    expect(askToolNames({ field: false, dailyLog: false, textRank: 1 })).not.toContain("get_job_summary");
+    expect(textPromptBlock(1, { signedIn: false, link: "https://forge.example/settings?text-sign-in=1" })).toContain("NEEDS A SIGN-IN FIRST (do not attempt it; give them this link exactly");
+    expect(textPromptBlock(0)).not.toContain("NEEDS A SIGN-IN FIRST");
+    // Signed in from the app, the same foreman reaches the guarded reading.
+    expect(askToolNames({ field: false, dailyLog: false, textRank: 1, textSignedIn: true })).toContain("get_job_summary");
+    expect(textPromptBlock(1, { signedIn: true, link: null })).not.toContain("NEEDS A SIGN-IN FIRST");
+  });
+});
+
+// The boundary as source: no Ask-side module ever calls the RPCs that clock
+// anyone in or out, sign a talk, approve or publish — the phone does those.
+// Breaks are the one exception (Matthew, 2026-12-06): the Ask function starts
+// and ends the asker's OWN break through the keyed calls, so its reply knows
+// whether it worked. Only ask/core.ts may, and only those two.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,9 +239,27 @@ describe("the AI boundary, read from the Ask function's own source (K2.4)", () =
     expect(sources.length).toBeGreaterThan(8);
     for (const file of sources) {
       const text = readFileSync(file, "utf8");
-      expect(text, file).not.toMatch(/\.rpc\(\s*["'](start_break|end_break|clock_in|clock_out|queued_clock_in|complete_toolbox|toolbox_sign|approve_[a-z_]+|publish_[a-z_]+|set_shift_status)["']/);
+      if (join("ask", "core.ts") !== file.slice(-join("ask", "core.ts").length)) expect(text, file).not.toMatch(/\.rpc\(\s*["'](start_break|end_break)["']/);
+      expect(text, file).not.toMatch(/\.rpc\(\s*["'](clock_in|clock_out|queued_clock_in|complete_toolbox|toolbox_sign|approve_[a-z_]+|publish_[a-z_]+|set_shift_status)["']/);
       expect(text, file).not.toMatch(/from\(\s*["']time_shifts["']\s*\)\s*\.(insert|upsert|update|delete)/);
       expect(text, file).not.toMatch(/from\(\s*["']schedule_assignments["']\s*\)\s*\.update\([^)]*status:\s*["']published["']/);
     }
   });
+});
+
+it("a text that cannot be done by text is pointed at the app with its link", () => {
+  const block = textPromptBlock(1, { signedIn: false, link: null, app: "https://app.example" });
+  expect(block).toContain("clocking in or out");
+  expect(block).toContain("https://app.example");
+  expect(textPromptBlock(1)).not.toContain("this link exactly so one tap");
+});
+
+it("keeps the clock-in action but prompts for the talk only when needed", () => {
+  const project = { id: "11111111-1111-4111-8111-111111111111", label: "Oakridge" };
+  for (const needsTalk of [true, false]) {
+    const state = newClockButtonState();
+    const reply = clockButtonExecutor(state, needsTalk)(OFFER_CLOCK_BUTTON_TOOL_NAME, { action: "clock_in" }, project);
+    expect(state.buttons[0].project).toEqual(project);
+    expect(JSON.parse(reply.content).guidance.includes("toolbox talk")).toBe(needsTalk);
+  }
 });

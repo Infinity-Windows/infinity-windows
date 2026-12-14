@@ -188,7 +188,7 @@ const BAND = { top: REVEAL_GAP, bottom: 800 - REVEAL_GAP };
 describe("minimized stays minimized (note 2)", () => {
   it("after Hide, a recording, its reply and a typed send all leave the cards away; only Actions brings them back", async () => {
     await mount();
-    expect(cardNames()).toEqual(["Build a unit", "Daily log", "My hours", "All actions"]);
+    expect(cardNames()).toEqual(["Start work on a unit", "Daily log", "My hours", "All actions"]);
     await click(button("Hide actions"));
     expect(host!.querySelector(".ask-cards")).toBeNull();
 
@@ -205,7 +205,7 @@ describe("minimized stays minimized (note 2)", () => {
     expect(host!.querySelector(".ask-cards")).toBeNull();
 
     await click(button("Actions"));
-    expect(cardNames()).toEqual(["Build a unit", "Daily log", "My hours", "All actions"]);
+    expect(cardNames()).toEqual(["Start work on a unit", "Daily log", "My hours", "All actions"]);
   });
 
   it("a recording puts the cards away on its own, and finishing it does not bring them back", async () => {

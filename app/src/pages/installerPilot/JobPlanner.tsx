@@ -975,8 +975,11 @@ function Planner({ project, account, latestSharedPlan }: {
   function workContent(block: PlanBlock, showTitle = true): ReactNode {
     const queue = orderedUnits(block.openingIds, block.activity);
     const doneCount = queue.filter(unit => unit.done || unitState.complete(unit.id)).length;
-    const unitDetails = queue.map(({ id, label, done }) =>
-      [label, unitState.complete(id) ? "Unit complete" : done && "Activity done"].filter(Boolean).join(" · "));
+    // Material and size ride along: they are what the crew loads for (Matt, 2026-12-06).
+    const unitDetails = queue.map(({ id, label, done }) => {
+      const row = openings.data?.find(o => o.id === id);
+      return [label, row?.unit_details?.material, row && unitSizeLabel(row), unitState.complete(id) ? "Unit complete" : done && "Activity done"].filter(Boolean).join(" · ");
+    });
     function unitChip({ id, label, done }: typeof queue[number], index: number) {
       const opening = openings.data?.find(row => row.id === id);
       const mark = opening && unitSourceMark(opening);

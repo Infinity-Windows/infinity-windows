@@ -21,7 +21,7 @@ describe("isOfflineMondayError", () => {
   });
 
   it("leaves a real server refusal alone", () => {
-    expect(isOfflineMondayError("Only a foreman or above can bring files in from Monday.")).toBe(false);
+    expect(isOfflineMondayError("Only a supervisor or above can bring files in from Monday.")).toBe(false);
   });
 
   it("is false for nothing to check", () => {

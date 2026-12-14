@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  FIELD_TOOLS, buildChecklist, canonicalMaterial, completeAnswers, describeResult, fieldActivityLine, fieldCommand,
-  mergeDraft, toInches, unitFacts, type Measurement, type SetupDraft, type UnitAnswers,
+  FIELD_TOOLS, canonicalMaterial, describeResult, fieldActivityLine, fieldCommand,
+  toInches, unitFacts, type Measurement, type UnitAnswers,
 } from "../../../supabase/functions/_shared/fieldTools";
 
 const JOB = "00000000-0000-4000-8000-000000000100";
-const OTHER_JOB = "00000000-0000-4000-8000-000000000101";
-const UNIT = "00000000-0000-4000-8000-000000000400";
+
 const ft = (feet: number, spoken: string): Measurement => ({ feet, inches: null, metric_value: null, metric_unit: null, spoken });
-const answers = (over: Partial<UnitAnswers> = {}): UnitAnswers => completeAnswers(over);
+const answers = (over: Partial<UnitAnswers> = {}): UnitAnswers => ({
+  label: null, type_label: null, components: null, material: null, story: null, width: null, height: null, size_source: null, weight: null,
+  equipment_description: null, equipment_minutes: null, opening_direction: null, direction_viewpoint: null, electrical: null, access: null,
+  complexity: null, machinery: null, location_on_site: null, note: null, unknown: [], ...over,
+}) as UnitAnswers;
 
 /** Walk a JSON schema and yield every object node. */
 function* objects(node: unknown, path = "$"): Generator<[string, Record<string, unknown>]> {
@@ -85,73 +88,21 @@ describe("materials", () => {
   });
 });
 
-describe("the checklist", () => {
-  it("shows captured, said-unknown, still-needed and not-needed separately", () => {
-    const c = buildChecklist({ job: { name: "Pine Hollow", location: null }, unit: answers({ label: "7", type_label: "Fixed window", unknown: ["material"] }) });
-    const by = Object.fromEntries([...(c.job ?? []), ...(c.unit ?? [])].map((i) => [i.key, i.status]));
-    expect(by).toMatchObject({ job_name: "captured", job_location: "missing", label: "captured", type_label: "captured", material: "unknown", story: "missing", opening_direction: "not_applicable", area_source: "not_applicable" });
-  });
-  it("asks how a size was obtained once there is a size, and counts plan facts as answered", () => {
-    const c = buildChecklist({ unit: answers({ label: "8", width: ft(5, "five feet") }), saved: { plans: { type_label: "Slider 60x48", height_in: 48 } } });
-    const by = Object.fromEntries((c.unit ?? []).map((i) => [i.key, i]));
-    expect(by.area_source.status).toBe("missing");
-    expect([by.type_label.status, by.type_label.from_plans, by.height_in.from_plans]).toEqual(["captured", true, true]);
-  });
-});
-
-describe("a long guided setup", () => {
-  it("keeps early answers across more than eight messages", () => {
-    let draft: SetupDraft | null = null;
-    draft = mergeDraft(draft, { job: { name: "Pine Hollow", location: "12 Ridge Rd" }, unit: answers({ label: "4", material: "Aluminum", width: ft(6, "six feet") }) });
-    for (let i = 0; i < 12; i++) draft = mergeDraft(draft, { unit: answers(i === 5 ? { story: "2" } : {}) });
-    draft = mergeDraft(draft, { unit: answers({ label: "4", unknown: ["electrical"] }) });
-    expect(draft.job).toMatchObject({ name: "Pine Hollow", location: "12 Ridge Rd" });
-    expect(draft.unit).toMatchObject({ label: "4", material: "Aluminum", story: "2", unknown: ["electrical"] });
-    expect(draft.unit?.width?.feet).toBe(6);
-    const by = Object.fromEntries((buildChecklist(draft).unit ?? []).map((i) => [i.key, i.status]));
-    expect(by).toMatchObject({ material: "captured", width_in: "captured", story: "captured", electrical: "unknown", access: "missing" });
-  });
-  it("never carries unit facts to the same unit number on another job", () => {
-    let draft = mergeDraft(null, { job: { name: "Job A", location: "1 A St", project_id: JOB }, unit: answers({ label: "4", material: "Vinyl", width: ft(3, "three feet") }) });
-    draft = mergeDraft(draft, { job: { name: "Job B", location: null, project_id: OTHER_JOB } });
-    expect(draft.unit).toBeNull();
-    draft = mergeDraft(draft, { unit: answers({ label: "4" }) });
-    expect([draft.unit?.material, draft.unit?.width]).toEqual([null, null]);
-    // Same job, different spelling of the name is not a new job once the id is the same.
-    const same = mergeDraft(mergeDraft(null, { job: { name: "Job A", location: null, project_id: JOB }, unit: answers({ label: "4", material: "Vinyl" }) }), { job: { name: null, location: null, project_id: JOB } });
-    expect(same.unit?.material).toBe("Vinyl");
-  });
-  it("a new unit number starts a fresh unit draft", () => {
-    const d = mergeDraft(mergeDraft(null, { unit: answers({ label: "4", material: "Vinyl" }) }), { unit: answers({ label: "5" }) });
-    expect([d.unit?.label, d.unit?.material]).toEqual(["5", null]);
-  });
-  it("'I don't know that after all' clears the earlier draft answer", () => {
-    let d = mergeDraft(null, { unit: answers({ label: "4", material: "Vinyl", story: "2" }) });
-    d = mergeDraft(d, { unit: answers({ unknown: ["material"] }) });
-    expect([d.unit?.material, d.unit?.story, d.unit?.unknown]).toEqual([null, "2", ["material"]]);
-    // A replacement in the same message wins over the unknown.
-    d = mergeDraft(d, { unit: answers({ material: "Steel", unknown: ["material"] }) });
-    expect([d.unit?.material, d.unit?.unknown]).toEqual(["Steel", []]);
-  });
-});
-
 describe("database commands", () => {
   it("derive stable keys from the target, so a re-run model cannot duplicate", () => {
-    const a = fieldCommand("create_field_job", { name: "Smith House", location: "12 Oak St" });
-    const b = fieldCommand("create_field_job", { name: " smith house ", location: "12 oak st." });
-    expect(a.key).toBe(b.key);
-    const s1 = fieldCommand("start_unit_work", { project_id: JOB, unit_id: UNIT, stage: "Installing", participation: "install" });
-    expect(s1).toMatchObject({ action: "start_unit", key: `start:${UNIT}:Installing:install` });
     const u1 = fieldCommand("save_field_unit", { project_id: JOB, unit_id: null, opening_id: null, unit: answers({ label: "4", material: "Aluminum" }) });
     const u2 = fieldCommand("save_field_unit", { project_id: JOB, unit_id: null, opening_id: null, unit: answers({ label: "4", material: "Aluminum" }) });
     expect(u1.key).toBe(u2.key);
     expect(u1.data.facts).toEqual({ material: "Aluminum" });
   });
   it("refuse guessed ids and missing essentials with a sentence the model can act on", () => {
-    expect(() => fieldCommand("start_unit_work", { project_id: "Smith job", unit_id: UNIT, stage: "Installing", participation: "install" })).toThrow(/get_field_context/);
-    expect(() => fieldCommand("create_field_job", { name: "Smith", location: "" })).toThrow(/location/);
+    expect(() => fieldCommand("save_field_unit", { project_id: "Smith job", unit_id: null, opening_id: null, unit: answers({ label: "4" }) })).toThrow(/get_field_context/);
     expect(() => fieldCommand("save_field_unit", { project_id: JOB, unit_id: null, opening_id: null, unit: answers({}) })).toThrow(/number or name/);
-    expect(() => fieldCommand("record_crew_work", { project_id: JOB, unit_id: UNIT, unit_label: null, unit_type: null, people: [], work_date: "2026-09-21", stage: "Hardware", outcome: "partial", description: null })).toThrow(/who did the work/);
+    // The old voice-setup tools are gone (2026-12-06): the model cannot reach their database commands.
+    for (const gone of ["create_field_job", "start_unit_work", "start_idle_time", "release_unit_claim", "record_crew_work", "record_setup_answers"]) {
+      expect(() => fieldCommand(gone, {}), gone).toThrow(/not available/);
+      expect(FIELD_TOOLS.map((t) => t.name), gone).not.toContain(gone);
+    }
     expect(() => fieldCommand("clock_out", {})).toThrow(/not available/);
   });
 });

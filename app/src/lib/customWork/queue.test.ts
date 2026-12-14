@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { forgetClockCheck, recordClockCheck } from "../clockSkew";
+import { seconds } from "./model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./api", () => ({ sendWorkCommand: vi.fn(), getWorkUnit: vi.fn() }));
 import { getWorkUnit, sendWorkCommand } from "./api";
@@ -42,6 +44,15 @@ describe("durable work queue", () => {
     expect(readWorkQueue(command.userId)).toEqual([
       { ...refused, error: "Clock in or resume your job clock before starting work." }, dependent,
     ]);
+  });
+  it("retries a deadlocked write on its own instead of asking the person", async () => {
+    const start: WorkCommand = { ...command, action: "start", data: { id: "s", shift_id: "shift", at: command.data.at } };
+    vi.mocked(sendWorkCommand).mockRejectedValueOnce({ code: "40P01", message: "deadlock detected" });
+    await enqueueWork(start);
+    await syncWork(command.userId);
+    const [held] = readWorkQueue(command.userId);
+    expect(held.error).toBeUndefined();
+    expect(held.retry?.failures).toBe(1);
   });
   it("keeps an offline start until the existing clock resolver confirms its shift", async () => {
     const start = { ...command, action: "start" as const, data: {
@@ -342,4 +353,14 @@ describe("Unit complete survives weak signal and reloads", () => {
     expect(getWorkUnit).not.toHaveBeenCalled();
     expect(readWorkQueue("worker-a")[0].error).toContain("Only the author");
   });
+});
+
+it("stamps and counts timers by the server's clock, whatever this phone's clock says", async () => {
+  recordClockCheck(1_000_000, 1_000_000 - 40_000); // this phone runs 40 s ahead
+  try {
+    const { serverNowIso, serverNowMs } = await import("../clockSkew");
+    expect(serverNowMs(2_000_000)).toBe(1_960_000);
+    const running = { started_at: serverNowIso(2_000_000), ended_at: null } as never;
+    expect(seconds(running, serverNowMs(2_060_000))).toBe(60);
+  } finally { forgetClockCheck(); }
 });

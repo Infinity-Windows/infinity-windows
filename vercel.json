@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "integrations": false,
+      "main": false,
       "matt/fix-save-conflicts": false
     }
   }

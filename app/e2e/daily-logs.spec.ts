@@ -8,7 +8,8 @@
 // own empty-array default — an empty draft is exactly right here, since
 // these tests are about the DIALOG's own behavior, not the draft's.
 import { expect, test, type Page } from "@playwright/test";
-import { jobFixtures, useSupabaseFixtures } from "./support/supabaseFixtures";
+import { jobFixtures, TEST_USER, useSupabaseFixtures } from "./support/supabaseFixtures";
+import { morningFixtures, OAKRIDGE } from "./support/release1Fixtures";
 import { json } from "./support/specHelpers";
 
 const BLACK22 = jobFixtures().find((j) => j.jobCode === "BLACK22")!;
@@ -113,7 +114,7 @@ test("blank notes save an honest summary of the stages picked, never a fabricate
   const calls: Record<string, unknown>[] = [];
   await page.route("**/rest/v1/rpc/file_daily_log", async (route) => {
     calls.push(route.request().postDataJSON() as Record<string, unknown>);
-    await route.fulfill({ status: 200, contentType: "application/json", body: "null" });
+    await json(route, { id: "log", revision: 1, notes: calls[0].p_notes });
   });
   await page.goto(`/projects/${BLACK22.projectId}?tab=logs`);
   await page.getByRole("button", { name: "+ Log today" }).click();
@@ -124,6 +125,60 @@ test("blank notes save an honest summary of the stages picked, never a fabricate
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => calls.length).toBe(1);
   expect(calls[0]).toMatchObject({ p_notes: "Worked on: Frames, Glass." });
+  await expect(dialog).toHaveCount(0);
+});
+
+for (const [uiDesign, label] of [["classic", "Classic"], ["new", "Workday"]] as const) {
+  test(`a ${label} foreman can clock out after saving the daily log with no notes`, async ({ page }) => {
+    await useSupabaseFixtures(page, { role: "foreman", uiDesign });
+    await morningFixtures(page, { openShift: true, signed: true });
+    await page.route("**/rest/v1/projects**", r => json(r, [{ id: OAKRIDGE, job_code: "OAKRIDGE", name: "Oakridge", is_test: false }], 1));
+    await page.route("**/rest/v1/custom_work_*", r => json(r, [], 0));
+    let saved: Record<string, unknown> | null = null;
+    await page.route("**/rest/v1/daily_logs**", r => json(r, saved ? [saved] : [], saved ? 1 : 0));
+    await page.route("**/rest/v1/rpc/file_daily_log", r => {
+      const body = r.request().postDataJSON();
+      saved = { id: "log", revision: 1, project_id: body.p_project_id, log_date: body.p_log_date,
+        notes: body.p_notes, filed_by: TEST_USER.id, updated_by: TEST_USER.id };
+      return json(r, saved);
+    });
+    await page.goto("/");
+    const clock = page.locator(uiDesign === "classic" ? ".tab.clock-on" : ".wd-clock-out");
+    await clock.click();
+    const action = page.locator(uiDesign === "classic" ? ".clock-sheet .clock-btn.out" : ".wd-shift-confirm");
+    await expect(action).toHaveText("Write the daily log");
+    await action.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Notes", { exact: true })).toHaveValue("");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(saved).toMatchObject({ project_id: OAKRIDGE, notes: "No notes recorded." });
+    if (uiDesign === "classic") await clock.click();
+    await expect(action).toHaveText(/Clock out/i);
+    await expect(action).toBeEnabled();
+  });
+}
+
+test("edits made while a blank-notes save is in flight stay on the phone", async ({ page }) => {
+  await useSupabaseFixtures(page, { role: "foreman" });
+  await useProjectFixture(page);
+  let finish!: () => void;
+  const saving = new Promise<void>(resolve => { finish = resolve; });
+  await page.route("**/rest/v1/rpc/file_daily_log", async r => {
+    await saving;
+    await json(r, { id: "log", revision: 1, notes: r.request().postDataJSON().p_notes });
+  });
+  await page.goto(`/projects/${BLACK22.projectId}?tab=logs`);
+  await page.getByRole("button", { name: "+ Log today" }).click();
+  const dialog = page.getByRole("dialog");
+  const notes = dialog.getByLabel("Notes", { exact: true });
+  const sent = page.waitForRequest("**/rest/v1/rpc/file_daily_log");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await sent;
+  await notes.fill("Waiting on glass.");
+  finish();
+  await expect(dialog.getByText(/The shared log changed/)).toBeVisible();
+  await expect(notes).toHaveValue("Waiting on glass.");
 });
 
 // Horizon's own delay shape (owner acceptance review, 2026-10-01): a cause

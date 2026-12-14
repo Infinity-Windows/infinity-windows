@@ -57,7 +57,15 @@ interface ModelPrice {
 
 export const MODEL_PRICES: Record<string, ModelPrice> = {
   "claude-sonnet-5": { inPerToken: 2, outPerToken: 10 },
+  // Same price as Sonnet 5; listed so an upgrade is not priced as unknown.
+  "claude-sonnet-5-5": { inPerToken: 2, outPerToken: 10 },
+  // $0.10 / $0.50 for prompts up to 100K tokens (five times that beyond,
+  // which one question never reaches). Matthew is trying it for Forge AI
+  // (2026-12-04): a question that cost 7 cents on Sonnet is under half a cent.
+  "claude-haiku-5-5": { inPerToken: 0.1, outPerToken: 0.5 },
   "gpt-5.6-terra": { inPerToken: 2, outPerToken: 12 },
+  // Standard CAD review requests, https://developers.openai.com/api/docs/models/gpt-6.1-terra
+  "gpt-6.1-terra": { inPerToken: 1, outPerToken: 5 },
   "gpt-6-astra": { inPerToken: 10, outPerToken: 50 },
   "gpt-6.1-sol": { inPerToken: 2, outPerToken: 10 },
   "gpt-4o-mini": { inPerToken: 0.15, outPerToken: 0.6 },
@@ -424,7 +432,7 @@ export async function notifyOwnersOfSpend(
     const body =
       level === "cap"
         ? "The monthly AI budget is used up. Crew are still getting answers from the company brain. Raise the ceiling on the AI spend screen if you want the assistant back."
-        : "The monthly AI budget is most of the way used. Nothing is blocked yet.";
+        : "Monthly AI usage reached the warning threshold. Review spending in Forge.";
 
     await fetch(`${env.supabaseUrl}/functions/v1/send-push`, {
       method: "POST",
@@ -434,7 +442,7 @@ export async function notifyOwnersOfSpend(
       },
       body: JSON.stringify({
         profileIds,
-        title: level === "cap" ? "AI budget reached" : "AI budget at 80%",
+        title: level === "cap" ? "AI budget reached" : "AI spending alert",
         body,
         tag: `ai-spend-${level}`,
         url: "/ai-spend",

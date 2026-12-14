@@ -89,6 +89,13 @@ test("Building 3 shared plan reaches the installer's Work tab and Workday in uni
     if (filters.get("project_id") !== "eq." + projectId) return route.fallback();
     return route.fulfill({ json: openings });
   });
+  await page.route("**/rest/v1/job_scope_reads?*", route => route.fulfill({ json: [] }));
+  await page.route("**/rest/v1/rpc/mark_job_scopes_seen", route => route.fulfill({ status: 204 }));
+  await page.route("**/rest/v1/job_scopes?*", route => {
+    const onJob = new URL(route.request().url()).searchParams.get("project_id") === "eq." + projectId;
+    return route.fulfill({ json: onJob ? [{ id: "scope-1", body: "Check chipped sill", author_name: "Ana",
+      created_at: "2026-11-01T15:00:00Z", job_scope_units: [{ opening_id: ids[0] }] }] : [] });
+  });
   const writes: Record<string, unknown>[] = [];
   await page.route("**/rest/v1/rpc/save_unit_details", route => {
     const write = route.request().postDataJSON();
@@ -116,10 +123,13 @@ test("Building 3 shared plan reaches the installer's Work tab and Workday in uni
   await flashing.locator("summary").click();
   await expect(flashing.getByText("1-17", { exact: true })).toBeVisible();
   await expect(flashing.locator(".ws-plan-role")).toHaveText([/Lead.*1-17/, /Crew.*1-12/]);
-  await flashing.getByRole("button", { name: "1-17", exact: true }).click();
+  await expect(flashing.getByRole("img", { name: "Flagged" })).toHaveCount(1);
+  await flashing.getByRole("button", { name: /1-17.*Flagged/ }).click();
   const details = page.getByRole("dialog", { name: "1-17" });
   await expect(details).toBeVisible();
   await expect(details).toContainText("Flashing");
+  await expect(details.getByRole("region", { name: "Flags on this unit" })).toContainText("Check chipped sill");
+  await expect(details.getByRole("button", { name: "Unit flagged" })).toHaveCount(0);
   await expect(details.getByRole("status")).toHaveText(["Unit complete", "Complete"]);
   await expect(details).toContainText("You");
   await expect(details.getByRole("link", { name: "Opening sheet" })).toBeVisible();
@@ -137,6 +147,14 @@ test("Building 3 shared plan reaches the installer's Work tab and Workday in uni
   const todayJobs = page.getByRole("region", { name: "Start Your Work Day" });
   await expect(todayJobs.getByRole("button")).toHaveText([/FORGE-TRAIN-1103/, /AFTERNOON/, "Find Job"]);
   await todayJobs.getByRole("button", { name: /FORGE-TRAIN-1103/ }).click();
+  // Choosing the job also opens its clock. Inspect the plan without clocking in.
+  await page.getByRole("dialog", { name: "Time clock" }).getByRole("button", { name: "Close" }).click();
+  const scopes = page.locator(".ws-scopes-open");
+  await expect(scopes.locator(".ws-scopes-icon b")).toHaveText("1");
+  await scopes.click();
+  await expect(page.locator(".ws-scopes-flags")).toHaveText("1");
+  await expect(page.locator(".ws-scope-units")).toContainText("1-17");
+  await scopes.click();
   const switcher = page.getByRole("button", { name: /^Switch job/ });
   await switcher.click();
   const jobs = page.getByRole("region", { name: "Available jobs" });
@@ -154,6 +172,7 @@ test("Building 3 shared plan reaches the installer's Work tab and Workday in uni
   const unitNames = units.locator(".wd-units .jp-unit-caption > strong");
   // In the Plan's order for today; a unit the person adds goes after the planned ones.
   await expect(unitNames).toHaveText(["1-12", "1-19", "1-17"]);
+  await expect(units.locator(".wd-units .wd-unit-flag")).toHaveCount(1);
   await expect(units.getByRole("button", { name: "Start unit 1-19 Flashing" })).toContainText("Planned");
   await units.getByRole("button", { name: "+ Add unit", exact: true }).click();
   await units.getByRole("button", { name: "Add unit 1-18", exact: true }).click();
@@ -161,6 +180,7 @@ test("Building 3 shared plan reaches the installer's Work tab and Workday in uni
   await expect(unitNames).toHaveText(["1-12", "1-19", "1-17", "1-18"]);
   await units.getByRole("button", { name: "Details for unit 1-17", exact: true }).click();
   const workdayDetails = page.getByRole("region", { name: "Activity details" });
+  await expect(workdayDetails.getByRole("region", { name: "Flags on this unit" })).toContainText("Check chipped sill");
   await expect(workdayDetails.getByText("Outset", { exact: true })).toBeVisible();
   await expect(workdayDetails.getByText("Unit complete", { exact: true })).toBeVisible();
   await page.context().setOffline(true);
@@ -201,6 +221,7 @@ test("Building 3 shared plan reaches the installer's Work tab and Workday in uni
 
   await page.goto("/projects/" + projectId + "?tab=map");
   const unitList = page.locator("ul.unit-list").filter({ has: page.getByRole("button", { name: /PH-301/ }) });
+  await expect(unitList.locator(".wd-unit-flag")).toHaveCount(1);
   await unitList.getByRole("button", { name: /PH-301/ }).click();
   await unitList.getByRole("button", { name: "Unit details", exact: true }).click();
   const listed = page.getByRole("dialog", { name: "PH-301" });

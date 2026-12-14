@@ -186,12 +186,18 @@ export function hubTabsFor(opts: HubTabOpts): HubTabId[] {
     "overview",
     ...planning,
     "custom-data",
-    ...(isLead ? (["dispatch"] as HubTabId[]) : []),
+    // Dispatch lost its tab button (owner's feature review, 2026-12-02:
+    // scheduling happens elsewhere now). resolveHubTab still accepts it, so a
+    // lead's bookmarked ?tab=dispatch opens, and Flash run, which is only
+    // started from that board, goes quiet with it.
     "logs",
     "warehouse",
     "chat",
     "photos",
-    "maps-interactive",
+    // Maps Interactive lost its tab button too (2026-12-04): a new map is
+    // coming on its own branch. resolveHubTab still accepts it, because the
+    // Workday, the data pages and the unit review card link straight to a
+    // unit on the map and those links must keep opening.
     ...(isLead ? (["exceptions"] as HubTabId[]) : []),
     "brain",
   ];

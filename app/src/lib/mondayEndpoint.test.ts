@@ -26,7 +26,7 @@ function harness(options: { token?: boolean; auth?: string; role?: string; crash
     from: (table: string) => {
       const chain = {
         select: () => chain, eq: () => chain,
-        maybeSingle: async () => ({ data: table === "profiles" ? { role: options.role ?? "foreman" }
+        maybeSingle: async () => ({ data: table === "profiles" ? { role: options.role ?? "supervisor" }
           : table === "monday_jobs" ? { id: "monday-job", project_id: "project", monday_item_id: "item" } : null, error: null }),
         insert: async (row: unknown) => { stored.push(row); return { error: null }; },
       };
@@ -92,7 +92,8 @@ describe("Monday Get browser transport", () => {
     [{ token: false }, 500, "not configured"],
     [{ auth: "unauthorized" }, 401, "signed in"],
     [{ auth: "unconfigured" }, 503, "check who you are"],
-    [{ role: "installer" }, 403, "foreman or above"],
+    [{ role: "installer" }, 403, "supervisor or above"],
+    [{ role: "foreman" }, 403, "supervisor or above"],
     [{ crash: true }, 500, "Could not get the files"],
   ] as const)("keeps refusal %j readable without downloading", async (options, status, message) => {
     const h = harness(options);

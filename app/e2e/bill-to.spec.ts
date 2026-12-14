@@ -139,17 +139,11 @@ test("a supervisor's Job timecards file ends with Bill To and its QuickBooks ID,
   expect(fullCsv.split("\r\n")[0].endsWith(",Time Zone,Bill To,Bill To QuickBooks ID")).toBe(true);
 });
 
-test("a foreman's Job timecards file has neither column; Sees costs adds both", async ({ page, browser }) => {
-  await fixtures(page, "foreman");
-  const plain = await jobCsv(page, "custom");
-  expect(plain.name).toBe("Forge-JobTimecards(2026-09-14-2026-09-15).csv");
-  expect(plain.csv.replace(/^﻿/, "").split("\r\n")[0].endsWith(",Status,Time Zone")).toBe(true);
-  expect(plain.csv).not.toContain("Bill To");
-  await expect(plain.dialog.getByTestId("export-bill-to-note")).toHaveCount(0);
-
-  const granted = await browser.newPage();
-  await fixtures(granted, "foreman", true);
-  const withGrant = await jobCsv(granted, "custom");
-  expect(withGrant.csv.replace(/^﻿/, "").split("\r\n")[0].endsWith(",Time Zone,Bill To,Bill To QuickBooks ID")).toBe(true);
-  await granted.close();
+// Team exports are supervisors and up since 2026-12-04 (owner's capability
+// map): a foreman still reads the hours here, with or without Sees costs.
+test("a foreman reads team hours but is offered no export, even with Sees costs", async ({ page }) => {
+  await fixtures(page, "foreman", true);
+  await page.goto("/team-timecards");
+  await expect(page.locator("main")).toContainText("tap a member to view");
+  await expect(page.getByRole("button", { name: "Export job timecards", exact: true })).toHaveCount(0);
 });

@@ -110,7 +110,7 @@ function ActivityWorkspace({ active }: { active: boolean }) {
         <SkeletonList rows={4} />
       </div> : <>
       <p className="report-refresh-status muted" role="status">{refreshing ? "Updating report…" : ""}</p>
-      <ClockedLabor includeUnassigned={pageJobs === null || pageJobs.length === 0} jobStatuses={jobStatuses} includeRework={includeRework} jobNames={jobNames} active={active} jobs={effectiveJobs} from={rangeFrom} until={rangeUntil} activityRecords={null} />
+      <ClockedLabor includeUnassigned={pageJobs === null || pageJobs.length === 0} jobStatuses={jobStatuses} includeRework={includeRework} jobNames={jobNames} active={active} jobs={effectiveJobs} from={rangeFrom} until={rangeUntil} activityRecords={null} timers={activityError?undefined:pageRows} />
     <section className="activity-partial-evidence" aria-label="Units and linked work">
     {activityError ? <p role="alert">Activity evidence could not be loaded. Clocked hours remain separate.</p>
       : activityLoading ? <div role="status"><p>Loading units and activity records…</p><SkeletonList rows={4} /></div>

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -22,6 +22,9 @@ const functionsDir = resolve(
   "../../../supabase/functions",
 );
 const read = (p: string) => readFileSync(join(functionsDir, p), "utf8");
+// A function's own source: its door, plus the core the door hands over to
+// where it has one (ask/core.ts holds the assistant since R2's second door).
+const source = (name: string) => read(`${name}/index.ts`) + (existsSync(join(functionsDir, name, "core.ts")) ? read(`${name}/core.ts`) : "");
 
 const deployable = readdirSync(functionsDir, { withFileTypes: true })
   .filter((e) => e.isDirectory() && !e.name.startsWith("_"))
@@ -42,7 +45,7 @@ const TEXT_FUNCTIONS = [
 describe("no text generation is left on OpenAI", () => {
   it("nothing anywhere calls the OpenAI chat endpoint", () => {
     for (const name of deployable) {
-      expect(read(`${name}/index.ts`), name).not.toContain("chat/completions");
+      expect(source(name), name).not.toContain("chat/completions");
     }
     for (const shared of readdirSync(join(functionsDir, "_shared"))) {
       expect(read(`_shared/${shared}`), shared).not.toContain("chat/completions");
@@ -59,7 +62,7 @@ describe("no text generation is left on OpenAI", () => {
 
   it("text features retain Claude, with Ask explicitly configurable on the server", () => {
     for (const name of TEXT_FUNCTIONS) {
-      expect(read(`${name}/index.ts`), name).toMatch(
+      expect(source(name), name).toMatch(
         /anthropicChat|anthropicVisionChat|anthropicChatJson|anthropicToolChat/,
       );
     }
@@ -67,7 +70,7 @@ describe("no text generation is left on OpenAI", () => {
 
   it("no function sends temperature, which claude-sonnet-5 rejects with a 400", () => {
     for (const name of deployable) {
-      expect(read(`${name}/index.ts`), name).not.toMatch(/temperature/);
+      expect(source(name), name).not.toMatch(/temperature/);
     }
   });
 });
@@ -102,7 +105,7 @@ describe("a missing OpenAI key costs pictures and search, never words", () => {
   });
 
   it("Ask Infinity still treats its OpenAI-powered document search as optional", () => {
-    expect(read("ask/index.ts")).toContain('if (Deno.env.get("OPENAI_API_KEY"))');
+    expect(read("ask/core.ts")).toContain('if (Deno.env.get("OPENAI_API_KEY"))');
   });
 
   it("the three text-only features import nothing that needs an OpenAI key", () => {

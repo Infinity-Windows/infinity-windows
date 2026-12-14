@@ -388,18 +388,19 @@ test("changing Expected start does not blank the job's address, customer or note
   expect(body).toEqual({ start_date: "2026-09-22" });
 });
 
-test("an installer reads the Pipeline card but cannot change it", async ({ page }) => {
+test("an installer reads the Pipeline card and can only say ready or not", async ({ page }) => {
   await useSupabaseFixtures(page, { role: "installer" });
   usePipelineFixtures(page);
   await page.goto(`/projects/${NOT_READY_ID}`);
 
   const card = page.locator("section.detail-card").filter({ hasText: "Pipeline" }).first();
   // Knowing there is no glass on site is exactly what an installer needs before
-  // driving out, so the card is not role-gated — only its buttons are.
+  // driving out, so the card is not role-gated. Since 2026-12-04 whoever is on
+  // site also says whether it is ready; the rest stays a foreman's.
   await expect(card).toBeVisible();
   await expect(card.getByText(/Not ready/i).first()).toBeVisible();
   await expect(card.getByRole("button", { name: /Materials arrived/i })).toHaveCount(0);
-  await expect(card.getByRole("button", { name: /Mark ready/i })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: /Mark ready/i })).toHaveCount(1);
 });
 
 // Regression for the owner's Oct8 blocker: an incomplete setup checklist is

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  RETIRED_FROM_AI,
   APP_GUIDE,
   appGuideForRole,
   guideRank,
@@ -88,15 +89,18 @@ describe("appGuideForRole (role filtering)", () => {
     expect(foreman).toBeGreaterThan(installer);
     expect(supervisor).toBeGreaterThan(foreman);
     expect(owner).toBeGreaterThan(supervisor);
-    // owner sees the whole guide
-    expect(owner).toBe(APP_GUIDE.length);
+    // owner sees the whole guide, less the screens Forge has retired
+    expect(owner).toBe(APP_GUIDE.filter((e) => !RETIRED_FROM_AI.has(e.path)).length);
+    expect(appGuideForRole("owner").map((e) => e.path)).not.toContain("/scan");
   });
 
   it("gives foreman coordination tabs but never supervisor/owner tabs", () => {
     const p = paths("foreman");
     expect(p).toContain("/team");
-    expect(p).toContain("/issues");
-    expect(p).toContain("/qc");
+    expect(p).toContain("/team-timecards");
+    // Marked for removal in the owner's feature review: no longer described.
+    expect(p).not.toContain("/issues");
+    expect(p).not.toContain("/qc");
     // Foremen read the crew board (2026-08-11); editing stays supervisor+ in-page.
     expect(p).toContain("/scheduling");
     expect(p).not.toContain("/admin");

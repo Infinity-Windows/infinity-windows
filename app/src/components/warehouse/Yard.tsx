@@ -35,7 +35,8 @@ function tileLine(tile: YardTile, t: TFn): string {
   return line;
 }
 
-export function Yard({ tiles, onAdd }: { tiles: YardTile[]; onAdd: () => void }) {
+/** `onAdd` absent = no New container tile (installers, since 2026-12-04). */
+export function Yard({ tiles, onAdd }: { tiles: YardTile[]; onAdd?: () => void }) {
   const t = useT();
   return (
     <div className="yard" role="list" aria-label={t("warehouse.yard.ariaLabel")}>
@@ -77,10 +78,10 @@ export function Yard({ tiles, onAdd }: { tiles: YardTile[]; onAdd: () => void })
           ) : null}
         </Link>
       ))}
-      <button type="button" className="yard-box yard-box--add" onClick={onAdd}>
+      {onAdd && <button type="button" className="yard-box yard-box--add" onClick={onAdd}>
         <span className="yard-name">{t("warehouse.yard.newContainer")}</span>
         <span className="yard-line">{t("warehouse.yard.newContainerHint")}</span>
-      </button>
+      </button>}
     </div>
   );
 }

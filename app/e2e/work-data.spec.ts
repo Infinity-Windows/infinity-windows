@@ -2,24 +2,13 @@ import { expect, test } from "@playwright/test";
 import { useSupabaseFixtures } from "./support/supabaseFixtures";
 import { hideWrongProjectBanner, json } from "./support/specHelpers";
 
-test("supervisor can switch among the two reporting tabs", async ({ page }) => {
+// One view since 2026-12-09: the cost-code report that was the first tab is retired.
+test("supervisor sees the work dashboard, with no report tabs", async ({ page }) => {
   await useSupabaseFixtures(page, { role: "supervisor", uiDesign: "new" });
   await hideWrongProjectBanner(page);
   await page.goto("/data");
-  const tabs = page.getByRole("tablist", { name: "Data comparison views" });
-  await expect(tabs.getByRole("tab")).toHaveText(["Job Performance", "Work Dashboard"]);
-  await expect(tabs.getByRole("tab", { name: "Job Performance" })).toHaveAttribute("aria-selected", "true");
-  await tabs.getByRole("tab", { name: "Work Dashboard" }).click();
-  await expect(page.getByRole("tabpanel", { name: "Work Dashboard" })).toBeVisible();
-
-});
-
-test("Spanish Data labels come from the owner profile language", async ({ page }) => {
-  await useSupabaseFixtures(page, { role: "owner", language: "es", uiDesign: "new" });
-  await hideWrongProjectBanner(page);
-  await page.goto("/data");
-  await expect(page.getByRole("tablist", { name: "Vistas de Data" }).getByRole("tab"))
-    .toHaveText(["Rendimiento de obras", "Panel de trabajo"]);
+  await expect(page.locator(".activity-explorer")).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(0);
 });
 
 for (const role of ["installer", "foreman"] as const) {
@@ -36,7 +25,7 @@ test("owner role preview cannot see the Data route", async ({ page }) => {
   await useSupabaseFixtures(page, { role: "owner", uiDesign: "new" });
   await hideWrongProjectBanner(page);
   await page.goto("/data");
-  await page.getByRole("tab", { name: "Job Performance" }).waitFor();
+  await page.locator(".activity-explorer").waitFor();
   await page.evaluate(() => sessionStorage.setItem("infinity.viewAsRole", "installer"));
   await page.reload();
   await expect(page.getByRole("heading", { name: "Not available for your role" })).toBeVisible();

@@ -1,3 +1,5 @@
+import { useFlaggedUnits } from "../../lib/jobScopes";
+import { UnitFlagMark } from "../../components/work/UnitFlag";
 import type { WorkSession, WorkUnit } from "../../lib/customWork/model";
 import { useState, type CSSProperties } from "react";
 import { AgendaUnitDetails, type AgendaUnit } from "./AgendaUnitDetails";
@@ -12,9 +14,15 @@ import { coversPlanSlot, planBoundary, type PlanBlock } from "../../lib/installe
 import { ActivityIcon, activityLabel } from "../installerPilot/workdayActivities";
 import type { ScheduleAssignment } from "../../lib/schedule/types";
 
-export function AssignedPlan({ profileId, today, plan, scheduled = [], previewSessions, previewUnitCompletion, liveWork }: {
+function JobUnits({ project, children }: { project: string; children: (flagged: Set<string>) => React.ReactNode }) {
+  return children(useFlaggedUnits(project));
+}
+
+export function AssignedPlan({ profileId, today, through: lastDay, plan, scheduled = [], previewSessions, previewUnitCompletion, liveWork }: {
   profileId: string;
   today: string;
+  /** The last day listed. Two weeks unless the Schedule tab has reached further. */
+  through?: string;
   plan: UseQueryResult<PlannedJob[]>;
   /**
    * This person's published schedule for the same two weeks. A job on the
@@ -33,7 +41,7 @@ export function AssignedPlan({ profileId, today, plan, scheduled = [], previewSe
     workUnit.project_id === unit.projectId && workUnit.opening_id === unit.id);
   const es = lang === "es";
   const title = es ? "Próximos trabajos" : "Upcoming work";
-  const through = addDaysISO(today, 13);
+  const through = lastDay ?? addDaysISO(today, 13);
   if (plan.isError && !plan.data) return (
     <section className="ws-card" aria-label={title}>
       <p role="status">{es ? "No se pudo cargar el plan." : "Couldn’t load assigned work."}</p>
@@ -102,7 +110,7 @@ export function AssignedPlan({ profileId, today, plan, scheduled = [], previewSe
           <div className="ws-plan-jobs">{[...jobs.values()].map(job => (
             <section className="ws-plan-job" key={job.projectId} aria-label={job.jobCode}>
               <h4>{job.jobName || job.jobCode}</h4>
-              {grouped(job.blocks).map(cards => {
+              <JobUnits project={job.projectId}>{flagged => grouped(job.blocks).map(cards => {
                 // One row per activity and day, however many cards the Plan
                 // holds for it (carried work arrives as a card per original
                 // day). The cards stay separate in the Plan; each unit keeps
@@ -153,7 +161,7 @@ export function AssignedPlan({ profileId, today, plan, scheduled = [], previewSe
                                 return <button type="button" className="ws-plan-unit" key={id} aria-haspopup="dialog" onClick={() => setUnit({
                                   id, label, projectId: job.projectId, activity: card.activity,
                                   leadId: crew?.leadId, crewIds: crew?.crewIds ?? (card.unitCrewOnly ? [] : card.installerIds),
-                                })}>{label}</button>;
+                                })}>{label}{flagged.has(id) && <UnitFlagMark es={es} />}</button>;
                               })}
                               {missingLabels > 0 && <span className="ws-meta">
                                 {missingLabels} {es ? "sin etiqueta" : "without unit labels"}
@@ -165,7 +173,7 @@ export function AssignedPlan({ profileId, today, plan, scheduled = [], previewSe
                     </details> : <div className="ws-plan-row">{row}</div>}
                   </article>
                 );
-              })}
+              })}</JobUnits>
             </section>
           ))}{[...booked.values()].map(entries => {
             const { project, project_id: projectId } = entries[0];

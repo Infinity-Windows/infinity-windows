@@ -48,6 +48,8 @@ import { GcContactFields } from "./GcContactFields";
 import { ProjectBillToField } from "./ProjectBillToField";
 import { shortDay } from "../../lib/pipeline";
 import type { Project } from "../../lib/types";
+import { useEffectiveRole } from "../../lib/useEffectiveRole";
+import { isSupervisorPlus } from "../../lib/install/types";
 
 /** The key each unanswered question complains with. */
 const MISSING_KEYS: Record<GcCheckinProblem, TKey> = {
@@ -358,6 +360,7 @@ export function GcPanel({
  */
 function GcLinkPanel({ projectId, project }: { projectId: string; project: Project | null }) {
   const t = useT();
+  const canBrand = isSupervisorPlus(useEffectiveRole().effectiveRole);
   const { lang } = useLanguage();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
@@ -491,7 +494,9 @@ function GcLinkPanel({ projectId, project }: { projectId: string; project: Proje
             key={value}
             type="button"
             className={brand === value ? "button-like active-pill" : "button-like"}
-            disabled={brandChoice.isPending}
+            // Supervisors and up choose the name since 2026-12-04; a foreman
+            // still sees which one is set.
+            disabled={brandChoice.isPending || !canBrand}
             onClick={() => brandChoice.mutate(value)}
           >
             {value === "stg" ? t("gc.brand.stg") : t("gc.brand.forge")}

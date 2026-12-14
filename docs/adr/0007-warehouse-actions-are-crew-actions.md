@@ -87,3 +87,12 @@ had to open with the rest: the tag screen's "Add window N to the schedule"
 button is that RPC, and an opened button in front of a closed door is worse
 than no button. `materialize_pending_set` stayed foreman+ because nothing in
 the app calls it; if a screen ever does, it belongs on the open side.
+
+## Amended 2026-12-04
+
+The owner's capability map took the yard's shape back to foremen. An installer
+still edits a container's details and does every everyday warehouse action
+above, but adding a container, archiving one, turning a bay off and printing
+posters are foreman and up again. `save_storage_container` carries the check
+(`20261204000000_release_1_access_changes.sql`); it is the only one of the
+opened functions that asks about rank.

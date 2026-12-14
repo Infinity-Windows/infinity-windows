@@ -10,9 +10,9 @@
 // not on a clean synthetic square: the failure mode being guarded against is a
 // crowded page, and a crowded page is the only place it shows up.
 //
-// It also opens the missed-unit door, which every role gets (the server checks
-// an open shift on the job, not a rank), so an installer on a ladder can record
-// a window the plans never had.
+// It also opens the missed-unit door, which foremen and up get (the server
+// still only checks an open shift on the job), to record a window the plans
+// never had.
 
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -129,13 +129,13 @@ test("a data-off unit is marked on BLACK22's real map without touching fill or r
   expect(pageErrors, `the map threw: ${pageErrors.join(" | ")}`).toHaveLength(0);
 });
 
-test("an installer can open the missed-unit form from the map toolbar", async ({
+test("a foreman can open the missed-unit form from the map toolbar", async ({
   page,
 }) => {
-  // Installer on purpose: the permission is an open shift on the job, checked
-  // by the server, so this door is not rank-gated and must be reachable by the
-  // role with the fewest powers.
-  await useSupabaseFixtures(page, { role: "installer" });
+  // Foreman on purpose: since 2026-12-04 the button is for foremen and up
+  // (an installer asks their foreman), so this is the role with the fewest
+  // powers that still gets the door.
+  await useSupabaseFixtures(page, { role: "foreman" });
   await page.goto(`/projects/${BLACK22.projectId}?tab=map`);
 
   const open = page.getByRole("button", { name: "Add a missed unit" });

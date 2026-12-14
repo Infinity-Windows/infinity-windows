@@ -1,3 +1,4 @@
+import { lastClockCheck, serverNowIso } from "../clockSkew";
 import { getWorkUnit, sendWorkCommand } from "./api";
 import { UNIT_NOT_CREATED } from "../installerWorkflow/queuedUnits";
 import { clockShiftResolver, isPendingRef } from "../offline/shiftResolver";
@@ -9,6 +10,8 @@ import { isToolboxGateError } from "../install/installTimer";
 
 const prefix = "forge-custom-work-v1:";
 const activityRetryDelays = [1000, 2000, 4000];
+const isDeadlock = (e: unknown) =>
+  (e as { code?: unknown } | null)?.code === "40P01" || /deadlock detected/i.test(String((e as { message?: unknown } | null)?.message ?? ""));
 export const WORK_QUEUE_EVENT = "forge:custom-work-queue";
 export const WORK_COMMAND_SENT = "forge:custom-work-command-sent";
 export function readWorkQueue(userId: string): WorkCommand[] {
@@ -75,7 +78,9 @@ export async function enqueueWorkBatch(cs: WorkCommand[]) {
 }
 
 /** Persist the activity/machinery stop before recording a paid-clock boundary. */
-export async function stopWorkForClock(user: string, sessions: WorkSession[], at: string, afterOutbox: string[] = []) {
+export async function stopWorkForClock(user: string, sessions: WorkSession[], tappedAt: string, afterOutbox: string[] = []) {
+  // The tap by the server's clock, as the shift's own end is corrected and as timers start.
+  const at = lastClockCheck()?.skewMs ? serverNowIso(Date.parse(tappedAt)) : tappedAt;
   return locked(user, async () => {
     const rows = readWorkQueue(user);
     const active = previewCommands([], sessions, rows).sessions.find(session =>
@@ -137,7 +142,9 @@ export async function syncWork(user: string, beforeAt?: string): Promise<boolean
         await sendWorkCommand(sending);
       } catch (e) {
         const message = formatApiError(e);
-        if (c.action === "workday_activity") {
+        // A deadlock is two writes meeting, never a refusal: the same write
+        // goes through moments later, so it must not wait for a person.
+        if (c.action === "workday_activity" || isDeadlock(e)) {
           if (!navigator.onLine) return false;
           const failures = c.retry?.failures ?? 0;
           const delay = activityRetryDelays[failures];

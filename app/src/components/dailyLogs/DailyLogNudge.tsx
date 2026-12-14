@@ -17,6 +17,7 @@ import { jobsNeedingLogToday, type JobNeedingLog } from "../../lib/dailyLogs";
 import { localDateISO } from "../../lib/dailyLogDay";
 import {
   CLOCKED_OUT_EVENT,
+  WRITE_LOG_EVENT,
   alreadyAskedToday,
   rememberAskedToday,
   type ClockedOutDetail,
@@ -61,8 +62,14 @@ export function DailyLogNudge({ role }: { role: CrewRole | string | null | undef
       // the answer may have changed while this phone was clocked in.
       void queryClient.invalidateQueries({ queryKey: ["jobsNeedingLog"] });
     };
+    // A Clock out button held for the log opens the dialog directly.
+    const onWrite = (e: Event) => {
+      const detail = (e as CustomEvent<ClockedOutDetail>).detail;
+      if (detail?.projectId) setOpenFor({ projectId: detail.projectId, jobCode: detail.job?.job_code ?? "", name: detail.job?.name ?? t("dailyLog.whichJob") });
+    };
     window.addEventListener(CLOCKED_OUT_EVENT, onClockedOut);
-    return () => window.removeEventListener(CLOCKED_OUT_EVENT, onClockedOut);
+    window.addEventListener(WRITE_LOG_EVENT, onWrite);
+    return () => { window.removeEventListener(CLOCKED_OUT_EVENT, onClockedOut); window.removeEventListener(WRITE_LOG_EVENT, onWrite); };
   }, [canLog, queryClient, t]);
 
   const job = askedFor ? (needing.data ?? []).find((j) => j.projectId === askedFor)

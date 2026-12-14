@@ -133,6 +133,40 @@ test("a granted foreman who taps AI spend lands on the screen, not a refusal", a
   await expect(page.getByRole("heading", { name: "AI spend" })).toBeVisible();
   await expect(page.getByText("Not available for your role")).toHaveCount(0);
   await expect(page.getByText("Ask an owner to turn on", { exact: false })).toHaveCount(0);
+  await expect(page.getByLabel("Questions per person per day")).toBeDisabled();
+});
+
+test("AI spend in monitor mode shows a warning and no quota above both former limits", async ({ page }) => {
+  await useSupabaseFixtures(page, { role: "owner" });
+  await useMoneyFixtures(page);
+  const overview = {
+    can_edit: true,
+    limits: {
+      per_user_daily_calls: 40, monthly_cap_cents: 15000, min_role: "installer",
+      alert_at_pct: 80, enforced: false, timezone: "America/Denver",
+    },
+    month: {
+      calls: 51, spent_micros: 153_000_000, reserved_micros: 153_000_000, cap_micros: 150_000_000,
+    },
+    people: [{ display_name: "Test installer", role: "installer", calls: 51, calls_today: 51, cost_micros: 153_000_000 }],
+    functions: [], alerts: [],
+  };
+  await page.route("**/rest/v1/rpc/ai_spend_overview", (r) => json(r, overview));
+  await page.route("**/rest/v1/rpc/ai_spend_set_limits", (r) =>
+    json(r, { ...overview, limits: { ...overview.limits, monthly_cap_cents: 20000 } }),
+  );
+  await page.goto("/ai-spend");
+  await expect(page.getByText("No daily message limit or monthly cutoff.")).toBeVisible();
+  await expect(page.getByText(/warns once a month at \$120/)).toBeVisible();
+  await expect(page.getByLabel("Questions per person per day")).toHaveCount(0);
+  await expect(page.getByText(/51 today/)).toBeVisible();
+  await page.getByLabel("Monthly reference budget").fill("200");
+  const saved = page.waitForRequest("**/rest/v1/rpc/ai_spend_set_limits");
+  await page.getByRole("button", { name: "Save budget" }).click();
+  expect((await saved).postDataJSON()).toEqual({
+    p_per_user_daily_calls: 40, p_monthly_cap_cents: 20000, p_min_role: null, p_enforced: null,
+  });
+  await expect(page.getByText(/warns once a month at \$160/)).toBeVisible();
 });
 
 test("a foreman with no grant is told how to get in, and told nothing else", async ({

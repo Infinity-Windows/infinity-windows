@@ -81,6 +81,7 @@ describe("the tool the model gets", () => {
     expect(asksForDailyLog("Build today's daily log")).toBe(true);
     expect(asksForDailyLog("hacer el registro de hoy")).toBe(true);
     expect(asksForDailyLog("What's on our schedule?")).toBe(false);
+    for (const q of ["show me Ivan's daily log for today", "summarize today's daily log on Oakridge", "review the daily logs", "muéstrame el registro diario"]) expect(asksForDailyLog(q), q).toBe(false);
   });
 });
 

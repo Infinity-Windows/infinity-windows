@@ -94,18 +94,19 @@ describe("modeBadgeKey", () => {
 });
 
 describe("hubTabsFor — a data job is unchanged, a tracking job is lighter", () => {
+  // Dispatch and Maps Interactive lost their tab buttons (owner's feature
+  // review, 2026-12-02); the rest is what a data job showed before tracking
+  // jobs existed. Both still open from a link (resolveHubTab, below).
   it("a DATA job's tabs are exactly what they were before this feature", () => {
     expect(
       hubTabsFor({ trackingOnly: false, isLead: true, warehouseStaged: false }),
     ).toEqual<HubTabId[]>([
       "overview",
       "custom-data",
-      "dispatch",
       "logs",
       "warehouse",
       "chat",
       "photos",
-      "maps-interactive",
       "exceptions",
       "brain",
     ]);
@@ -118,7 +119,6 @@ describe("hubTabsFor — a data job is unchanged, a tracking job is lighter", ()
       "warehouse",
       "chat",
       "photos",
-      "maps-interactive",
       "brain",
     ]);
   });
@@ -270,7 +270,7 @@ describe("a promoted job flips onto the full data tab set and routes", () => {
   it("shows the data-heavy tabs it was hiding", () => {
     const trackingOnly = isTrackingOnly(promoted);
     const tabs = hubTabsFor({ trackingOnly, isLead: true, warehouseStaged: false });
-    for (const shown of ["dispatch", "maps-interactive", "brain", "exceptions"]) {
+    for (const shown of ["brain", "exceptions"]) {
       expect(tabs).toContain(shown as HubTabId);
     }
   });

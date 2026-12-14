@@ -45,9 +45,7 @@ vi.mock("./knowledge", () => ({
     state.log.push(`ask:${String(meta?.audio_path)}`);
     state.asked.push({ q, meta });
     return { answer: "Your next unit is 5.", sources: [], navigation: state.nav ? { kind: "schedule" } : undefined, field: { request_id: meta?.request_id,
-      receipts: [{ action_id: "a1", action: "start_unit", status: "needs_choice", ...(state.clockReceipt ? { reason: "wrong_job", project_id: "11111111-1111-4111-8111-111111111111" } : {}) }],
-      draft: state.clockReceipt ? { job: { project_id: "11111111-1111-4111-8111-111111111111", name: "Black Desert", location: null }, unit: null } : undefined,
-      checklist: null } };
+      receipts: [{ action_id: "a1", action: "start_unit", status: "needs_choice", ...(state.clockReceipt ? { reason: "wrong_job", project_id: "11111111-1111-4111-8111-111111111111" } : {}) }], } };
   },
   liveAnswer: () => null,
   shouldUseLLM: () => true,
@@ -176,10 +174,10 @@ describe("Live Ask on the Ask page", () => {
     await startLive();
     const live = state.live!;
     await turn({ itemId: "switch-1", audio: new Blob(["pcm"], { type: "audio/webm" }) });
-    expect(state.shellClockHandoff).toEqual({ reason: "wrong_job", projectId: "11111111-1111-4111-8111-111111111111", jobName: "Black Desert" });
+    expect(state.shellClockHandoff).toEqual({ reason: "wrong_job", projectId: "11111111-1111-4111-8111-111111111111", jobName: null });
     await act(async () => render(false));
     expect(live.end).not.toHaveBeenCalled();
-    expect(state.shellClockHandoff).toEqual({ reason: "wrong_job", projectId: "11111111-1111-4111-8111-111111111111", jobName: "Black Desert" });
+    expect(state.shellClockHandoff).toEqual({ reason: "wrong_job", projectId: "11111111-1111-4111-8111-111111111111", jobName: null });
   });
   it("is not offered unless the pilot is on", async () => {
     state.pilot = false;

@@ -54,3 +54,7 @@ docs/backups/
 app/.test-temp/
 # Python bytecode from the scripts' own tests.
 __pycache__/
+
+# Local-only tool state: the desktop preview launcher and the Supabase CLI branch marker.
+.claude/launch.json
+supabase/.branches/

@@ -142,14 +142,6 @@ const INSTALLER: RoleFlow = {
         wrong: "Pressing Redo is never punished here: any installer can, reason required, and the foreman is told — friction belongs on hiding problems, not admitting them.",
         doors: ["/projects", "/my-schedule"],
       },
-      {
-        id: "summon",
-        label: "Heavy lift? Summon",
-        lines: ["Call hands. Answering", "starts the helper's clock."],
-        asks: "A four-man lift is real install cost — the helpers' minutes count toward the unit, honestly.",
-        doors: ["/projects"],
-        branch: true,
-      },
     ],
     [
       {

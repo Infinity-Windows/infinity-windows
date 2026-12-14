@@ -31,7 +31,7 @@ import type { ScheduleVehicleLink, VehicleWithMeta } from "../lib/vehicles/types
 import type { Trip } from "../lib/travel/types";
 import { useLanguage } from "../lib/i18n";
 import { useFieldT as useT } from "../components/ask/fieldCatalog";
-import { FieldChecklist, FieldReceiptCard } from "../components/ask/FieldCards";
+import { FieldReceiptCard } from "../components/ask/FieldCards";
 import {
   currentConversation, dropUnsent, FIELD_QUERY_ROOTS, keepUnsent, listUnsent, loadConversation, memoPlaybackUrl, phoneTimingPending,
   readClockVersion, readPhoneTimingState, runVoiceSteps, sessionUserIs, startNewConversation, uploadMemo, type FieldMeta, type FieldReceipt, type FieldReply, type PhoneTimingState, type UnsentField,
@@ -41,7 +41,7 @@ import { readWorkQueue } from "../lib/customWork/queue";
 import { startVoiceRecording, type VoiceRecording } from "../lib/voiceRecording";
 import { transcribeDescription } from "../lib/dictation";
 import { useUnsavedWorkWhile } from "../lib/pwa/useUnsavedWork";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Mic, Radio, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Mic, Radio, Square, X } from "lucide-react";
 import { inBand, isTextEntry, readingHistory, revealDelta, revealTarget, scrollPageBy, spanOf, unionSpan, visibleBand, type Span } from "../lib/askLatest";
 import { readCardsHidden, rememberCardsHidden } from "../lib/askCardsPref";
 import type { TimeShift } from "../lib/timeclock";
@@ -51,14 +51,14 @@ import { listWorkSessions, listWorkUnits } from "../lib/customWork/api";
 import { ActionCards, AllActions, type CardPick, type RunningUnit } from "../components/ask/ActionCards";
 import { contextTagFromInput, type AskContextTag } from "../../../supabase/functions/_shared/fieldTools";
 import { readClockButtons, type ClockButton } from "../../../supabase/functions/_shared/clockButtons";
-import { ClockButtons } from "../components/ask/ClockButtons";
+import { ClockBadges, ClockButtons } from "../components/ask/ClockButtons";
 import { NavigationButton } from "../components/ask/NavigationButton";
 import { readNavigationAction, type NavigationAction } from "../../../supabase/functions/_shared/askNavigation";
 import { askClockHandoff, type AskClockHandoff } from "../lib/askClockHandoff";
-import { needsNothingSavedNotice } from "../lib/askReceiptGuard";
+import { replyStatus, type ReplyStatus } from "../lib/askReceiptGuard";
 import { AiDailyLogCard } from "../components/aiDailyLogs/AiDailyLogCard";
 import { useAiDailyLogDraft } from "../lib/aiDailyLogs/useAiDailyLogDraft";
-import { applyDailyLogReply, asksForDailyLog, dailyLogContextForMessage } from "../lib/aiDailyLogs/askBridge";
+import { applyDailyLogReply, asksForDailyLog, dailyLogContextForMessage, dailyLogSuggestion } from "../lib/aiDailyLogs/askBridge";
 import { signedInEmail } from "../lib/signedIn";
 import { startLiveSession, type LiveEndReason, type LiveSession, type LiveStatus, type LiveTurn } from "../lib/liveAskSession";
 import { liveCommentary, type LiveTurnOutcome } from "../lib/liveAskCommentary";
@@ -81,10 +81,14 @@ const refreshFieldViews = () => { for (const root of FIELD_QUERY_ROOTS) void que
 
 interface ChatMsg {
   reportChannel?: "text" | "live";
-  /** Field work: database receipts and the checklist, never model claims. */
+  /** Field work: database receipts, never model claims. */
   field?: FieldReply;
   /** One-tap job-clock buttons the reply offered (K2.4): the tap is the change. */
   buttons?: ClockButton[];
+  /** What this phone did under the reply afterwards (a tap, a clock-in that
+   * landed). Sent with the conversation so the next answer knows it and does
+   * not contradict it (Matthew, 2026-12-06). Not shown. */
+  phoneNotes?: string[];
   navigation?: NavigationAction;
   /** The reply filled a draft on this phone (a lesson write-up, a daily log). */
   draftApplied?: boolean;
@@ -108,6 +112,10 @@ interface ChatMsg {
   /** Wave A4: plain progress lines for any scheduling tools the model called
    * ("Reading the week…", "Drafting 6 assignments…"), shown above the answer. */
   toolActivity?: string[];
+  /** Proof lines for a save the server made outside the field receipts. */
+  saved?: string[];
+  /** This reply just arrived (not restored from history): a clock-in it carries may run. */
+  fresh?: boolean;
 }
 
 /**
@@ -229,8 +237,26 @@ function LocalMemoPlayback({ audio, label }: { audio: Blob; label: string }) {
   return <audio className="field-memo" controls preload="none" src={url} aria-label={label} />;
 }
 
-export function AskInfinity({ active = true, onLiveState, registerLiveControls }: {
+/** What the mic button outside the panel shows while a spoken command is on its way. */
+export interface QuickVoiceState { voice: "idle" | "starting" | "recording" | "saving" | "transcribing"; seconds: number; thinking: boolean }
+export interface QuickVoiceControls { send(): void; cancel(): void }
+/** What there is to read after a spoken command: the reply, what was heard, and any proof line. */
+export interface QuickNote { text: string; said?: string; saved?: string; buttons?: ClockButton[] }
+
+export function AskInfinity({ active = true, onLiveState, registerLiveControls, popup = false, onClosePopup, listen = 0, onQuickVoice, quickVoiceControls, onNeedsPanel, panelOpen = true }: {
+  /** False while a spoken command runs with the panel still shut. */
+  panelOpen?: boolean;
+  /** The mic button on every page: reports the recorder's state out, takes
+   * send and cancel in, and is told when there is something to read. */
+  onQuickVoice?: (state: QuickVoiceState) => void;
+  quickVoiceControls?: { current: QuickVoiceControls | null };
+  onNeedsPanel?: (note?: QuickNote) => void;
   active?: boolean;
+  /** Shown over another page from the voice button, not as the /ask route. */
+  popup?: boolean;
+  onClosePopup?: () => void;
+  /** Goes up by one each time the voice button is pressed: start recording. */
+  listen?: number;
   onLiveState?: (state: LiveAskShellState) => void;
   registerLiveControls?: (controls: LiveAskShellControls | null) => void;
 } = {}) {
@@ -287,6 +313,12 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
   const logOpenRef = useRef(false);
   const [unsent, setUnsent] = useState<UnsentField[]>([]);
   const retryingUnsent = useRef(new Set<string>());
+  // Recordings on their way right now. Each is kept on the phone first, as
+  // evidence, but it is not "not sent yet" while it is still being sent: the
+  // row and its Send now only show once that try is over (Matthew, 2026-12-06).
+  const [flying, setFlying] = useState<ReadonlySet<string>>(new Set());
+  const fly = (id: string, on: boolean) => setFlying((old) => { const next = new Set(old); if (on) next.add(id); else next.delete(id); return next; });
+  const waiting = unsent.filter((u) => !flying.has(u.meta.request_id));
   const [retryingIds, setRetryingIds] = useState<Set<string>>(new Set());
   const [voice, setVoice] = useState<"idle" | "starting" | "recording" | "saving" | "transcribing">("idle");
   // Live Ask (pilot, lib/liveAskSession.ts): a spoken conversation whose every
@@ -309,7 +341,7 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
     for (let i = messages.length - 1; i >= 0; i--) {
       const field = messages[i].field;
       for (let j = (field?.receipts.length ?? 0) - 1; j >= 0; j--) {
-        const handoff = askClockHandoff(field!.receipts[j], field!.draft);
+        const handoff = askClockHandoff(field!.receipts[j]);
         if (handoff) return handoff;
       }
     }
@@ -453,10 +485,10 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
         for (const turn of turns.filter((x) => !shown.has(x.id))) {
           restored.push({ who: "me", text: turn.transcript, memoPath: turn.audio_path, requestId: turn.id });
           if (turn.reply || turn.receipts.length)
-            restored.push({ who: "infinity", text: turn.reply?.answer ?? "", toolActivity: turn.reply?.toolActivity, buttons: readClockButtons(turn.reply?.buttons), navigation: readNavigationAction(turn.reply?.navigation) ?? undefined,
+            restored.push({ who: "infinity", text: turn.reply?.answer ?? "", toolActivity: turn.reply?.toolActivity, saved: turn.reply?.saved, buttons: readClockButtons(turn.reply?.buttons), navigation: readNavigationAction(turn.reply?.navigation) ?? undefined,
               artifacts: (turn.reply?.artifacts ?? []).filter((a) => a && ["time_report", "job_summary"].includes(a.kind)).slice(0, 4),
               sources: turn.reply?.sources ?? [],
-              field: { request_id: turn.id, receipts: turn.receipts, checklist: turn.captured?.checklist ?? null, draft: turn.captured?.answers ?? undefined, learning: turn.captured?.learning ?? null } });
+              field: { request_id: turn.id, receipts: turn.receipts, learning: turn.captured?.learning ?? null } });
         }
         return [m[0], ...restored, ...m.slice(1)];
       });
@@ -477,25 +509,6 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
   }, [mySessions.data, myUnits.data, userId]);
 
   const fieldActive = messages.some((m) => !!m.field);
-  const latestChecklistIndex = messages.reduce((index, m, i) => m.field?.checklist ? i : index, -1);
-  const latestChecklist = latestChecklistIndex >= 0 ? messages[latestChecklistIndex].field!.checklist : null;
-  // A checklist is a conversation draft. Only a database receipt for the
-  // current setup can retire it; zero missing answers alone cannot. A unit
-  // sent for review still needs a person to finish that review.
-  const setupLabel = latestChecklist?.unit?.find((item) => item.key === "label")?.value;
-  const setupJobName = latestChecklist?.job?.find((item) => item.key === "job_name")?.value;
-  const setupProject = latestChecklistIndex >= 0 ? messages[latestChecklistIndex].field?.draft?.job?.project_id : null;
-  const setupSaved = !!latestChecklist && messages.slice(latestChecklistIndex).some((m) =>
-    m.field?.receipts.some((r) => r.status === "done"
-      && (!setupProject || !r.project_id || r.project_id === setupProject)
-      && (latestChecklist.unit?.length
-        ? (!setupLabel || setupLabel === "saved" || r.unit?.label === setupLabel)
-        : (!setupJobName || r.name === setupJobName)) && (
-      latestChecklist.unit?.length
-        ? r.action === "save_unit" && ["created", "created_from_map", "details_added", "corrected", "unchanged"].includes(r.outcome ?? "")
-        : r.action === "create_job" && ["created", "used_existing"].includes(r.outcome ?? "")
-    )),
-  );
   // A lesson write-up Ask prepared: one card for the latest version, filed as a
   // Hex-Portal case (the person's words and the reply) only when they tap Save.
   const learningReply = [...messages].reverse().find((m) => m.field?.learning);
@@ -584,7 +597,9 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
     // a fresh screen, a receipt changing state in place, or older turns a
     // restore slots in ahead of what is already newest. A conversation that
     // comes back after a reload does count, and opens on its latest turn.
-    if (!before || messages.length <= before.count || newest === before.newest) return;
+    // The panel scrolls itself (below); this moves the PAGE, which there is
+    // the screen behind the panel.
+    if (popup || !before || messages.length <= before.count || newest === before.newest) return;
     const rows = threadRef.current?.querySelectorAll("[data-msg]");
     if (!rows?.length) return;
     // Where the previously newest message is now, found by identity: a restore
@@ -603,7 +618,7 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
     }
     setJump(null);
     scrollPageBy(delta);
-  }, [messages, active]);
+  }, [messages, active, popup]);
   // The button goes once the new message is on screen, however it got there.
   useEffect(() => {
     if (!active || !jump) return;
@@ -619,6 +634,35 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
   }, [jump, active]);
+  // In the panel the conversation stays on its newest line, the way a chat
+  // does, until the person scrolls up to read; it follows again once they
+  // come back to the bottom or send something. It watches the thread's SIZE,
+  // not the message list, so a card or a late-loading receipt that grows the
+  // thread is followed too. Only an upward scroll lets go: the smooth scroll
+  // down passes through "far from the bottom" on its own way there.
+  const following = useRef(true);
+  useEffect(() => {
+    const thread = threadRef.current, box = thread?.closest<HTMLElement>(".ask-popup");
+    if (!popup || !active || !panelOpen || !thread || !box) return;
+    let last = box.scrollTop;
+    const toEnd = (behavior: ScrollBehavior) => box.scrollTo({ top: box.scrollHeight, behavior });
+    const onScroll = () => {
+      const nearEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+      if (nearEnd) following.current = true;
+      else if (box.scrollTop < last - 2) following.current = false;
+      last = box.scrollTop;
+    };
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const grown = new ResizeObserver(() => { if (following.current) toEnd(calm ? "auto" : "smooth"); });
+    following.current = true;
+    toEnd("auto");
+    grown.observe(thread);
+    box.addEventListener("scroll", onScroll, { passive: true });
+    return () => { grown.disconnect(); box.removeEventListener("scroll", onScroll); };
+  }, [popup, active, panelOpen]);
+  useEffect(() => {
+    if (messages[messages.length - 1]?.who === "me") following.current = true;
+  }, [messages]);
   const jumpToLatest = () => {
     setJump(null);
     const band = askBand();
@@ -672,7 +716,8 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
       .filter((m) => !m.cachedGuidance && !m.portalSources?.some((s) => s.kind === "hex-portal"))
       .map((m) => ({
         role: m.who === "me" ? ("user" as const) : ("assistant" as const),
-        content: m.text + (m.artifacts?.length ? "\nReport filters/IDs for follow-up (re-query before answering): " + JSON.stringify(m.artifacts.map(a => a.kind === "time_report" ? { scope:a.scope,people:a.people,jobs:a.jobs } : { project:a.project })) : ""),
+        content: m.text + (m.phoneNotes?.length ? `
+[After this reply, on their phone: ${m.phoneNotes.join("; ")}. This is fact; never contradict or re-do it.]` : "") + (m.artifacts?.length ? "\nReport filters/IDs for follow-up (re-query before answering): " + JSON.stringify(m.artifacts.map(a => a.kind === "time_report" ? { scope:a.scope,people:a.people,jobs:a.jobs } : { project:a.project })) : ""),
       }))
       .slice(-8);
 
@@ -721,7 +766,10 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
       // start(), never from a closed-over `logs.draft`, which is still null on
       // the very first message ("Build my daily log — I set six frames with
       // Ben") and would send the model no tool and lose those facts.
-      const suggestedJob = tagRef.current ? { projectId: tagRef.current.project_id, label: tagLabel(tagRef.current) } : null;
+      // No tag: the job they are clocked in on is the day's log (a clock-out held for the log starts here).
+      const onClock = userId ? queryClient.getQueryData<TimeShift | null>(["openShift", userId]) : null;
+      const suggestedJob = tagRef.current ? { projectId: tagRef.current.project_id, label: tagLabel(tagRef.current) }
+        : onClock?.project_id ? { projectId: onClock.project_id, label: [onClock.projects?.job_code, onClock.projects?.name].filter(Boolean).join(" · ") } : null;
       const daily = meta ? await dailyLogContextForMessage(logs, q, { cardOpen: logOpenRef.current, suggestedJob }) : { open: false, context: null };
       if (daily.open && isCurrent(g)) { logOpenRef.current = true; setLogOpen(true); }
       // A text message the server did not get is kept on this phone under its
@@ -772,7 +820,15 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
           return { who: "infinity", text: t("field.otherAccount") };
         }
         try {
-          const { answer, sources, note, toolActivity, artifacts, field, buttons, navigation, dailyLog } = await askInfinity(q, history, meta ?? undefined, { contextTag: tagRef.current, dailyLog: daily.context });
+          const ask = () => askInfinity(q, history, meta ?? undefined, { contextTag: tagRef.current, dailyLog: daily.context });
+          // A field request carries its own id, so the server answers a resend
+          // with what it already saved: one quiet second try before the person
+          // is told it failed and handed a retry row.
+          const { answer, sources, note, toolActivity, saved, artifacts, field, buttons, navigation, dailyLog } = await ask().catch(async (e) => {
+            if (!meta) throw e;
+            await new Promise((r) => setTimeout(r, 1500));
+            return ask();
+          });
           // The daily-log answers go into the draft only for this draft,
           // account and conversation, and only with the saved message behind
           // them; "missing_evidence" means the words were NOT recorded, and
@@ -790,7 +846,9 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
             if (isCurrent(g) && field) setHeld((all) => all.filter((h) => h.meta.request_id !== meta.request_id));
             if (field?.receipts.length) refreshFieldViews();
           }
-          if (answer || artifacts?.length || field?.receipts.length || field?.checklist || buttons?.length || navigation || dailyLog) return { who: "infinity", text: answer || note || "", sources, toolActivity, artifacts, field, buttons, navigation, draftApplied, dailyNotRecorded };
+          // A change saved outside the receipts (an activity started, the Plan): the page behind shows it.
+          if (saved?.length) refreshFieldViews();
+          if (answer || artifacts?.length || field?.receipts.length || buttons?.length || navigation || dailyLog) return { who: "infinity", fresh: true, text: answer || note || "", sources, toolActivity, saved, artifacts, field, buttons, navigation, draftApplied, dailyNotRecorded };
           limitNote = note;
         } catch {
           if (meta) {
@@ -837,6 +895,8 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
   const voiceStep = async (blob: Blob, meta: FieldMeta, g: number, uid: string) => {
     if (!isCurrent(g)) return;
     setVoice("saving"); setVoiceError("");
+    fly(meta.request_id, true);
+    let sending: Promise<unknown> | null = null;
     // Held in memory (download/retry card) until the phone keeps it or a sent
     // request holds it; uploaded bytes alone are not a recoverable record.
     setHeld((all) => [...all.filter((h) => h.meta.request_id !== meta.request_id), { blob, meta }]);
@@ -860,16 +920,57 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
         // reply comes back in the language the person used.
         return transcribeDescription(blob, "auto", abort.signal);
       },
-      send: (words, path) => { void send(words, { ...meta, audio_path: path }, g); },
+      send: (words, path) => { sending = send(words, { ...meta, audio_path: path }, g); },
     });
+    void Promise.resolve(sending).finally(() => fly(meta.request_id, false));
     if (!isCurrent(g)) return;
     setVoice("idle");
-    if (result.outcome === "empty") setVoiceError(t("dictation.empty"));
+    if (result.outcome === "empty") {
+      // Nothing was said, so there is nothing to send later: no "Not sent yet"
+      // row and no Send now for a silent recording (Matthew, 2026-12-06).
+      await dropUnsent(meta.request_id).catch(() => undefined);
+      if (!isCurrent(g)) return;
+      setHeld((all) => all.filter((h) => h.meta.request_id !== meta.request_id));
+      setUnsent(await listUnsent(uid).catch(() => []));
+      setVoiceError(t("dictation.empty"));
+    }
     if (result.outcome === "failed") {
       if (!result.keptOnPhone) setVoiceError(t("field.recordingNotKept"));
       else setVoiceError(result.error === "offline" || !navigator.onLine ? t("field.needsConnection") : t("dictation.failed"));
     }
   };
+  // The voice button on any page: each press opens this screen as a popup and
+  // starts listening at once, so speaking is one tap from anywhere. Kept in a
+  // ref so the effect below fires on the press, not on every render.
+  const startRecordingRef = useRef<() => Promise<void>>(async () => {});
+  // Each press is answered once: opening the panel later must not start a
+  // recording nobody asked for.
+  const heard = useRef(0);
+  useEffect(() => {
+    // The first press also loads this screen, and it cannot record until it
+    // knows who is signed in: the press waits for that instead of being lost.
+    // Nor until its conversation exists: a recording begun before that had
+    // nothing to file its words under when it stopped, and hung on "recording".
+    if (listen <= heard.current || !active || !userId || actor.current !== userId || !conversation) return;
+    heard.current = listen;
+    void startRecordingRef.current();
+  }, [listen, active, userId, conversation]);
+  useEffect(() => { onQuickVoice?.({ voice, seconds, thinking }); }, [onQuickVoice, voice, seconds, thinking]);
+  if (quickVoiceControls) {
+    quickVoiceControls.current = {
+      send: () => recording.current?.stop(),
+      cancel: () => { recordAbort.current?.abort(); recording.current?.cancel(); recording.current = null; setVoice("idle"); },
+    };
+  }
+  // Something to read: an answer arrived, or the recording went wrong.
+  const answered = useRef(0);
+  useEffect(() => {
+    const grew = messages.length > answered.current;
+    answered.current = messages.length;
+    const last = messages[messages.length - 1];
+    if (grew && last?.who === "infinity") onNeedsPanel?.({ text: last.text, said: [...messages].reverse().find((m) => m.who === "me")?.text, saved: last.saved?.[0], buttons: last.buttons });
+  }, [messages, onNeedsPanel]);
+  useEffect(() => { if (voiceError) onNeedsPanel?.({ text: voiceError }); }, [voiceError, onNeedsPanel]);
   const startRecording = async () => {
     const uid = actor.current;
     if (voice !== "idle" || thinking || liveRef.current || !uid) return;
@@ -894,7 +995,12 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
         // Stopping the recording is pressing Send: that moment is the request time.
         onComplete: (blob) => {
           const pressed = pressSend();
-          void fieldMeta("voice", pressed).then((meta) => { if (meta && isCurrent(g)) void voiceStep(blob, meta, g, uid); });
+          void fieldMeta("voice", pressed).then((meta) => {
+            if (!isCurrent(g)) return;
+            if (meta) void voiceStep(blob, meta, g, uid);
+            // Never left showing "recording" with nothing recording.
+            else { setVoice("idle"); setVoiceError(t("dictation.failed")); }
+          });
         },
         onError: (error) => { if (isCurrent(g)) { setVoice("idle"); setVoiceError(t(error.message === "empty_audio" ? "dictation.empty" : "dictation.failed")); } },
       });
@@ -906,6 +1012,7 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
       setVoiceError(t(code === "microphone_busy" ? "dictation.otherField" : code === "microphone_unsupported" ? "dictation.unsupported" : "dictation.permission"));
     }
   };
+  startRecordingRef.current = startRecording;
   const retryUnsent = async (item: UnsentField) => {
     const uid = actor.current;
     if (thinking || voice !== "idle" || liveRef.current || !uid || item.userId !== uid) return;
@@ -1123,6 +1230,10 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
 
   return (
     <div className="page ask-page">
+      {popup && <div className="ask-popup-bar">
+        <span className="ask-popup-title"><Sparkles size={15} aria-hidden="true" /> Forge AI</span>
+        <button type="button" className="ask-popup-close" onClick={onClosePopup} aria-label={t("ask.popup.close")}><X size={18} aria-hidden="true" /></button>
+      </div>}
       <header className="page-header">
         <div>
           <p className="home-greeting ai-eyebrow">
@@ -1148,6 +1259,8 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
                 ))}
               </div>
             )}
+            {/* What finished is a badge above the reply; what still needs a tap or is still going sits under it (Matthew, 2026-12-06). */}
+            {m.buttons && m.buttons.length > 0 && <ClockBadges buttons={m.buttons} fresh={m.fresh} />}
             <div
               className={m.who === "me" ? "ask-bubble mine" : "ask-bubble"}
               style={{ whiteSpace: "pre-line" }}
@@ -1155,16 +1268,11 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
               {m.who === "me" ? m.text : cleanAskText(m.text)}
             </div>
             {m.memoPath && <MemoPlayback path={m.memoPath} />}
-            {m.field?.receipts.map((r) => <FieldReceiptCard key={`${userId}:${r.action_id}`} receipt={r} draft={m.field?.draft} actorId={userId} onChange={updateReceipt} timingState={timingStateNow} />)}
-            {m.field?.checklist && m.field.checklist === latestChecklist && !setupSaved && <FieldChecklist key={m.field.request_id} checklist={m.field.checklist} />}
-            {m.buttons && m.buttons.length > 0 && <ClockButtons buttons={m.buttons} />}
+            {m.field?.receipts.map((r) => <FieldReceiptCard key={`${userId}:${r.action_id}`} receipt={r} actorId={userId} onChange={updateReceipt} timingState={timingStateNow} />)}
+            {m.buttons && m.buttons.length > 0 && <ClockButtons buttons={m.buttons} fresh={m.fresh} onDailyLog={() => void send(dailyLogSuggestion(lang).query)} onResult={(line) => setMessages((all) => all.map((x, j) => j === i ? { ...x, phoneNotes: [...(x.phoneNotes ?? []), line] } : x))} />}
             {m.navigation && <NavigationButton action={m.navigation} />}
-            {m.dailyNotRecorded && <p role="alert" className="cw-error">{t("field.dailyNotRecorded")}</p>}
-            {/* K2.5: words that read as done with nothing behind them are
-                contradicted here, automatically. */}
-            {m.who === "infinity" && needsNothingSavedNotice({ text: m.text, receipts: m.field?.receipts, artifacts: m.artifacts, draftApplied: m.draftApplied || !!m.field?.learning }) && (
-              <p className="field-nothing-saved" role="status"><strong>{t("field.nothingSaved")}</strong> · {t("field.nothingSavedHelp")}</p>
-            )}
+            {/* One status line per reply, in the receipt cards' own three words. */}
+            {m.who === "infinity" && <ReplyStatusLine status={replyStatus({ text: m.text, receipts: m.field?.receipts, artifacts: m.artifacts, saved: m.saved, dailyNotRecorded: m.dailyNotRecorded, draftApplied: m.draftApplied || !!m.field?.learning })} />}
             {m.portalNotice&&<p className="ask-sources muted">{m.portalNotice}</p>}
             {m.learning&&<LearningCard draft={m.learning}/>}
             {m.artifacts?.map(artifact => <ReportCard key={artifact.id} artifact={artifact}/>)}
@@ -1211,11 +1319,14 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
       </div>
 
       {restoreError && <p className="muted" role="status">{t("field.restoreFailed")}</p>}
-      {unsent.length > 0 && (
+      {/* One card for everything that has not reached Forge: messages kept on
+          this phone, and recordings it could not keep (those say so, and only
+          once sending has stopped: Matthew, 2026-12-05). */}
+      {userId && (waiting.length > 0 || (held.length > 0 && voice === "idle" && !thinking)) && (
         <section className="field-card field-unsent" aria-label={t("field.unsentTitle")}>
           <h3>{t("field.unsentTitle")}</h3>
-          <p className="muted">{t("field.unsentHelp")}</p>
-          {unsent.map((u) => (
+          {waiting.length > 0 && <p className="muted">{t("field.unsentHelp")}</p>}
+          {waiting.map((u) => (
             <div key={u.meta.request_id} className="field-unsent-row">
               <span>{u.text || (u.error === "live_interrupted" ? liveText(es, "interruptedMemo") : t("field.memo"))} · {new Date(u.meta.sent_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
               {u.error === "live_interrupted" && u.audio && <LocalMemoPlayback audio={u.audio} label={liveText(es, "listenMemo")} />}
@@ -1223,17 +1334,8 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
               <button type="button" disabled={retryingIds.has(u.meta.request_id)} onClick={() => void discardUnsent(u)}>{t("field.discard")}</button>
             </div>
           ))}
-        </section>
-      )}
-      {voiceError && <p role="alert" className="cw-error">{voiceError}</p>}
-      {userId && (voiceError || liveIssue || live.status === "failed") && <AiIssueReport
-        key={`${userId}:${liveIssue?.answer ?? voiceError ?? live.detail}`} actorId={userId}
-        channel={liveIssue || live.status === "failed" ? "live" : "text"}
-        question={liveIssue?.question ?? ""} answer={liveIssue?.answer ?? voiceError ?? liveStatusLine(es, live.status, live.detail)} />}
-      {held.length > 0 && userId && (
-        <section className="field-card field-unsent" role="alert">
-          <p>{t("field.recordingNotKept")}</p>
-          {held.map((h, index) => (
+          {held.length > 0 && voice === "idle" && !thinking && <p role="alert">{t("field.recordingNotKept")}</p>}
+          {held.length > 0 && voice === "idle" && !thinking && held.map((h, index) => (
             <div key={h.meta.request_id} className="field-unsent-row">
               <LocalMemoPlayback audio={h.blob} label={liveText(es, "listenMemo")} />
               <button type="button" disabled={voice !== "idle" || liveOn || retryingIds.has(h.meta.request_id)} onClick={() => void (h.interrupted
@@ -1244,6 +1346,12 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
           ))}
         </section>
       )}
+      {voiceError && <p role="alert" className="cw-error">{voiceError}</p>}
+      {userId && (voiceError || liveIssue || live.status === "failed") && <AiIssueReport
+        key={`${userId}:${liveIssue?.answer ?? voiceError ?? live.detail}`} actorId={userId}
+        channel={liveIssue || live.status === "failed" ? "live" : "text"}
+        question={liveIssue?.question ?? ""} answer={liveIssue?.answer ?? voiceError ?? liveStatusLine(es, live.status, live.detail)} />}
+
       {logOpen && userId && (
         <>
           <AiDailyLogCard controller={logs} onAnswerByVoice={() => void startRecording()} />
@@ -1346,5 +1454,18 @@ export function AskInfinity({ active = true, onLiveState, registerLiveControls }
         )}
       </div>
     </div>
+  );
+}
+
+function ReplyStatusLine({ status }: { status: ReplyStatus | null }) {
+  const t = useT();
+  if (!status) return null;
+  // What was saved is a finished event: badges above the reply (Matthew, 2026-12-06).
+  if (status.kind === "saved_in_forge") return <div className="field-badges field-badges-top" role="status" aria-label={t("field.receiptStatus.saved_in_forge")}>{status.lines.map((line) => <span key={line} className="field-badge">✓ {line}</span>)}</div>;
+  const detail = t(status.why === "unproven" ? "field.unproven" : "field.dailyNotRecorded");
+  return (
+    <p className={`field-status field-reply-status field-status-${status.kind}`} role="status">
+      <strong>{t(`field.receiptStatus.${status.kind}`)}</strong> · {detail}
+    </p>
   );
 }

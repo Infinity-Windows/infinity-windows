@@ -5,7 +5,6 @@
 // OpeningSheet.tsx unchanged; every mutation still lives in the router.
 import { useT } from "../../../lib/i18n";
 import type { InstallTimerView } from "../../../lib/install/installTimer";
-import { SummonPanel } from "../../../components/install/SummonPanel";
 import { SheetMore, type SheetMoreProps } from "./SheetMore";
 
 export interface InstallStageProps {
@@ -14,17 +13,6 @@ export interface InstallStageProps {
   tips: string[];
   onOpenClock: () => void;
   onReviewChecks: () => void;
-
-  summon: {
-    projectId: string;
-    openingId: string;
-    openingCode: string;
-    widthIn: number | null;
-    heightIn: number | null;
-    myProfileId: string | null;
-    myName: string | null;
-    effectiveRole: string;
-  };
 
   more: Omit<SheetMoreProps, "stage" | "installed">;
 }
@@ -35,7 +23,6 @@ export function InstallStage({
   tips,
   onOpenClock,
   onReviewChecks,
-  summon,
   more,
 }: InstallStageProps) {
   const t = useT();
@@ -74,21 +61,7 @@ export function InstallStage({
               ))}
             </ol>
           )}
-          {/* A live summon shows HERE too, inline and unfolded — helpers
-              answering the ring land on this stage, not the caller's install
-              screen, and this is the running install itself, not exceptional
-              (sheetStages.showSummonFold only folds Check's copy). */}
-          <SummonPanel
-            projectId={summon.projectId}
-            openingId={summon.openingId}
-            openingCode={summon.openingCode}
-            widthIn={summon.widthIn}
-            heightIn={summon.heightIn}
-            myProfileId={summon.myProfileId}
-            myName={summon.myName}
-            effectiveRole={summon.effectiveRole}
-            installRunning
-          />
+          {/* Call for hands is retired (owner's feature review, 2026-12-02: the crew could not find it; asking R2 replaces it). */}
           {/* The stage's one button — "Done — capture it" — is now the
               pinned primary button the router renders above the tab bar
               (installer-os-spec.md S7, item 3); it used to sit right here. */}

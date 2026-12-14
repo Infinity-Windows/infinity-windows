@@ -198,6 +198,7 @@ const STICKY_INSIDE = new Set([
   ".cb-board th", // crew-board day header, sticks inside .cb-scroll
 
   ".travel-sheet-head",
+  ".ask-popup-bar", // sticks inside the voice panel, which pads past the status bar itself on a phone
 ]);
 
 describe("a bar that sticks to the top of the screen clears the status bar", () => {

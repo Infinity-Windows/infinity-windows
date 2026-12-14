@@ -6,7 +6,6 @@ import { InstallStage, type InstallStageProps } from "./InstallStage";
 
 vi.mock("../../../lib/i18n", () => ({ useT: () => (key: string) => key }));
 vi.mock("./SheetMore", () => ({ SheetMore: () => null }));
-vi.mock("../../../components/install/SummonPanel", () => ({ SummonPanel: () => null }));
 
 describe("installer stage recovery", () => {
   it("sends an unstarted unit to Check instead of starting through a second gate", async () => {
@@ -17,11 +16,6 @@ describe("installer stage recovery", () => {
       await act(async () => root.render(<InstallStage {...{
         timer: { status: "idle", minutes: null }, startedAt: null, tips: [],
         onOpenClock: vi.fn(), onReviewChecks,
-        summon: {
-          projectId: "job-1", openingId: "opening-1", openingCode: "1",
-          widthIn: null, heightIn: null, myProfileId: null, myName: null,
-          effectiveRole: "installer",
-        },
         // SheetMore is mocked; this test exercises only the stage action.
         more: {} as InstallStageProps["more"],
       } satisfies InstallStageProps} />));

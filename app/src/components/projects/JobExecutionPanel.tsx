@@ -5,7 +5,7 @@ import { JOB_STAGES, getJobStages, getLaborTargets, laborVariance, optionalPosit
 import { listLaborStatsShifts } from "../../lib/laborStatsApi";
 import { summarizeLabor } from "../../lib/laborStats";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
-import { isForemanPlus, isSupervisorPlus } from "../../lib/install/types";
+import { isForemanPlus } from "../../lib/install/types";
 import { formatApiError } from "../../lib/errors";
 import "./jobExecution.css";
 
@@ -97,7 +97,8 @@ export function JobExecutionPanel({ projectId, completed }: { projectId: string;
         </>}
         {completed && report.totalHours > 0 && variance !== null && <p>{Math.abs(variance).toFixed(1)}% {variance <= 0 ? "under" : "over"} projected hours (recorded time).</p>}
         <p className="muted">{report.workers.reduce((n, p) => n + p.openShifts, 0)} open shifts · {report.workers.reduce((n, p) => n + p.needsReview, 0)} shifts needing review. Bonus points are not awarded automatically.</p>
-        {isSupervisorPlus(effectiveRole) && (editing ? <LaborEditor key={projectId} projectId={projectId} target={target} close={() => setEditing(false)} /> : <button type="button" onClick={() => setEditing(true)}>Set / edit labor targets</button>)}
+        {/* Foremen set labour targets too since 2026-12-04; everyone who sees this panel is one. */}
+        {(editing ? <LaborEditor key={projectId} projectId={projectId} target={target} close={() => setEditing(false)} /> : <button type="button" onClick={() => setEditing(true)}>Set / edit labor targets</button>)}
       </>}
     </section>
   </>;

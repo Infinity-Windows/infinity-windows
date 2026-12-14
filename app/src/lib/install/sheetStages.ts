@@ -50,17 +50,6 @@ export function showSiteNoteFold(stage: SheetStage): boolean {
 }
 
 /**
- * Call-for-hands + the per-window summon panel fold under Check's More
- * (the S7 mock). Install keeps its own SummonPanel inline, unfolded — it
- * already renders nothing until a summon exists or the unit clears the
- * 2-man-lift threshold, so folding it there would double-hide an already
- * quiet panel for no reason.
- */
-export function showSummonFold(stage: SheetStage): boolean {
-  return stage === "check";
-}
-
-/**
  * The Block flow (CONTEXT.md: a first-class exit alongside Finish) only
  * ever applied while a session's clock was running on this unit — which is
  * the Install stage and nowhere else.

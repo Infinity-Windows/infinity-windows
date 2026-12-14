@@ -119,13 +119,11 @@ describe("sending a whole job to the job site", () => {
     await settle();
     expect(rpc).toEqual(["boneyard"]);
   });
-  it("finalizes once the job is out, foreman and up only", async () => {
+  // Any crew member finalizes since 2026-12-04 (it was foreman and up), so
+  // this runs as the role with the fewest powers.
+  it("finalizes once the job is out, installers included", async () => {
     const out = [pkg("d", { package_marks: [{ mark_code: "9" }], status: "checked_out", container_id: null })];
-    const inst = mount({ packages: out, role: "installer" });
-    expect(button(inst, "Unit Movement Finalized")!.disabled).toBe(true);
-    expect(inst.textContent).toContain("A foreman or above finalizes");
-    act(() => root?.unmount());
-    const el = mount({ packages: out });
+    const el = mount({ packages: out, role: "installer" });
     expect(el.textContent).toContain("Nothing of ESH-18 is left in the warehouse.");
     const fin = button(el, "Unit Movement Finalized")!;
     expect(fin.disabled).toBe(false);

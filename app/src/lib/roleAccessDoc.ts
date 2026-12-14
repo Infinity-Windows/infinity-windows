@@ -31,6 +31,7 @@ export function generateRoleAccessDoc(): string {
     for (const tab of bottomBarForRole(role)) {
       if (tab.kind === "menu") lines.push("- Menu (opens the drawer)");
       else if (tab.kind === "capture") lines.push("- Capture (quick-capture sheet)");
+      else if (tab.kind === "assistant") lines.push("- Ask AI (tap opens the assistant, hold records a message)");
       else if (tab.kind === "clock") lines.push("- Clock (time tracking sheet)");
       else lines.push(`- ${tab.label} (\`${tab.to}\`)`);
     }
@@ -44,6 +45,7 @@ export function generateRoleAccessDoc(): string {
     for (const tab of bottomBarForRole(role, "new")) {
       if (tab.kind === "menu") lines.push(`- ${tab.label ?? "Menu"} (opens the drawer)`);
       else if (tab.kind === "capture") lines.push("- Capture (quick-capture sheet)");
+      else if (tab.kind === "assistant") lines.push("- Ask AI (tap opens the assistant, hold records a message)");
       else if (tab.kind === "clock") lines.push("- Clock (time tracking sheet)");
       else lines.push(`- ${tab.label} (\`${tab.to}\`)`);
     }

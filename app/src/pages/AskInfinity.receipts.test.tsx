@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // Receipts (K2.5) on the Ask page: a reply that reads as done with no receipt
-// gets "Nothing was saved yet" automatically; a receipt shows its real
+// gets "Forge did not confirm a change" automatically; a receipt shows its real
 // status; a report card or a lesson draft counts as evidence.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -98,86 +98,47 @@ describe("receipts on the Ask page", () => {
     reply.next = { answer: "Done — I've saved unit 4 with those details." };
     await mount();
     await ask("Unit 4 is a bifold door, save it");
-    expect(host!.textContent).toContain("Nothing was saved yet");
+    expect(host!.textContent).toContain("Forge did not confirm a change");
     expect(host!.querySelector(".field-receipt")).toBeNull();
   });
 
   it("shows the receipt's real status and no contradiction when a receipt backs the words", async () => {
-    reply.next = { answer: "Unit 4 has been saved.", field: { request_id: "r1", receipts: [{ action_id: "a1", action: "save_unit", status: "done", outcome: "created", unit }], checklist: null } };
+    reply.next = { answer: "Unit 4 has been saved.", field: { request_id: "r1", receipts: [{ action_id: "a1", action: "save_unit", status: "done", outcome: "created", unit }] } };
     await mount();
     await ask("Unit 4 is a bifold door, save it");
     expect(host!.textContent).toContain("Saved in Forge");
     expect(host!.textContent).toContain("Unit 4 saved.");
-    expect(host!.textContent).not.toContain("Nothing was saved yet");
+    expect(host!.textContent).not.toContain("Forge did not confirm a change");
   });
 
   it("a waiting choice says Needs your choice, even when the prose claims it started", async () => {
-    reply.next = { answer: "I started your timer on unit 4.", field: { request_id: "r1", receipts: [{ action_id: "a1", action: "start_unit", status: "needs_choice", reason: "on_break", preview_hash: "h", options: [{ id: "end_break_and_start", label: "x" }, { id: "cancel", label: "y" }], unit }], checklist: null } };
+    reply.next = { answer: "I started your timer on unit 4.", field: { request_id: "r1", receipts: [{ action_id: "a1", action: "start_unit", status: "needs_choice", reason: "on_break", preview_hash: "h", options: [{ id: "end_break_and_start", label: "x" }, { id: "cancel", label: "y" }], unit }] } };
     await mount();
     await ask("Start unit 4");
     expect(host!.textContent).toContain("Needs your choice");
     expect(host!.textContent).toContain("nothing has changed yet");
-    expect(host!.textContent).not.toContain("Nothing was saved yet");
+    expect(host!.textContent).not.toContain("Forge did not confirm a change");
   });
 
-  it("a checklist alone is not a receipt: the answers are kept for the conversation, and a done-claim is still contradicted", async () => {
-    reply.next = { answer: "I've recorded unit 4 as a bifold door.", field: { request_id: "r1", receipts: [], checklist: { job: null, unit: [{ key: "label", status: "captured", value: "4", required_before_timing: true }, { key: "type_label", status: "captured", value: "Bifold door", required_before_timing: true }] } } };
+  it("a done-claim with no receipt is contradicted", async () => {
+    reply.next = { answer: "I've recorded unit 4 as a bifold door.", field: { request_id: "r1", receipts: [] } };
     await mount();
     await ask("Unit 4 is a bifold door");
-    expect(host!.textContent).toContain("nothing saved to the job yet");
-    expect(host!.textContent).toContain("Nothing was saved yet");
+    expect(host!.textContent).toContain("Forge did not confirm a change");
   });
 
-  it("dismisses the latest setup checklist after a confirmed unit save", async () => {
-    reply.next = { answer: "Unit 4 saved.", field: { request_id: "r1", receipts: [{ action_id: "a1", action: "save_unit", status: "done", outcome: "created", unit }], checklist: { job: null, unit: [{ key: "label", status: "captured", value: "4", required_before_timing: true }] } } };
+  it("a confirmed unit save reads as saved, and no setup checklist is drawn", async () => {
+    reply.next = { answer: "Unit 4 saved.", field: { request_id: "r1", receipts: [{ action_id: "a1", action: "save_unit", status: "done", outcome: "created", unit }] } };
     await mount();
-    await ask("Save unit 4");
+    await ask("Add unit 4");
     expect(host!.textContent).toContain("Saved in Forge");
     expect(host!.querySelector(".field-checklist")).toBeNull();
-  });
-
-  it("keeps the checklist when a later save is for another unit", async () => {
-    reply.next = { answer: "Unit 4 draft.", field: { request_id: "r1", receipts: [], checklist: { job: null, unit: [{ key: "label", status: "captured", value: "4", required_before_timing: true }] } } };
-    await mount(); await ask("Set up unit 4");
-    reply.next = { answer: "Unit 5 saved.", field: { request_id: "r2", receipts: [{ action_id: "a2", action: "save_unit", status: "done", outcome: "created", unit: { ...unit, label: "5" } }], checklist: null } };
-    await ask("Save unit 5 instead");
-    expect(host!.querySelector(".field-checklist")).not.toBeNull();
-  });
-
-  it("dismisses a job-only checklist after the job creation receipt", async () => {
-    reply.next = { answer: "Pine Hollow is ready.", field: { request_id: "r1", receipts: [{ action_id: "a1", action: "create_job", status: "done", outcome: "created", name: "Pine Hollow" }], checklist: { job: [{ key: "job_name", status: "captured", value: "Pine Hollow", required_before_timing: true }], unit: null } } };
-    await mount();
-    await ask("Create Pine Hollow");
-    expect(host!.textContent).toContain("Saved in Forge");
-    expect(host!.querySelector(".field-checklist")).toBeNull();
-  });
-
-  it("dismisses an earlier checklist when a later reply confirms the save", async () => {
-    reply.next = { answer: "Unit 4 is ready to review.", field: { request_id: "r1", receipts: [], checklist: { job: null, unit: [{ key: "label", status: "captured", value: "4", required_before_timing: true }] } } };
-    await mount();
-    await ask("Unit 4");
-    expect(host!.querySelector(".field-checklist")).not.toBeNull();
-    reply.next = { answer: "Unit 4 saved.", field: { request_id: "r2", receipts: [{ action_id: "a2", action: "save_unit", status: "done", outcome: "created", unit }], checklist: null } };
-    await ask("Save it");
-    expect(host!.querySelector(".field-checklist")).toBeNull();
-  });
-
-  it("keeps a complete draft visible while a save still needs a person's choice or review", async () => {
-    const checklist = { job: null, unit: [{ key: "label", status: "captured", value: "4", required_before_timing: true }] };
-    reply.next = { answer: "Choose which details to keep.", field: { request_id: "r1", receipts: [{ action_id: "a1", action: "save_unit", status: "needs_choice", reason: "fact_conflict", options: [{ id: "keep_original", label: "Keep" }], unit }], checklist } };
-    await mount();
-    await ask("Save unit 4");
-    expect(host!.querySelector(".field-checklist")).not.toBeNull();
-    expect(host!.textContent).toContain("Needs your choice");
-    reply.next = { answer: "Sent for review.", field: { request_id: "r2", receipts: [{ action_id: "a2", action: "save_unit", status: "done", outcome: "sent_for_review", unit }], checklist: null } };
-    await ask("Send for review");
-    expect(host!.querySelector(".field-checklist")).not.toBeNull();
   });
 
   it("an honest question needs no contradiction", async () => {
     reply.next = { answer: "Which unit are you on?" };
     await mount();
     await ask("Start my unit");
-    expect(host!.textContent).not.toContain("Nothing was saved yet");
+    expect(host!.textContent).not.toContain("Forge did not confirm a change");
   });
 });

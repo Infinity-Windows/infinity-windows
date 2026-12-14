@@ -5,7 +5,6 @@ import {
   sheetStageLabel,
   showBlockFold,
   showSiteNoteFold,
-  showSummonFold,
   type SheetStage,
 } from "./sheetStages";
 
@@ -30,14 +29,6 @@ describe("showSiteNoteFold", () => {
     expect(showSiteNoteFold("check")).toBe(true);
     expect(showSiteNoteFold("capture")).toBe(true);
     expect(showSiteNoteFold("install")).toBe(false);
-  });
-});
-
-describe("showSummonFold", () => {
-  it("only folds the summon panel on the check stage", () => {
-    expect(showSummonFold("check")).toBe(true);
-    expect(showSummonFold("install")).toBe(false);
-    expect(showSummonFold("capture")).toBe(false);
   });
 });
 

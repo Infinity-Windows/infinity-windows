@@ -1,8 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { FieldChecklist, FieldReceiptCard } from "./FieldCards";
+import { FieldReceiptCard } from "./FieldCards";
 import { choiceFailureText, optionText, reasonText } from "./fieldCardText";
-import { buildChecklist, completeAnswers } from "../../../../supabase/functions/_shared/fieldTools";
 import { translate } from "../../lib/i18n/translate";
 import { CATALOG } from "../../lib/i18n/catalog";
 import { FIELD_CATALOG, type TKey } from "./fieldCatalog";
@@ -12,11 +11,11 @@ const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const es = ((key: TKey, vars?: Record<string, string | number>) => translate({ ...CATALOG, ...FIELD_CATALOG }, "es", key, vars)) as never;
 
 describe("receipt cards", () => {
-  it("offers a specific clock handoff for the verified target job", () => {
+  it("offers a clock handoff for the target job", () => {
     const jobId = "11111111-1111-4111-8111-111111111111";
     const receipt: FieldReceipt = { action_id: "switch-1", action: "start_unit", status: "needs_choice", reason: "wrong_job", project_id: jobId, options: [{ id: "start_now", label: "Start now" }] };
-    const out = html(<FieldReceiptCard receipt={receipt} draft={{ job: { project_id: jobId, name: "Black Desert", location: null }, unit: null }} onChange={() => undefined} actorId="u" timingState={async () => "clear"} />);
-    expect(out).toContain("Switch to Black Desert");
+    const out = html(<FieldReceiptCard receipt={receipt} onChange={() => undefined} actorId="u" timingState={async () => "clear"} />);
+    expect(out).toContain("Switch job");
     expect(out).toContain("Start now");
     expect(out).toContain("nothing has changed yet");
   });
@@ -79,18 +78,6 @@ describe("receipt cards", () => {
   });
 });
 
-describe("the checklist card", () => {
-  it("lists what is answered, unknown and still needed", () => {
-    const c = buildChecklist({ job: { name: "Pine Hollow", location: null }, unit: completeAnswers({ label: "4", type_label: "Bifold door", unknown: ["electrical"] }) });
-    const out = html(<FieldChecklist checklist={c} />);
-    expect(out).toContain("Pine Hollow");
-    expect(out).toContain("Said unknown");
-    expect(out).toContain("Still needed");
-    expect(out).toContain("needed before timing");
-  });
-});
-
-
 describe("lazy field translations", () => {
   it("every field phrase has English, Spanish and matching placeholders", () => {
     const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
@@ -111,14 +98,10 @@ describe("receipt status words (K2.5)", () => {
     expect(card({ action_id: "a", action: "start_unit", status: "stale", message: "x" })).toContain("Nothing changed");
     expect(card({ action_id: "a", action: "start_unit", status: "cancelled" })).toContain("Nothing changed");
   });
-  it("the checklist says it is kept for the conversation, not saved to the job", () => {
-    const out = html(<FieldChecklist checklist={buildChecklist({ unit: completeAnswers({ label: "4" }) })} />);
-    expect(out).toContain("nothing saved to the job yet");
-  });
   it("the status words exist in Spanish", () => {
     const words = (key: TKey) => translate({ ...CATALOG, ...FIELD_CATALOG }, "es", key);
     expect(words("field.receiptStatus.saved_in_forge")).toBe("Guardado en Forge");
     expect(words("field.receiptStatus.needs_choice")).toBe("Necesita tu decisión");
-    expect(words("field.nothingSaved")).toBe("Todavía no se guardó nada");
+    expect(words("field.receiptStatus.nothing_changed")).toBe("No cambió nada");
   });
 });

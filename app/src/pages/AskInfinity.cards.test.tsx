@@ -130,16 +130,16 @@ afterEach(() => {
 });
 
 describe("action cards", () => {
-  it("an installer sees Build a unit · Daily log · My hours · All actions, and no Take supplies", async () => {
+  it("an installer sees Start work on a unit · Daily log · My hours · All actions, and no Take supplies", async () => {
     await mount();
-    expect(cardNames()).toEqual(["Build a unit", "Daily log", "My hours", "All actions"]);
+    expect(cardNames()).toEqual(["Start work on a unit", "Daily log", "My hours", "All actions"]);
     expect(host!.textContent).not.toContain("Take supplies");
   });
 
-  it("a supervisor sees Plan the schedule · Job summary · Hours report, and no Crew status", async () => {
+  it("a supervisor sees Crew status alongside scheduling and reporting", async () => {
     who.role = "supervisor";
     await mount();
-    expect(cardNames()).toEqual(["Plan the schedule", "Job summary", "Hours report", "All actions"]);
+    expect(cardNames()).toEqual(["Crew status", "Plan the schedule", "Job summary", "Hours report", "All actions"]);
   });
 
   it("a running unit puts Finish unit N first", async () => {
@@ -157,11 +157,11 @@ describe("action cards", () => {
     expect(reopen).not.toBeNull();
     await act(async () => reopen!.click());
     await settle();
-    expect(cardNames()).toContain("Build a unit");
-    await act(async () => button("Build a unit")!.click());
+    expect(cardNames()).toContain("Start work on a unit");
+    await act(async () => button("Start work on a unit")!.click());
     await settle();
     // The card sent its own words as a field request; the typed text stayed.
-    expect(sent.questions).toEqual(["Set up the unit I'm working on"]);
+    expect(sent.questions).toEqual(["Start my work on a unit"]);
     expect(sent.fields[0]).toMatchObject({ actor_id: USER, input_kind: "text" });
     expect(input().value).toBe("Unit 7 is a slider");
     expect(host!.querySelector(".ask-cards")).toBeNull();

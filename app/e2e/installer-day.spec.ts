@@ -148,6 +148,14 @@ test("activity-first live timers hand off between units and keep the activity", 
  await page.getByRole("button", { name: "Add 2 units", exact: true }).click();
  await page.getByRole("button", { name: "Start unit 12 Flashing", exact: true }).click();
  await expect(page.getByRole("button", { name: "Running unit 12 Flashing", exact: true })).toBeEnabled();
+ const tile = page.locator(".jp-unit-card").filter({ has: page.locator(".wd-unit-finish") });
+ await expect(tile.locator(".wd-unit-finish")).toHaveCSS("border-radius", "50%");
+ const finish = await tile.locator(".wd-unit-finish").boundingBox();
+ const picture = await tile.locator(".jp-unit-visual").boundingBox();
+ const clock = await tile.locator(".wd-unit-clock").boundingBox();
+ expect(Math.abs(finish!.x + finish!.width / 2 - picture!.x - picture!.width / 2)).toBeLessThan(4);
+ expect(finish!.y).toBeGreaterThan(picture!.y + picture!.height / 2);
+ expect(finish!.x + finish!.width).toBeLessThan(clock!.x);
  const machinery = page.getByRole("switch", { name: "Operating machinery", checked: false });
  await machinery.click();
  await confirmMachinery(page);
@@ -189,10 +197,8 @@ test("activity-first live timers hand off between units and keep the activity", 
  expect(sessions[1].outcome).toBe("finished");
  await expect.poll(() => commands.filter(c => c.action === "unit" && c.facts?.installation_complete === "Yes").length)
    .toBe(2);
+ // Units worked today follow the installer to the next activity.
  await pickWorkdayActivity(page, "unit:Sealing");
- await page.getByRole("button", { name: "+ Add unit", exact: true }).click();
- await page.getByRole("button", { name: "Add unit 13", exact: true }).click();
- await page.getByRole("button", { name: "Add 1 unit", exact: true }).click();
  const sealing = page.getByRole("button", { name: "Start unit 13 Sealing", exact: true });
  await expect(sealing.getByTitle("Unit complete")).toBeVisible();
  await sealing.click();

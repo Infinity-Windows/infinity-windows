@@ -11,7 +11,6 @@ import { StatusChip } from "../components/ui/StatusChip";
 import { RoleMaps } from "../components/RoleMaps";
 import { ClockInBlock } from "../components/clock/ClockInBlock";
 import { CoreValuesStrip } from "../components/CoreValuesStrip";
-import { LiveSummonsStrip } from "../components/install/LiveSummonsStrip";
 import { LogTodayChip } from "../components/dailyLogs/LogTodayChip";
 import { SendRecordingButton } from "../components/learn/SendRecordingButton";
 import { DirectionsButton } from "../components/maps/DirectionsButton";
@@ -424,11 +423,10 @@ export function MyWork() {
           <h1>{t("mywork.title")}</h1>
         </div>
       </header>
-      {/* S6: the first minute, in order — the live-summons ring (if any), the
+      {/* S6: the first minute, in order — the
           personal start instructions, one-tap clock-in hero, and (when a unit is already running) the
           card that takes its place. Everything that isn't "what do I do
           right now" moved down, most of it into the More fold below. */}
-      <LiveSummonsStrip />
       {/* Release 1 (K-X2): the one-time invitation to the new design. Renders
           nothing once switched, dismissed, or while the owner has it off. */}
       <TryNewDesignCard />

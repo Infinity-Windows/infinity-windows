@@ -55,8 +55,9 @@ test("an installer sends a job to site, keeping one unit back", async ({ page })
     p_reason: "Sent to job site",
     p_project: PECAN14.projectId,
   });
-  // Finalizing is a lead's tap, and the leftover rule says why it waits.
+  // Finalizing is anyone's tap since 2026-12-04; here it still waits, because
+  // a unit was kept back and the leftover rule says so.
   const finalize = page.getByRole("button", { name: "Unit Movement Finalized" });
   await expect(finalize).toBeDisabled();
-  await expect(page.getByText("A foreman or above finalizes a job.")).toBeVisible();
+  await expect(page.getByText("A foreman or above finalizes a job.")).toHaveCount(0);
 });

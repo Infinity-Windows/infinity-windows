@@ -23,6 +23,7 @@ export interface AuthedUser {
   id: string;
   email: string | null;
   role: string | null;
+  askPreference?: unknown;
 }
 
 export type AuthResult =
@@ -72,6 +73,7 @@ export async function verifyCaller(req: Request): Promise<AuthResult> {
     user: {
       id: data.user.id,
       email: data.user.email ?? null,
+      askPreference: data.user.user_metadata?.forge_ask_model,
       role: typeof meta.role === "string" ? meta.role : null,
     },
   };
@@ -104,7 +106,7 @@ export async function requireCaller(
  * apply natively instead of seeing nobody (which is what the service-role
  * client's `auth.uid()` would resolve to).
  *
- * Introduced for wave A's scheduling tools (ask/index.ts): PERMISSION MIRROR
+ * Introduced for wave A's scheduling tools (ask/core.ts): PERMISSION MIRROR
  * means the AI must hold exactly the caller's own power, and the only way to
  * ask the database "does THIS caller outrank a foreman" is to query as them.
  *

@@ -783,6 +783,10 @@ export interface ClockInPick {
   /** A chosen Workday destination only needs confirmation of the paid switch. */
   workdaySwitch?: boolean;
   workdayClockAction?: "break" | "clock-out";
+  /** The assistant already asked the clock-out questions: clock out with these answers, no form. */
+  /** The assistant was asked to switch jobs: switch the job clock to this job, no form. */
+  autoSwitch?: boolean;
+  autoClockOut?: { injured: boolean; injuryNote: string | null; timeConfirmed: boolean };
   /**
    * The tap being handed over, WHOLE: its one-time id, its tap time and the
    * clock check it was stamped with (K0.2/K0.5). The sheet sends this same
