@@ -5,6 +5,7 @@ import { BackChip } from "../components/BackChip";
 import { Link } from "react-router-dom";
 import { BuildIdentityCard } from "../components/BuildIdentityCard";
 import { PermissionsSettings } from "../components/permissions/PermissionsSettings";
+import { micGuideMode, showMicGuide } from "../lib/permissions/micGuide";
 import { PhoneLinkCard } from "../components/PhoneLinkCard";
 import { PinSetter } from "../components/PinGate";
 import { SkeletonCard } from "../components/ui/States";
@@ -187,6 +188,11 @@ export function Settings() {
       </Suspense>
 
       <PermissionsSettings />
+      {micGuideMode() && (
+        <button type="button" className="button-like mic-help-link" onClick={() => showMicGuide("open")}>
+          {lang === "es" ? "Ayuda con el micrófono del iPhone" : "iPhone microphone help"}
+        </button>
+      )}
       <section className="detail-card" style={{ marginBottom: 12 }}>
         <h2 style={{ marginTop: 0, fontSize: 18 }}>{t("settings.diagnostics.heading")}</h2>
         <p className="muted" style={{ marginTop: 0 }}>{t("settings.diagnostics.help")}</p>

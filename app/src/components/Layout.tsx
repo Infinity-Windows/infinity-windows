@@ -39,6 +39,7 @@ import { effectiveRole, previewableRoles, useViewAsRole } from "../lib/viewAsRol
 import { useRealtimeMyOpenings } from "../lib/useRealtimeOpenings";
 import { signOutOnRequest } from "../lib/signOut";
 import { ToastHost } from "./ToastHost";
+import { MicGuide } from "./permissions/MicGuide";
 import { UndoToast } from "./UndoToast";
 import { InfinityLogo } from "./brand/InfinityLogo";
 import { AppMenu } from "./nav/AppMenu";
@@ -475,6 +476,7 @@ export function Layout() {
     <div className="app-shell">
       <ToastHost />
       <UndoToast />
+      <MicGuide es={es} />
       <div className="app-frame">
         <aside className="app-rail" aria-label="Primary">
           {isNewDesign ? <SteelBrand /> : <Link to="/" className="rail-brand" aria-label="Forge Windows home">

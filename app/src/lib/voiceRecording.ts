@@ -1,4 +1,5 @@
 import { DICTATION_MAX_BYTES, DICTATION_MAX_SECONDS, dictationExtension } from "../../../supabase/functions/_shared/dictation";
+import { watchMicPermission } from "./permissions/micGuide";
 
 export interface VoiceRecording { stop: () => void; cancel: () => void }
 let active: symbol | null = null;
@@ -35,6 +36,7 @@ export async function startVoiceRecording(options: {
     release();
   };
   options.signal.addEventListener("abort", cancel, { once: true });
+  const offerHelp = watchMicPermission();
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
     if (canceled || options.signal.aborted) { release(); throw new Error("recording_canceled"); }
@@ -51,6 +53,7 @@ export async function startVoiceRecording(options: {
       if (finished) return;
       finished = true; release();
       if (canceled) return;
+      offerHelp?.();
       if (!bytes || bytes > DICTATION_MAX_BYTES) { options.onError(new Error(bytes ? "audio_too_large" : "empty_audio")); return; }
       options.onComplete(new Blob(chunks, { type: rec.mimeType || chunks[0]?.type || mime || "audio/webm" }));
     };
@@ -68,5 +71,9 @@ export async function startVoiceRecording(options: {
       if (seconds >= DICTATION_MAX_SECONDS && rec.state === "recording") rec.stop();
     }, 250);
     return { stop: () => { if (rec.state === "recording") rec.stop(); }, cancel };
-  } catch (error) { release(); throw error; }
+  } catch (error) {
+    release();
+    if (!canceled && !stream && error instanceof Error && error.name === "NotAllowedError") offerHelp?.();
+    throw error;
+  }
 }
