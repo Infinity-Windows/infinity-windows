@@ -20,6 +20,7 @@ import {
   dailyLogReplyPayload, newDailyLogToolState, readDailyLogContext,
 } from "../_shared/aiDailyLog.ts";
 import { openaiAsk } from "../_shared/openaiAsk.ts";
+import { askModelFor } from "../_shared/askModel.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import {
   embed,
@@ -28,7 +29,6 @@ import {
 } from "../_shared/openai.ts";
 import {
   ANTHROPIC_API_KEY,
-  ANTHROPIC_MODEL,
   anthropicToolChat,
   type AnthropicUsage,
 } from "../_shared/anthropic.ts";
@@ -1202,6 +1202,8 @@ export interface AssistantRequest {
   client: SupabaseClient;
   /** The person asking, already proven by the door (a login, or a linked phone). */
   userId: string;
+  /** From the authenticated account, shared by SMS and the app. */
+  askPreference?: unknown;
   /** What the app sends: question, history, field, context tag and so on.
    * Untyped as it arrives; every field is checked where it is read. */
   // deno-lint-ignore no-explicit-any
@@ -1226,7 +1228,7 @@ export interface AssistantResult { status: number; body: Record<string, unknown>
  * access check to the reply happens here, the same for every door. Extracted
  * from the Ask function on 2026-12-04 with no change in behaviour.
  */
-export async function runAssistant({ client: scopedClient, userId, body, report, door, inbound, textSession }: AssistantRequest): Promise<AssistantResult> {
+export async function runAssistant({ client: scopedClient, userId, askPreference, body, report, door, inbound, textSession }: AssistantRequest): Promise<AssistantResult> {
   const partner = await scopedClient.rpc("is_partner_user");
   const profile = await scopedClient.from("profiles").select("id,retired_at,access_revoked_at").eq("id", userId).maybeSingle();
   if (!askProfileAllowed(partner.data, profile.data, Boolean(partner.error || profile.error))) {
@@ -1330,14 +1332,9 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
     const dailyTool = daily ? dailyLogExecutor(daily) : null;
 
     // Provider selection is server-only. A missing key returns before metering.
-    const provider = Deno.env.get("ASK_AI_PROVIDER") ?? "anthropic";
+    const { provider, model } = askModelFor(askPreference);
     const useOpenAI = provider === "openai";
     const openaiKey = useOpenAI ? Deno.env.get("OPENAI_API_KEY") ?? "" : "";
-    const model = useOpenAI ? Deno.env.get("ASK_OPENAI_MODEL") ?? "gpt-5.6-terra" : ANTHROPIC_MODEL;
-    if (useOpenAI && !["gpt-5.6-terra", "gpt-6-astra"].includes(model)) {
-      if (command) return await sendExplicit();
-      return { status: 503, body: { error: "The selected Ask model needs a reviewed spend configuration." } };
-    }
     const timeZone = validateZone(body.timeZone ?? "America/Denver");
     const artifacts: AskArtifact[] = [];
     if (useOpenAI ? !openaiKey : !ANTHROPIC_API_KEY) {
@@ -1364,8 +1361,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
     const gate = await reserveAiSpend(meter, {
       userId: userId === "service_role" ? null : userId,
       functionName: "ask",
-      spendOverride: { kind: "question", provider: useOpenAI ? "openai" : "anthropic", model,
-        estimateMicros: model === "gpt-6-astra" ? 3_000_000 : 600_000 },
+      spendOverride: { kind: "question", provider, model, estimateMicros: 600_000 },
     });
     if (gate.alert) {
       await notifyOwnersOfSpend(gate.alert, gate.alertProfileIds, {
@@ -1390,7 +1386,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
       };
       const response = useOpenAI
         ? await openaiAsk({ ...options, apiKey: openaiKey, model })
-        : await anthropicToolChat(options);
+        : await anthropicToolChat({ ...options, model });
       return response.truncated ? "" : response.text;
     };
     const finishRelaySpend = async () => {
@@ -1620,7 +1616,7 @@ export async function runAssistant({ client: scopedClient, userId, body, report,
       };
       const result = useOpenAI
         ? await openaiAsk({ ...options, system: options.system + options.systemTail, apiKey: openaiKey, model })
-        : await anthropicToolChat(options);
+        : await anthropicToolChat({ ...options, model });
       answer = result.text;
       usage = totalUsage(result.usage);
       toolActivity = result.toolCalls.map((c) => toolActivityLine(c.name, c.input));

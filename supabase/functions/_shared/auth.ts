@@ -23,6 +23,7 @@ export interface AuthedUser {
   id: string;
   email: string | null;
   role: string | null;
+  askPreference?: unknown;
 }
 
 export type AuthResult =
@@ -72,6 +73,7 @@ export async function verifyCaller(req: Request): Promise<AuthResult> {
     user: {
       id: data.user.id,
       email: data.user.email ?? null,
+      askPreference: data.user.user_metadata?.forge_ask_model,
       role: typeof meta.role === "string" ? meta.role : null,
     },
   };

@@ -194,8 +194,6 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ASK_AI_PROVIDER: ${{ secrets.ASK_AI_PROVIDER }}
-          ASK_OPENAI_MODEL: ${{ secrets.ASK_OPENAI_MODEL }}
           # Reversible owner-only Live Ask pilot switch. Missing means off.
           LIVE_ASK_ENABLED: ${{ vars.LIVE_ASK_ENABLED }}
           HEX_PORTAL_SITES_TOKEN: ${{ secrets.HEX_PORTAL_SITES_TOKEN }}

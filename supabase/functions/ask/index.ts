@@ -26,6 +26,7 @@ Deno.serve(withSentry("ask", async (req) => {
   // A body that is not JSON reads as an empty request, which the core answers
   // with "question is required", as it always has.
   const body = await req.json().catch(() => ({}));
-  const result = await runAssistant({ client, userId: auth.user.id, body, report: (error) => reportCaughtError("ask", req, error) });
+  const result = await runAssistant({ client, userId: auth.user.id, askPreference: auth.user.askPreference,
+    body, report: (error) => reportCaughtError("ask", req, error) });
   return jsonResponse(result.body, result.status, cors);
 }));

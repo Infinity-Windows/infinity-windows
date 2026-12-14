@@ -93,6 +93,7 @@ export const QUERY_KEY_ROOTS: QueryKeyRootEntry[] = [
   { root: "allActiveCostCodes", offline: false },
   { root: "allCostCodes", offline: false },
   { root: "appFeedback", offline: false },
+  { root: "askModel", offline: false },
   { root: "askQuestionLog", offline: false },
   { root: "bankImports", offline: false },
   { root: "bankTransactions", offline: false },
