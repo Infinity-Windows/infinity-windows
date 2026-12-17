@@ -204,13 +204,20 @@ readable by the speaker and supervisors/owners, immutable), transcribed by the
 existing `transcribe-description`, and stored with the transcript, captured
 answers and send time on `ai_field_requests`.
 
+## Personal time off
+
+Ask (typed or spoken) and linked SMS use `request_time_off` as the caller.
+Vacation and other full days go to the same supervisor queue as My Schedule.
+They remain pending until approved. Explicit sick call-outs are approved
+immediately and notify supervisors. Only approved dates block the schedule.
+
 ## What it deliberately does NOT do (use the manual screens)
 
 - (changes under R2) Clock in, clock out, start a break, switch jobs — the job clock keeps its
   safety questions (toolbox, injury, hours). Cards link to it ("Open job clock").
 - Approve QC or mark a whole unit complete — Unit details / QC review.
 - Standalone claims or handoffs, reassigning someone else's map unit (foreman
-  dispatch does that), time-off, warehouse, service, reports beyond existing Ask.
+  dispatch does that), reviewing or canceling time off, warehouse, service, reports beyond existing Ask.
 - Anything for another person's clock. Naming helpers never clocks them in.
 
 "Whole-app operation for every role" is the owner's destination, not this release.
