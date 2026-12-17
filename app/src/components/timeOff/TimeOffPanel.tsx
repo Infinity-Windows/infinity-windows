@@ -23,9 +23,11 @@ import "./timeOff.css";
 export function TimeOffPanel({
   team = false,
   compact = false,
+  schedule = false,
 }: {
   team?: boolean;
   compact?: boolean;
+  schedule?: boolean;
 }) {
   const t = useT();
   const qc = useQueryClient();
@@ -57,6 +59,7 @@ export function TimeOffPanel({
     for (const root of [
       "timeOff",
       "mySchedule",
+      "workSchedule",
       "scheduleAssignments",
       "scheduleCoverage",
       "scheduleDrafts",
@@ -111,7 +114,7 @@ export function TimeOffPanel({
     (r) =>
       r.status === "approved" && r.start_date <= today && r.end_date >= today,
   );
-  const pending = visible.filter((r) => r.status === "pending");
+  const pending = visible.filter((r) => r.status === "pending").sort((a, b) => a.created_at.localeCompare(b.created_at));
   const openForm = (next: TimeOffKind) => {
     setKind(next);
     setStart(today);
@@ -120,15 +123,16 @@ export function TimeOffPanel({
     setSaved(false);
     save.reset();
   };
+  if (schedule && team && !rows.error && !pending.length) return null;
   return (
     <section className={`time-off card${compact ? " time-off-compact" : ""}`}>
       <div className="time-off-heading">
         <div>
           <h2>
             <CalendarDays size={20} aria-hidden />
-            {t(team ? "timeOff.teamTitle" : "timeOff.title")}
+            {t(team ? (schedule ? "timeOff.pending" : "timeOff.teamTitle") : "timeOff.title")}
           </h2>
-          <p className="muted">{t("timeOff.subtitle")}</p>
+          {!schedule && <p className="muted">{t("timeOff.subtitle")}</p>}
         </div>
         {!team && canAct && (
           <div className="time-off-actions">
@@ -141,7 +145,7 @@ export function TimeOffPanel({
               onClick={() => openForm("vacation")}
             >
               <Plus size={18} />
-              {t("timeOff.add")}
+              {t("timeOff.submit")}
             </button>
           </div>
         )}
@@ -154,7 +158,7 @@ export function TimeOffPanel({
           {t(kind === "sick" ? "timeOff.sickSaved" : "timeOff.requestSaved")}
         </p>
       )}
-      {current.length > 0 && (
+      {!schedule && current.length > 0 && (
         <div className="time-off-away">
           {current.map((r) => (
             <p key={r.id}>
@@ -253,14 +257,14 @@ export function TimeOffPanel({
           </button>
         </form>
       )}
-      {team && pending.length > 0 && (
+      {(team || schedule) && pending.length > 0 && (
         <div className="time-off-requests">
-          <h3>{t("timeOff.pending")}</h3>
+          {!schedule && <h3>{t("timeOff.pending")}</h3>}
           {pending.map((r) => (
             <article key={r.id} className="time-off-row">
               <div>
                 <strong>
-                  {r.profiles?.display_name ?? t("timeOff.person")}
+                  {team ? r.profiles?.display_name ?? t("timeOff.person") : t("timeOff.status.pending")}
                 </strong>
                 <p>
                   {t(`timeOff.kind.${r.kind}`)} · {r.start_date} – {r.end_date}
@@ -292,8 +296,8 @@ export function TimeOffPanel({
         </div>
       )}
       {review.error && <QueryError error={review.error} />}
-      {!compact && (
-        <details className="time-off-details" open={!team}>
+      {!compact && !(schedule && team) && (
+        <details className="time-off-details" open={!team && !schedule}>
           <summary>{t("timeOff.details")}</summary>
           <div className="time-off-filters">
             <label>

@@ -4,6 +4,7 @@
 // capability — so a tool nobody registered can never reach the model, and a
 // card can never name a tool that does not exist. Then the per-role cards,
 // the honest All-actions rows and the boundary.
+import { TIME_OFF_TOOL, submitTimeOff } from "../../../supabase/functions/_shared/timeOff";
 import { describe, expect, it } from "vitest";
 import {
   AI_BOUNDARY, ASK_CAPABILITIES, allActionsForRank, askToolNames, capabilityPromptBlock, cardLabel, cardsForRank,
@@ -19,7 +20,7 @@ import { OFFER_NAVIGATION_TOOL } from "../../../supabase/functions/_shared/askNa
 import { UNIT_DETAILS_TOOL } from "../../../supabase/functions/_shared/unitPlan";
 import { PLAN_TOOLS } from "../../../supabase/functions/_shared/planWork";
 
-const ALL_DEFS = [...SCHEDULING_TOOLS, ...REPORTING_TOOLS, ...FIELD_TOOLS, ...LEARNING_TOOLS, ...DAILY_LOG_TOOLS, OFFER_CLOCK_BUTTON_TOOL, OFFER_NAVIGATION_TOOL, UNIT_DETAILS_TOOL, ...PLAN_TOOLS];
+const ALL_DEFS = [TIME_OFF_TOOL, ...SCHEDULING_TOOLS, ...REPORTING_TOOLS, ...FIELD_TOOLS, ...LEARNING_TOOLS, ...DAILY_LOG_TOOLS, OFFER_CLOCK_BUTTON_TOOL, OFFER_NAVIGATION_TOOL, UNIT_DETAILS_TOOL, ...PLAN_TOOLS];
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
 
 describe("the capability registry is the one list", () => {
@@ -192,8 +193,8 @@ describe("what a text may do (R2)", () => {
     expect(textModeFor("plan_schedule", 2)).toBe("sign_in");
     expect(textModeFor("plan_schedule", 1)).toBe("not_yours");
   });
-  it("offers the model, by text, only tools of actions open to that person: today, reading", () => {
-    expect(askToolNames({ field: false, dailyLog: false, textRank: 0 }).sort()).toEqual(["find_report_records", "get_hours_report", "get_job_day_summary", "get_job_scopes", "get_job_summary", "get_unit_details"]);
+  it("offers the model, by text, only tools of actions open to that person: including personal time-off requests", () => {
+    expect(askToolNames({ field: false, dailyLog: false, textRank: 0 }).sort()).toEqual(["find_report_records", "get_hours_report", "get_job_day_summary", "get_job_scopes", "get_job_summary", "get_unit_details", "request_time_off"]);
     // Job scopes (2026-12-06): anyone reads them; only foremen and above are offered the change, and never by text.
     expect(askToolNames({ field: false, dailyLog: false, rank: 0 })).toContain("get_job_scopes");
     expect(askToolNames({ field: false, dailyLog: false, rank: 0 })).not.toContain("change_job_scopes");
@@ -262,4 +263,33 @@ it("keeps the clock-in action but prompts for the talk only when needed", () => 
     expect(state.buttons[0].project).toEqual(project);
     expect(JSON.parse(reply.content).guidance.includes("toolbox talk")).toBe(needsTalk);
   }
+});
+
+describe("R2 time off", () => {
+  const today = "2026-12-17";
+  const request = { kind: "vacation", start: today, end: "2026-12-19" };
+  it("offers the same personal request in app and SMS and reports only a verified pending save", async () => {
+    for (const textRank of [undefined, 0]) {
+      expect(askToolNames({ field: false, dailyLog: false, rank: 0, textRank })).toContain(TIME_OFF_TOOL.name);
+    }
+    const result = await submitTimeOff(request, today, async args => {
+      expect(args).toEqual({ p_id: expect.any(String), p_kind: request.kind, p_start: today, p_end: request.end });
+      return { data: args.p_id, error: null };
+    });
+    expect(result.content).toContain("Pending supervisor approval");
+    expect((await submitTimeOff(request, today, async () => ({ error: "overlap", data: null }))).is_error).toBe(true);
+  });
+  it("records a sick call-out immediately and queues the supervisor alert", async () => {
+    const result = await submitTimeOff({ ...request, kind: "sick", end: today }, today, async args => {
+      expect(args.p_kind).toBe("sick");
+      return { data: args.p_id, error: null };
+    });
+    expect(result.content).toContain("Automatically approved");
+    expect(result.content).not.toContain("Pending");
+  });
+  it("rejects other people, invalid kinds and invalid ranges before writing", async () => {
+    for (const change of [{ profile_id: "other" }, { kind: "approved" }, { end: "2027-02-30" }, { end: "2026-12-16" }, { end: "2028-01-01" }]) {
+      expect((await submitTimeOff({ ...request, ...change }, today, () => { throw Error("unexpected write"); })).is_error).toBe(true);
+    }
+  });
 });
