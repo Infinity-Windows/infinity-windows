@@ -184,9 +184,11 @@ it("keeps pending work visible and offers a request on the personal schedule", a
   expect(el.querySelector(".ws-plan-away")).toBeNull();
   expect($(el, "schedule-start-work")).toBeTruthy();
   expect(el.querySelector(".time-off-row")?.textContent).toContain("Awaiting approval");
-  await act(async () => el.querySelector<HTMLButtonElement>(".time-off-actions button:last-child")!.click());
+  const button = (label: string) => Array.from(el.querySelectorAll<HTMLButtonElement>(".time-off button"))
+    .find(item => item.textContent?.trim() === label);
+  await act(async () => button("Add time off")!.click());
   expect(el.querySelector(".time-off-form")).toBeTruthy();
-  await act(async () => el.querySelector<HTMLButtonElement>(".time-off-form button.primary")!.click());
+  await act(async () => button("Request time off")!.click());
   expect(requestTimeOff).toHaveBeenCalledWith(expect.any(String), "vacation", iso(0), iso(0));
 });
 it("blocks both approved dates even with no plan, hiding a cached assignment", async () => {

@@ -145,7 +145,7 @@ export function TimeOffPanel({
               onClick={() => openForm("vacation")}
             >
               <Plus size={18} />
-              {t("timeOff.submit")}
+              {t("timeOff.add")}
             </button>
           </div>
         )}
