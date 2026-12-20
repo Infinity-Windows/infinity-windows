@@ -12,6 +12,8 @@
 
 import "../streamAsyncIterator";
 import "../mapPolyfill";
+import { elevationTitle, markedPlanElevation, prominentFloor } from "./markedPlanFloor";
+import { printedMarks, type Run } from "./printedMarks";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import type {
   PDFDocumentProxy,
@@ -120,6 +122,7 @@ export async function renderPageImage(
 export async function extractPageText(
   doc: PDFDocumentProxy,
   pageNumber: number,
+  titles?: {text:string; size:number}[],
 ): Promise<string> {
   const page = await doc.getPage(pageNumber);
   const content = await page.getTextContent();
@@ -128,6 +131,7 @@ export async function extractPageText(
   for (const item of content.items) {
     const t = item as TextItem;
     if (!t.str || !t.str.trim()) continue;
+    titles?.push({text:t.str,size:t.height});
     frags.push({
       x: t.transform[4],
       y: t.transform[5],
@@ -157,6 +161,17 @@ export async function extractPageText(
       return out;
     })
     .join("\n");
+}
+
+export async function extractDrawingPages(doc:PDFDocumentProxy) {
+  const pages=[];
+  for(let pageNumber=1;pageNumber<=doc.numPages;pageNumber++) {
+    const runs:{text:string;size:number}[]=[];
+    const text=await extractPageText(doc,pageNumber,runs);
+    const views = markedPlanElevation(text) ? [...new Set(runs.flatMap(r=>elevationTitle(r.text)??[]))] : [];
+    pages.push({pageNumber,text,floor:prominentFloor(text,runs),views});
+  }
+  return pages;
 }
 
 export async function extractAllText(
@@ -267,6 +282,8 @@ export async function extractPlanMarkCallouts(
   { flattened = false }: { flattened?: boolean } = {},
 ): Promise<PlanMarkCallout[]> {
   const callouts: PlanMarkCallout[] = [];
+  const sparse:{runs:Run[];pageNumber:number;width:number;height:number}[]=[];
+  const styles=new Map<string,Set<number>>();
 
   for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
     const page = await doc.getPage(pageNumber);
@@ -275,7 +292,7 @@ export async function extractPlanMarkCallouts(
     try {
       annotations = await page.getAnnotations({ intent: "display" });
     } catch {
-      continue;
+      annotations = [];
     }
 
     for (const annotation of annotations) {
@@ -306,24 +323,37 @@ export async function extractPlanMarkCallouts(
         callouts.push({ mark, pageNumber, x, y, labelW, labelH });
       });
     }
-    // Only a sheet with no comment marks is read for flattened ones, so a
-    // normally marked plan is never counted twice.
-    if (flattened && !callouts.some(callout => callout.pageNumber === pageNumber)) {
-      const content = await page.getTextContent().catch(() => undefined);
-      const runs = (content?.items ?? []).flatMap(item => {
-        if (!("str" in item) || !item.str.trim()) return [];
-        const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
-        return [{ text: item.str, font: item.fontName, height: item.height, x, y, width: item.width }];
+    if (flattened && !callouts.some(c=>c.pageNumber===pageNumber)) {
+      const content = await page.getTextContent().catch(()=>null);
+      if (!content) continue;
+      const runs = content.items.flatMap(item=>{
+        if (!("str" in item) || !item.str.trim() || item.transform[1]!==0) return [];
+        const [x,y]=viewport.convertToViewportPoint(item.transform[4],item.transform[5]);
+        return [{x,y,text:item.str.trim(),width:item.width,size:item.height,font:item.fontName}];
       });
-      for (const found of flattenedPlanMarks(runs, parseMarks)) {
-        callouts.push({
-          mark: found.mark, pageNumber,
-          x: Math.min(1, Math.max(0, found.x / viewport.width)), y: Math.min(1, Math.max(0, found.y / viewport.height)),
-          labelW: found.width / viewport.width, labelH: found.height / viewport.height,
-        });
+      const {width,height}=viewport;
+      const marks=printedMarks(runs,pageNumber,width,height);
+      if (!marks.length) {
+        for (const found of flattenedPlanMarks(runs.map(r=>({...r,height:r.size})),parseMarks)) {
+          marks.push({mark:found.mark,pageNumber,x:Math.min(1,Math.max(0,found.x/width)),y:Math.min(1,Math.max(0,found.y/height)),labelW:found.width/width,labelH:found.height/height});
+        }
+      }
+      callouts.push(...marks);
+      if (!prominentFloor(runs.map(r=>r.text).join(" "),runs)) continue;
+      if (!marks.length) sparse.push({runs,pageNumber,width,height});
+      else {
+        const key=Math.round(width)+"x"+Math.round(height);
+        const sizes=styles.get(key)??new Set<number>();
+        for (const mark of marks) sizes.add(Math.round(mark.labelH!*height*10));
+        styles.set(key,sizes);
       }
     }
   }
 
-  return callouts;
+  // Learn overlay size from a confident floor sheet, even if it comes last.
+  for(const {runs,pageNumber,width,height} of sparse) {
+    const trusted=styles.get(Math.round(width)+"x"+Math.round(height));
+    if (trusted) callouts.push(...printedMarks(runs,pageNumber,width,height,trusted));
+  }
+  return callouts.sort((a,b)=>a.pageNumber-b.pageNumber);
 }

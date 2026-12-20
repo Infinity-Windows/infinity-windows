@@ -21,10 +21,25 @@ export function unitKindLabel(kind: UnitKind, spanish = false) {
 }
 
 export type UnitDetails = {
+  /** Preview only. The placement uses interrupted elevation linework. */
+  previewInferred?: boolean;
+  previewConflict?: boolean;
+  previewProjection?: import("./namedFacades").Projection;
+  previewFrame?: import("./planFrames").PlanFrame;
   placeholder?: boolean;
   builderDeferred?: boolean;
   configuration?: string | null;
   sourceMark?: string;
+  /** Named drawing level when the job has no numeric floor. */
+  planFloor?: string;
+  /** Printed rough opening used to locate plan strokes, never the unit size. */
+  roughWidthIn?: number;
+  /** Original drawing evidence. This is never a live pin or a user placement. */
+  drawingSource?: {
+    plansetId: string; sheet: number; x: number; y: number;
+    arc?: import("./curvedFrame").ArcSpec;
+    divisions?: import("./cadUnitPreview").CadUnitDraft["divisions"];
+  };
   kind?: UnitKind | null;
   floor?: string | null;
   face?: string | null;
@@ -33,6 +48,10 @@ export type UnitDetails = {
   width?: number | null;
   height?: number | null;
   basis?: "unit" | "rough" | "drawing" | null;
+  /** Jambs off plumb, [left, right] in degrees seen from outside (cadUnitShape). */
+  lean?: [number, number] | null;
+  /** The unit turns a corner of this many degrees; its width is both faces together. */
+  cornerDeg?: number | null;
 };
 
 export function unitSourceMark(opening: ProjectOpening): string | null {
@@ -51,7 +70,7 @@ export function unitFloor(opening: ProjectOpening): string | null {
     const floor = opening.unit_details.floor;
     return floor == null ? null : `Level ${floor}`;
   }
-  return trainingDrawing(opening)?.location.split("·")[0].trim() ?? null;
+  return opening.unit_details?.planFloor ?? trainingDrawing(opening)?.location.split("·")[0].trim() ?? null;
 }
 
 export type UnitDetailsWrite = {

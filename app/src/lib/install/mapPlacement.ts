@@ -1,0 +1,70 @@
+export type MapUnit = { source?: { sheet: number; x: number; y: number }; id: string; code: string; mark: string; floor: number | string | null };
+export type MapCallout = { mark: string; floor: number | string | null; sheet: number; x: number; y: number };
+export type MapPlacement = { unit: MapUnit; at: MapCallout };
+export type MapBuildReport = {
+  fitted?: boolean;
+  placed: number;
+  alreadyPlaced: number;
+  unplaced: { code: string; why: "no-mark-on-plan" | "more-units-than-marks" | "floor-mismatch" | "pin-failed" }[];
+  /** Plan marks left with no unit on them. */
+  spareMarks: number;
+  outlined: number[];
+  untraced: number[];
+  /** Marks shared out among identical units in plan order, not known one by one. */
+  sharedMarks: number;
+};
+
+export const key = (mark: string) => mark.trim().toUpperCase().replace(/^#/, "");
+export const floorNumber = (text: string | null | undefined) => {
+  const found = text?.match(/-?\d{1,3}/)?.[0];
+  return found ? Number(found) : text?.trim().toLowerCase().replace(/ level$/, "") || null;
+};
+const byCode = (a: MapUnit, b: MapUnit) => a.code.localeCompare(b.code, undefined, { numeric: true });
+
+/**
+ * Pair unplaced units with free plan marks. A mark names a kind of unit, not
+ * one unit, so "6-1" and "6-2" are interchangeable: they take the floor's
+ * marks for 6 in reading order. A unit with no floor takes whatever is left.
+ */
+export function placeUnitsOnMarks(units: readonly MapUnit[], callouts: readonly MapCallout[]) {
+  const free = [...callouts].sort((a, b) => a.sheet - b.sheet || a.y - b.y || a.x - b.x);
+  const placements: MapPlacement[] = [];
+  const unplaced: MapBuildReport["unplaced"] = [];
+  let sharedMarks = 0;
+  const take = (unit: MapUnit, anyFloor: boolean) => {
+    const index = free.findIndex(callout => key(callout.mark) === key(unit.mark) && (anyFloor || callout.floor === unit.floor));
+    if (index < 0) return false;
+    placements.push({ unit, at: free.splice(index, 1)[0] });
+    return true;
+  };
+  // Reserve the original, still-free drawing marks before distributing clones.
+  const waiting: MapUnit[] = [];
+  const remaining = [...units].sort(byCode).filter(unit => {
+    const source = unit.source;
+    if (!source) return true;
+    const index = free.findIndex(at => key(at.mark) === key(unit.mark) &&
+      (unit.floor == null || at.floor === unit.floor) && at.sheet === source.sheet &&
+      Math.abs(at.x - source.x) <= .000501 && Math.abs(at.y - source.y) <= .000501);
+    if (index < 0) return true;
+    placements.push({ unit, at: free.splice(index, 1)[0] });
+    return false;
+  });
+  for (const unit of remaining) {
+    if (unit.floor == null || !take(unit, false)) waiting.push(unit);
+  }
+  for (const unit of waiting) {
+    if (unit.floor == null && take(unit, true)) continue;
+    if (unit.floor != null && free.some(at => key(at.mark) === key(unit.mark))) {
+      unplaced.push({ code: unit.code, why: "floor-mismatch" });
+      continue;
+    }
+    unplaced.push({ code: unit.code, why: callouts.some(callout => key(callout.mark) === key(unit.mark)) ? "more-units-than-marks" : "no-mark-on-plan" });
+  }
+  const groups = new Map<string, number>();
+  for (const { unit, at } of placements) groups.set(`${key(unit.mark)}|${at.floor}`, (groups.get(`${key(unit.mark)}|${at.floor}`) ?? 0) + 1);
+  for (const count of groups.values()) if (count > 1) sharedMarks += count;
+  return { placements, unplaced, spareMarks: free.length, sharedMarks };
+}
+
+/** Where the unit's mark comes from: the mark it was imported under, or its number less the running count. */
+export const unitMark = (code: string, sourceMark?: string | null) => sourceMark?.trim() || code.trim().replace(/-\d+$/, "");

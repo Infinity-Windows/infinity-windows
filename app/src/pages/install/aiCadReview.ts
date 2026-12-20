@@ -40,7 +40,7 @@ export const planCropAround = (x: number, y: number, reach = 1) => ({
 });
 
 export type OpeningForAi = { x: number; y: number; mark: string; sheet: number; floor: string | null; labels: PlanDrawingLabel[] };
-export type AiMatch = { key: string | null; reason: string; failed?: boolean };
+export type AiMatch = { key: string | null; reason: string; full?: boolean; failed?: boolean };
 
 /** The CAD "variant" of a family drawing: A-1 beside A. */
 export const variantOf = (drafts: readonly CadUnitDraft[], related: CadUnitDraft | undefined, mark: string) => {
@@ -53,17 +53,17 @@ export const variantOf = (drafts: readonly CadUnitDraft[], related: CadUnitDraft
     ?? drafts.find(draft => draft.label.toUpperCase() === `${base}-${numbered}`);
 };
 
-export type CadQuantities = Readonly<Record<string, { expected: number; found: number }>>;
+export type CadQuantities = Readonly<Record<string, { expected: number | null; found: number }>>;
 
 export function cadIsFull(quantities: CadQuantities, key: string) {
   const quantity = quantities[key];
-  return !!quantity && quantity.found >= quantity.expected;
+  return quantity?.expected != null && quantity.found >= quantity.expected;
 }
 
 /** Ask the AI which CAD drawing an opening is. Never throws: a failure is an answer with no key. */
 export async function reviewOpeningWithAi(args: {
   projectId: string; opening: OpeningForAi; plan: PDFDocumentProxy; cad?: PDFDocumentProxy;
-  drafts: readonly CadUnitDraft[]; relatedDraft?: CadUnitDraft; familyCount?: number; planCrop?: string; quantities: CadQuantities;
+  drafts: readonly CadUnitDraft[]; comparisonKeys?: readonly string[]; relatedDraft?: CadUnitDraft; familyCount?: number; planCrop?: string; quantities: CadQuantities;
 }): Promise<AiMatch> {
   const { opening, drafts, cad, relatedDraft, quantities } = args;
   try {
@@ -71,13 +71,15 @@ export async function reviewOpeningWithAi(args: {
     const variant = variantOf(drafts, relatedDraft, opening.mark);
     const candidateOrder = [...new Set([variant, relatedDraft, ...drafts])].filter(draft => draft !== undefined).slice(0, 80);
     if (candidateOrder.length > 0 && candidateOrder.every(draft => cadIsFull(quantities, draft.key))) {
-      return { key: null, reason: "The CAD choices already have their stated quantities assigned. Check the drawings and counts before linking." };
+      return { key: null, full:true, reason: "The CAD choices already have their stated quantities assigned. Check the drawings and counts before linking." };
     }
     const nearby = new Set(opening.labels.map(label => label.text.trim().replace(/^[()]|[()]$/g, "").toUpperCase()));
-    // Only drawings the plan itself points at are sent as pictures: the family
-    // drawing, its variant, and any whose designation is printed by the opening.
-    const evidence = !cad ? [] : await Promise.all(candidateOrder.filter(draft => draft.key === relatedDraft?.key || draft.key === variant?.key || [...nearby].some(tag =>
-      tag && (draft.label.toUpperCase() === tag || draft.label.toUpperCase().startsWith(tag + " ("))))
+    // Keep direct plan evidence first, then include unassigned alternatives
+    // for unresolved numbers. A comparison image is not a confirmed link.
+    const direct = candidateOrder.filter(draft => draft.key === relatedDraft?.key || draft.key === variant?.key || [...nearby].some(tag =>
+      tag && (draft.label.toUpperCase() === tag || draft.label.toUpperCase().startsWith(tag + " ("))));
+    const comparisons = candidateOrder.filter(d=>args.comparisonKeys?.includes(d.key) && !cadIsFull(quantities,d.key));
+    const evidence = !cad ? [] : await Promise.all([...new Set([...direct,...comparisons])]
       .slice(0, 3).map(async draft => ({ key: draft.key, image: await aiCrop(cad, draft.sheet, draft.crop, 1500) })));
     const data = await askCadAi({
       projectId: args.projectId, mark: opening.mark, floor: opening.floor, familyCount: args.familyCount,

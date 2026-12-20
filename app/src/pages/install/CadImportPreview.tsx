@@ -1,3 +1,4 @@
+import { reviewPanels, reviewSize } from "../../lib/install/reviewPanels";
 import { FloorIndex } from "../../components/install/FloorIndex";
 import "../installerPilot/jobPlanner.css";
 import { UnitTile } from "../../components/install/UnitTile";
@@ -27,49 +28,12 @@ import { JobUnitBuilderForm } from "./JobUnitBuilderForm";
 import { JobScopes } from "../../components/work/JobScopes";
 import { UnitFlagMark } from "../../components/work/UnitFlag";
 import { useFlaggedUnits } from "../../lib/jobScopes";
-import type { PDFDocumentProxy } from "pdfjs-dist";
-import { cadDraftName, cadSheetDrafts, type CadUnitDraft } from "../../lib/install/cadUnitPreview";
+import { readCadPack } from "../../lib/install/cadPack";
+import { cadDraftName, type CadUnitDraft } from "../../lib/install/cadUnitPreview";
 import { loadPdfTask } from "../../lib/install/pdf";
 import { clearImportDraft, continuesDraft, fileStamp, loadImportDraft, saveImportDraft } from "../../lib/install/importDraft";
 import { drawSharpCrop } from "./drawingCrop";
 import "./cadImportPreview.css";
-
-async function readDrafts(pdf: PDFDocumentProxy) {
-  const drafts: CadUnitDraft[] = [];
-  const failed: number[] = [];
-  for (let sheet = 1; sheet <= pdf.numPages; sheet++) {
-    try {
-      const page = await pdf.getPage(sheet);
-      const viewport = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent();
-      drafts.push(...cadSheetDrafts(sheet, content.items.flatMap(item => {
-        if (!("str" in item) || !item.str.trim()) return [];
-        const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
-        return [{ text: item.str.trim(), x: x / viewport.width, y: y / viewport.height }];
-      })));
-    } catch { failed.push(sheet); }
-  }
-  return { drafts, failed };
-}
-
-
-/**
- * Several shop CAD files as one document, in the order they were added. A
- * job's CAD can arrive in parts (the units, then an addendum); joined, every
- * later step still sees one file with running sheet numbers.
- */
-async function joinPdfs(files: readonly File[]) {
-  const { PDFDocument } = await import("pdf-lib");
-  const joined = await PDFDocument.create();
-  const parts: { name: string; first: number; last: number }[] = [];
-  for (const file of files) {
-    const part = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
-    for (const page of await joined.copyPages(part, part.getPageIndices())) joined.addPage(page);
-    parts.push({ name: file.name, first: joined.getPageCount() - part.getPageCount() + 1, last: joined.getPageCount() });
-  }
-  const saved = await joined.save();
-  return { bytes: saved.buffer.slice(saved.byteOffset, saved.byteOffset + saved.byteLength) as ArrayBuffer, parts };
-}
 
 type Stage = "cad" | "plan" | "match" | "review";
 
@@ -85,8 +49,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const [plan, setPlan] = useState<PlanSummary>({ loaded: false, openings: 0, attention: 0, added: 0 });
   const [files, setFiles] = useState<File[]>([]);
   const file = files[0] ?? null;
-  const [loaded, setLoaded] = useState<{ pdf: PDFDocumentProxy; drafts: CadUnitDraft[]; failed: number[]; sourceUrl: string;
-    parts: { name: string; first: number; last: number }[] } | null>(null);
+  const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof readCadPack>> | null>(null);
   const [selected, setSelected] = useState("");
   const [edits, setEdits] = useState<Record<string, Partial<CadUnitDraft>>>({});
   const [invalidDimension, setInvalidDimension] = useState(false);
@@ -176,16 +139,22 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
         const data = await askCadAi({ task: "definition", projectId, label: target.label, sheet: target.sheet, dimensionsMm: target.dimensions,
           expected: { materials: materialOptions, configurations: configurationOptions("") },
           drawing: await aiCrop(loaded.pdf, target.sheet, target.crop, 1800) }) as (Record<string, never> & {
+            panelWidthsMm?: number[]; panelHeightsMm?: number[]; cornerLegsMm?:number[];
             error?: string; reason: string; kind: CadUnitDraft["kind"] | null; widthMm: number | null; heightMm: number | null;
             configuration: string | null; material: string | null; quantity: number | null; itemNumber: string | null }) | null;
         if (!data || data.error) note = data?.error ?? "AI reading is unavailable on this server. Fill the fields from the drawing.";
         else {
+          if (autoRead.current !== loaded) return;
           setEdits(current => {
             const now = { ...target, ...current[target.key] };
+            const size = reviewSize(now, data);
+            if (size.note) return size.conflictingSize && !now.widthMm && !now.heightMm
+              ? { ...current, [target.key]: { ...current[target.key], conflictingSize:size.conflictingSize } } : current;
+            const panels = reviewPanels(now,data);
             const patch: Partial<CadUnitDraft> = {
+              ...(panels.divisions ? { divisions: panels.divisions } : {}),
               ...(!now.kind && data.kind ? { kind: data.kind } : {}),
-              ...(!now.widthMm && data.widthMm ? { widthMm: data.widthMm } : {}),
-              ...(!now.heightMm && data.heightMm ? { heightMm: data.heightMm } : {}),
+              ...size.patch,
               ...(!now.configuration && data.configuration ? { configuration: matchOption(unitConfigurations(""), data.configuration) } : {}),
               ...(!now.material && data.material ? { material: matchOption(UNIT_MATERIALS, data.material) } : {}),
               ...(now.quantity == null && data.quantity ? { quantity: data.quantity } : {}),
@@ -193,20 +162,21 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
             };
             return { ...current, [target.key]: { ...current[target.key], ...patch } };
           });
-          note = data.reason;
+          note = [data.reason, reviewSize(target,data).note || reviewPanels(target,data).note].filter(Boolean).join(" ");
           aiRead.current.add(target.key);
         }
       } catch {
         note = "AI reading could not be completed. Fill the fields from the drawing.";
       }
+      if (autoRead.current !== loaded) return;
       setReadNotes(current => ({ ...current, [target.key]: note }));
       setReading(now => now && { ...now, working: now.working.filter(key => key !== target.key), done: now.done + 1 });
-    }, () => stopReading.current);
-    setReading(undefined);
+    }, () => stopReading.current || autoRead.current !== loaded);
+    if (autoRead.current === loaded) setReading(undefined);
   };
   // The AI pass is part of reading the file, not a button to find (Matt,
   // 2026-11-20): as soon as the shop CAD is in, every drawing the text reader
-  // left without a type, size, material, configuration or quantity is read. The ref makes it once per file, so
+  // left without a type or size is read. Metadata-only checks stay optional. The ref makes it once per file, so
   // editing a field or a dev re-render never starts it again.
   const autoRead = useRef<typeof loaded>(null);
   useEffect(() => {
@@ -214,7 +184,11 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
     autoRead.current = loaded;
     // What an earlier read or a person already filled in stays: adding a second
     // file reads only the drawings that still lack something.
-    void readDrawings(loaded.drafts.filter(row => !aiRead.current.has(row.key) && canReadMore({ ...row, ...edits[row.key] })));
+    void readDrawings(loaded.drafts.filter(row => {
+      if (aiRead.current.has(row.key)) return false;
+      const current = { ...row, ...edits[row.key] };
+      return !current.kind || !current.widthMm || !current.heightMm;
+    }));
     // readDrawings is recreated every render; this runs once per loaded file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
@@ -231,7 +205,8 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
     stopReading.current = true;
     aiRead.current.clear();
     setReadNotes({});
-    setFiles([]);
+    setFiles([]); setReading(undefined); autoRead.current = null;
+    setViewing(undefined);
     setLoaded(null);
     setEvidence(null);
     setSelected("");
@@ -241,6 +216,12 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
     setDeferred([]);
     setTarget("");
     setError("");
+  };
+
+  const replaceFiles = (next:File[]) => {
+    if (new Set(next.map(f=>f.name)).size !== next.length) { setError("Use distinct file names for supplier drawings."); return; }
+    resetCad();
+    setFiles(next);
   };
 
   const applyBatch = async () => {
@@ -299,23 +280,25 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   useEffect(() => {
     if (!files.length) return;
     let cancelled = false;
-    let task: ReturnType<typeof loadPdfTask> | undefined;
-    let sourceUrl: string | undefined;
+    const tasks:ReturnType<typeof loadPdfTask>[] = [];
+    const urls:string[]=[];
     void (async () => {
       try {
-        const joined = files.length > 1 ? await joinPdfs(files) : undefined;
-        // pdf.js takes the bytes it is given, so the link to the original gets its own copy.
-        const source = joined ? new Blob([joined.bytes.slice(0)], { type: "application/pdf" }) : files[0];
-        const data = joined ? joined.bytes : await files[0].arrayBuffer();
-        if (cancelled) return;
-        task = loadPdfTask(data);
-        const pdf = await task.promise;
-        if (cancelled) return;
-        const { drafts, failed } = await readDrafts(pdf);
-        if (cancelled) return;
-        sourceUrl = URL.createObjectURL(source);
-        // The same files as the unfinished import saved here: put back what
-        // was read and decided. Any other file is a new import and replaces it.
+        const sources=[];
+        for (const next of files) {
+          const data = await next.arrayBuffer();
+          if (cancelled) return;
+          const task=loadPdfTask(data);
+          tasks.push(task);
+          const pdf=await task.promise;
+          if (cancelled) return;
+          const url=URL.createObjectURL(next);
+          urls.push(url);
+          sources.push({name:next.name,pdf,url});
+        }
+        const pack=await readCadPack(sources,async(pdf,sheet)=>askCadAi({task:"sheet",projectId,
+          drawing:await aiCrop(pdf,sheet,{left:0,right:1,top:0,bottom:1},3200)}),()=>cancelled);
+        if (cancelled || !pack) return;
         const saved = loadImportDraft(projectId);
         if (continuesDraft(saved?.cad?.files, files.map(fileStamp))) {
           if (!aiRead.current.size) {
@@ -325,27 +308,18 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
             setReadNotes(saved!.cad!.readNotes);
           }
         } else if (files.length === 1) clearImportDraft(projectId);
-        setLoaded({ pdf, drafts, failed, sourceUrl, parts: joined?.parts ?? [{ name: files[0].name, first: 1, last: pdf.numPages }] });
-        setSelected(current => drafts.some(row => row.key === current) ? current : drafts[0]?.key ?? "");
+        setLoaded(pack);
+        setSelected(pack.drafts[0]?.key ?? "");
       } catch {
-        if (!cancelled) setError("Forge couldn't read this PDF. Try choosing the file again, or the manufacturer's original export.");
+        if (!cancelled) setError("Forge could not read the complete set. Check the selected PDFs and try again.");
       }
     })();
     return () => {
       cancelled = true;
-      if (sourceUrl) URL.revokeObjectURL(sourceUrl);
-      void task?.destroy();
+      for (const url of urls) URL.revokeObjectURL(url);
+      for (const task of tasks) void task.destroy();
     };
-    // projectId never changes under a mounted builder.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files]);
-
-  // With more than one file, a sheet is named by its file and its page there.
-  const sheetName = (sheet: number) => {
-    const part = loaded && loaded.parts.length > 1 ? loaded.parts.find(row => sheet >= row.first && sheet <= row.last) : undefined;
-    return part ? `${part.name} · sheet ${sheet - part.first + 1}` : `Sheet ${sheet}`;
-  };
-
+  }, [files, file, projectId]);
   // Read when the files change, which is also when Start over empties it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const savedDraft = useMemo(() => loadImportDraft(projectId), [projectId, files, previewVersion]);
@@ -376,12 +350,12 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   // What each stage has established so far, said under its name in the stepper
   // so the person can tell where the import stands without opening the stage.
   const steps: { id: Stage; title: string; sub: string; done: boolean }[] = [
-    { id: "cad", title: "Shop CAD", done: !!loaded && unclearDrafts === 0,
+    { id: "cad", title: "Shop CAD", done: !!loaded?.drafts.length && !loaded.failed.length && !loaded.warnings.length && unclearDrafts === 0,
       sub: !loaded ? "What each unit is" : `${openDrafts.length} definitions${unclearDrafts ? ` · ${unclearDrafts} unclear` : ""}` },
-    { id: "plan", title: "Marked plans", done: plan.loaded,
+    { id: "plan", title: "Floor plan", done: plan.loaded && plan.openings>0,
       sub: plan.loaded ? `${plan.openings} openings` : "Where each unit goes" },
-    { id: "match", title: "Match", done: plan.loaded && plan.attention === 0,
-      sub: !plan.loaded ? "Link openings to CAD" : plan.attention ? `${plan.attention} need attention` : "All openings resolved" },
+    { id: "match", title: "Match", done: plan.loaded && plan.openings>0 && plan.attention === 0,
+      sub: !plan.loaded ? "Link openings to CAD" : !plan.openings ? "No openings found" : plan.attention ? `${plan.attention} need attention` : "Unit matches resolved" },
     { id: "review", title: "Finish", done: plan.added > 0,
       sub: plan.added ? `${plan.added} units added to the job` : "Check totals, then add to the job" },
   ];
@@ -559,19 +533,23 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
             <h2>Shop CAD</h2>
             <p>The manufacturer’s drawings say what each unit is: its type, size, configuration and material.</p>
           </div>
-          <UnitBuilderFile label="Shop CAD PDF" hint="Drop the shop CAD export here, or choose it." file={file} inputRef={fileInput} projectId={projectId}
-            disabled={!!form} name={files.map(row => row.name).join(" + ")}
-            status={error ? "Could not be read" : !loaded ? "Reading drawing labels and dimensions…"
-              : `${loaded.pdf.numPages} sheets · ${loaded.drafts.length} drawing definitions`}
-            onPick={next => { if (form) return; resetCad(); setFiles([next]); }}
-            // A second file joins the first; what is already read is kept.
-            onAdd={next => { if (form) return; setLoaded(null); setError(""); setFiles(current => [...current, next]); }}
+          <UnitBuilderFile projectId={projectId} label="Shop CAD PDF" hint="Choose or drop one or more supplier PDFs." file={file} inputRef={fileInput}
+            disabled={!!form || !!reading}
+            name={files.map(f=>f.name).join(" · ")}
+            status={error ? "Could not be read" : !loaded ? "Reading supplier drawings and checking unfamiliar sheets…"
+              : `${files.length} ${files.length===1?"file":"files"} · ${loaded.pdf.numPages} ${loaded.pdf.numPages===1?"sheet":"sheets"} · ${loaded.drafts.length} drawing definitions`}
+            onPick={next => replaceFiles([next])} onMany={replaceFiles}
+            onAdd={next => {
+              if (files.some(f=>f.name===next.name)) { setError("That file name is already in the set. Replace the set to change revisions."); return; }
+              setLoaded(null); setError(""); setFiles([...files,next]);
+            }}
             onRemove={() => { if (fileInput.current) fileInput.current.value = ""; resetCad(); }}/>
           {error && <p role="alert" className="ub-alert">{error}</p>}
+          {loaded?.warnings.map(message=><p key={message} className="ub-alert" data-tone="warn">{message}</p>)}
+          {loaded?.failed.map(sheet => <p key={sheet} role="alert" className="ub-alert">Sheet {sheet} could not be read.{" "}
+            <a href={loaded.sourceUrl(sheet)} target="_blank" rel="noreferrer">Open original sheet</a></p>)}
           {loaded && !loaded.drafts.length && <p role="status" className="ub-alert" data-tone="warn">
             No drawings found in this file: none of its sheets carries a dimensioned drawing. Check it is the manufacturer’s shop CAD.</p>}
-          {loaded?.failed.map(sheet => <p key={sheet} role="alert" className="ub-alert">{sheetName(sheet)} could not be read.{" "}
-            <a href={`${loaded.sourceUrl}#page=${sheet}`} target="_blank" rel="noreferrer">Open original sheet</a></p>)}
 
           {loaded && loaded.drafts.length > 0 && <div className="ub-definitions">
             <nav className="ub-draft-nav" aria-label="CAD definitions">
@@ -602,7 +580,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                       data-ai={reading?.working.includes(row.key) ? "working" : reading?.queued.includes(row.key) ? "queued" : undefined}
                       onClick={() => { setSelected(row.key); setTarget(""); setInvalidDimension(false); }}>
                       <strong>{cadDraftName(current)}{current.itemNumber ? ` · ${current.label}` : ""}{row.room && row.room !== current.label ? ` · ${row.room}` : ""}</strong>
-                      <small>{sheetName(row.sheet)} · {current.kind ? unitKindLabel(current.kind) : "Type unclear"} · {inches(current.widthMm)} × {inches(current.heightMm)}</small>
+                      <small>{row.discovered ? "AI · " : ""}{files.length>1 ? row.sourceName+" · " : ""}Sheet {row.sourceSheet ?? row.sheet} · {current.kind ? unitKindLabel(current.kind) : "Type unclear"} · {inches(current.widthMm)} × {inches(current.heightMm)}</small>
                     </button>
                   </li>;
                 })}</ul>
@@ -633,7 +611,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                 </fieldset>
                 {readNotes[draft.key] && <p role="status" className="ub-alert" data-tone="info"><Sparkles size={16} aria-hidden="true"/>
                   <span>{readNotes[draft.key]} Check each value against the drawing.</span></p>}
-                {needsReview(original) && !reading && <div className="ub-ai">
+                {canReadMore(draft) && !reading && <div className="ub-ai">
                   <button type="button" disabled={!!form} onClick={() => void readDrawings([original])}>
                     <Sparkles size={16} aria-hidden="true"/>{readNotes[draft.key] ? "Read again with AI" : "Read this drawing with AI"}</button>
                   <p className="ub-note">Sends this drawing crop to fill the empty fields. {import.meta.env.DEV ? "In development this runs through Codex on this computer." : "No job records are saved."}</p>
@@ -669,7 +647,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                 </div>
               </div>
               <figure className="cad-import-source">
-                <figcaption><span>{sheetName(original.sheet)} · {cadDraftName(draft)}{draft.itemNumber ? ` · ${original.label}` : ""}{original.room && original.room !== original.label ? ` · ${original.room}` : ""}</span>
+                <figcaption><span>{(original.sourceName ?? "") + " · Sheet " + (original.sourceSheet ?? original.sheet)} · {cadDraftName(draft)}{draft.itemNumber ? ` · ${original.label}` : ""}{original.room && original.room !== original.label ? ` · ${original.room}` : ""}</span>
                   <a href={`${loaded?.sourceUrl}#page=${original.sheet}`} target="_blank" rel="noreferrer">Open original sheet</a>
                   {loaded && <button type="button" className="ub-expand" data-variant="ghost" aria-label={`View ${cadDraftName(draft)} full screen`} title="Full screen"
                     onClick={() => setViewing({ title: `Shop CAD ${cadDraftName(draft)}`, cad: { pdf: loaded.pdf, draft } })}><Maximize2 size={16} aria-hidden="true"/></button>}
@@ -687,18 +665,19 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
 
           <footer className="ub-step-foot">
             <span/>
-            <button type="button" data-variant={loaded ? "primary" : undefined} onClick={() => setStage("plan")}>
-              {loaded ? "Continue to marked plans" : "Skip to marked plans"}<ArrowRight size={16} aria-hidden="true"/>
+            <button type="button" disabled={!!file && !loaded} data-variant={loaded ? "primary" : undefined} onClick={() => setStage("plan")}>
+              {loaded ? "Continue to floor plan" : "Skip to floor plan"}<ArrowRight size={16} aria-hidden="true"/>
             </button>
           </footer>
         </div>
 
+        {openings.isError && <p role="alert">Could not check existing units. Reload before saving to avoid duplicates.</p>}
         <MarkedPlanPreview key={previewVersion} drafts={openDrafts.map(row => ({ ...row, ...edits[row.key] }))}
           cadSource={loaded?.sourceUrl} cadPdf={loaded?.pdf} projectId={projectId}
-          existingCodes={existingCodes} existingUnits={existingUnits} cadBusy={!!file && (!loaded || !!reading)}
+          jobOpenings={rows} existingCodes={existingCodes} existingUnits={existingUnits} cadBusy={!openings.isSuccess || (!!file && (!loaded || !!reading))}
           step={view === "import" && stage !== "cad" ? stage : null} onStep={setStage} onSummary={setPlan}
-          onFinished={(count, filledIn) => {
-            setNotice([count ? `Added ${count} units to the job.` : "", filledIn ? `Filled in ${filledIn} units already on it.` : ""].filter(Boolean).join(" "));
+          onFinished={(count, filledIn, mapStatus) => {
+            setNotice([count ? `Added ${count} ${count === 1 ? "unit" : "units"} to the job.` : "", filledIn ? `Updated ${filledIn} existing ${filledIn === 1 ? "unit" : "units"}.` : "", mapStatus].filter(Boolean).join(" "));
             setView("units");
             // Done: nothing left to match, so nothing left to keep.
             if (!plan.attention) clearImportDraft(projectId);

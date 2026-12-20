@@ -8,7 +8,7 @@ import type { ManualImportDefinition } from "../../lib/install/unitImportFinish"
 import { ManualImportUnitFields, NO_CAD } from "./ManualImportUnitFields";
 import { drawSharpCrop } from "./drawingCrop";
 
-export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, suggested, reviewed, relatedDraft, familyCount, quantities, ai, onAi, onFullScreen, onReviewed, onClose }: {
+export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, suggested, reviewed, relatedDraft, comparisonKeys, familyCount, quantities, ai, onAi, onFullScreen, onReviewed, onClose }: {
   opening: { x: number; y: number; mark: string; sheet: number; floor: string | null; labels: PlanDrawingLabel[] };
   plan: PDFDocumentProxy;
   cad?: PDFDocumentProxy;
@@ -16,6 +16,7 @@ export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, sugge
   projectId: string;
   suggested?: CadUnitDraft;
   relatedDraft?: CadUnitDraft;
+  comparisonKeys?: readonly string[];
   familyCount?: number;
   quantities: CadQuantities;
   reviewed?: { mark: string; floor: string | null; drawing: string; manualDefinition?: ManualImportDefinition };
@@ -42,7 +43,7 @@ export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, sugge
   const candidate = byKey.get(choice);
   const quantity = candidate ? quantities[candidate.key] : undefined;
   // Keep the drawing picker and carousel in the same order.
-  const likelyKeys = new Set([reviewed?.drawing, suggested?.key, aiKey, variant?.key, relatedDraft?.key]);
+  const likelyKeys = new Set([reviewed?.drawing, suggested?.key, aiKey, variant?.key, relatedDraft?.key, ...(comparisonKeys ?? [])]);
   const likelyDrawings = [...likelyKeys].flatMap(key => {
     const draft = typeof key === "string" ? byKey.get(key) : undefined;
     return draft ? [draft] : [];
@@ -57,7 +58,7 @@ export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, sugge
     setNote("");
   };
 
-  const drawingOption = (draft: CadUnitDraft) => <option key={draft.key} value={draft.key}>{draft.label} · Sheet {draft.sheet}</option>;
+  const drawingOption = (draft: CadUnitDraft) => <option key={draft.key} value={draft.key}>{draft.label} · {draft.sourceName} · Sheet {draft.sourceSheet ?? draft.sheet}</option>;
 
   useEffect(() => {
     let active = true;
@@ -79,7 +80,7 @@ export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, sugge
     if (!planCrop || suggested || busy) return;
     setBusy(true);
     setNote("");
-    const answer = await reviewOpeningWithAi({ projectId, opening, plan, cad, drafts, relatedDraft, familyCount, quantities, planCrop });
+    const answer = await reviewOpeningWithAi({ projectId, opening, plan, cad, drafts, relatedDraft, comparisonKeys, familyCount, quantities, planCrop });
     if (answer.key) setChoice(answer.key);
     setNote(answer.reason);
     onAi(answer);
@@ -104,7 +105,7 @@ export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, sugge
           : otherDrawings.map(drawingOption)}
       </select></label>
     </div>
-    {quantity && quantity.found >= quantity.expected && <p className="ub-alert" data-tone="warn">
+    {quantity?.expected != null && quantity.found >= quantity.expected && <p className="ub-alert" data-tone="warn">
       Linking this opening to {candidate?.label} would bring it to {quantity.found + 1} / {quantity.expected}.
     </p>}
     <div className="ub-evidence-pair">
@@ -113,7 +114,7 @@ export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, sugge
           onClick={() => onFullScreen(candidate, "plan")}><Maximize2 size={16} aria-hidden="true"/></button></figcaption>
         {planCrop ? <img className="ub-zoomable" src={planCrop} alt={`Plan crop around mark ${opening.mark}`} onClick={() => onFullScreen(candidate, "plan")}/> : <p className={planCrop === "" ? "ub-note" : "ub-progress"}>{planCrop === "" ? "Crop unavailable." : "Rendering plan crop…"}</p>}
       </figure>
-      <figure className="cad-import-source"><figcaption><span>{candidate ? `CAD ${candidate.label} · Sheet ${candidate.sheet}` : "CAD drawing"}
+      <figure className="cad-import-source"><figcaption><span>{candidate ? `CAD ${candidate.label} · Sheet ${candidate.sourceSheet ?? candidate.sheet}` : "CAD drawing"}
           {candidate && at >= 0 && at < likelyDrawings.length && <span className="ub-count">Likely</span>}</span>
         {order.length > 1 && <span className="ub-carousel" role="group" aria-label="Step through CAD drawings">
           <button type="button" data-variant="ghost" disabled={busy} aria-label="Previous CAD drawing" onClick={() => turn(-1)}><ChevronLeft size={16} aria-hidden="true"/></button>

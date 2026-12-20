@@ -1,10 +1,17 @@
+import type { UnitLean } from "./cadUnitShape";
+
 export interface CadText {
+  runWidth?: number;
+  runHeight?: number;
   text: string;
   x: number;
   y: number;
 }
 
 export interface CadUnitDraft {
+  sourceName?: string;
+  sourceSheet?: number;
+  discovered?: boolean;
   key: string;
   sheet: number;
   label: string;
@@ -16,9 +23,22 @@ export interface CadUnitDraft {
   itemNumber?: string;
   /** The room printed over the drawing ("Entry"), on exports that name one. */
   room?: string;
+  numberedTable?: boolean;
+  roughWidthIn?: number;
+  curved?: boolean;
+  conflictingSize?: {widthMm:number;heightMm:number};
+  arc?: import("./curvedFrame").ArcSpec;
   material: string;
   crop: { left: number; top: number; right: number; bottom: number };
   dimensions: number[];
+  /** Angles the drawing prints, in degrees ("70.0°"). */
+  angles?: number[];
+  /** How the jambs lean, when the frame's lines bear the printed angle out. */
+  lean?: UnitLean;
+  /** Measured from the outside left edge, or upward from the sill. */
+  divisions?: { acrossMm?: number[]; upMm?: number[] };
+  /** A drawing of two faces joined at this angle: the unit wraps a corner. */
+  cornerDeg?: number;
 }
 
 // Verified from the printed item tables in this named CAD export. PDF text
@@ -30,9 +50,28 @@ const building3ItemTable: Record<string, { number: string; quantity?: number }> 
   "1:B": { number: "3", quantity: 5 },
   "1:B (SPANDREL)": { number: "4", quantity: 1 },
   "2:C": { number: "5", quantity: 1 },
+  "2:D": { number: "6" },
+  "2:E": { number: "7" },
+  "2:F": { number: "8" },
+  "3:G": { number: "9" },
+  "3:H": { number: "10" },
+  "3:I": { number: "11" },
+  "3:J": { number: "12" },
+  "4:K": { number: "13" },
+  "4:L": { number: "14" },
+  "4:M": { number: "15" },
+  "4:N": { number: "16" },
+  "5:O": { number: "17" },
+  "5:P": { number: "18" },
+  "5:Q": { number: "19" },
+  "5:R": { number: "20" },
+  "6:S": { number: "21" },
+  "6:T": { number: "22" },
+  "6:U": { number: "23" },
   "6:DR 110A": { number: "26" },
   "7:CW1 & CW2": { number: "24" },
   "7:CW3 & CW4": { number: "25" },
+  "8:A-1": { number: "1A", quantity: 1 },
 };
 
 const DESIGNATION = /^(?:[A-Z](?:-\d+| \(spandrel\))?|Dr\s+\d+[a-z]?|CW\d+(?:\s*&\s*CW\d+)*)$/i;
@@ -111,6 +150,13 @@ export function cadSheetDrafts(sheet: number, items: readonly CadText[]): CadUni
       fixedLabels === 2 && panelWidths.length === 2 && sideDimensions.length === 1 &&
       Math.abs(panelWidths.reduce((sum, part) => sum + part.mm, 0) - overall.mm) <= 2;
 
+    const angles = region.flatMap(entry => {
+      const match = /^(\d{1,3}(?:\.\d+)?)°$/.exec(entry.text);
+      return match ? [Number(match[1])] : [];
+    });
+    // "CW1 & CW2" is one drawing of two faces, and the 90° printed over
+    // their joint is the corner they turn.
+    const corner = /&/.test(heading.text) ? angles.find(angle => angle >= 60 && angle <= 150) : undefined;
     const item = title ? building3ItemTable[`${title[1]}:${heading.text.toUpperCase()}`] : undefined;
     return [{
       itemNumber: item?.number,
@@ -128,11 +174,14 @@ export function cadSheetDrafts(sheet: number, items: readonly CadText[]): CadUni
       kind: !title ? "" as const : curtainWall ? "curtain_wall" as const : door ? "door" as const : "window" as const,
       widthMm: simpleWindow ? overall.mm : null,
       heightMm: simpleWindow ? sideDimensions[0].mm : null,
+      ...(simpleWindow ? { divisions: { acrossMm: [panelWidths[0].x < panelWidths[1].x ? panelWidths[0].mm : panelWidths[1].mm] } } : {}),
       configuration: simpleWindow ? "Two fixed panels" : "",
       quantity: item?.quantity ?? null,
       material: "",
       crop,
       dimensions: [...new Set(dimensions.map(item => item.mm))],
+      ...(angles.length ? { angles } : {}),
+      ...(corner ? { cornerDeg: corner } : {}),
     }];
   });
   if (drafts.length) return drafts;

@@ -1,6 +1,6 @@
 import { requireOpenAI, type OpenAiUsage } from "./openai.ts";
 
-import { CAD_VISION_MODEL } from "./cadReviewPrompt.mts";
+import { CAD_VISION_MODEL, visionRequest } from "./cadReviewPrompt.mts";
 export { CAD_VISION_MODEL };
 
 // The model reasons before it answers and that comes out of max_output_tokens,
@@ -12,22 +12,7 @@ export async function requestCadVision(instructions: string, context: unknown, i
     method: "POST",
     headers: { Authorization: `Bearer ${requireOpenAI()}`, "Content-Type": "application/json" },
     signal: AbortSignal.timeout(90_000),
-    body: JSON.stringify({
-      model: CAD_VISION_MODEL,
-      store: false,
-      instructions,
-      reasoning: { effort: "low" },
-      text: { format: { type: "json_object" } },
-      max_output_tokens: 4096,
-      input: [{
-        role: "user",
-        content: [
-          // A json_object reply is refused unless the message itself says JSON.
-          { type: "input_text", text: `Context, as JSON: ${JSON.stringify(context)}` },
-          ...images.map(image_url => ({ type: "input_image", image_url, detail: "high" })),
-        ],
-      }],
-    }),
+    body: JSON.stringify(visionRequest(instructions, context, images)),
   });
   if (!response.ok) {
     const said = (await response.json().catch(() => null))?.error?.message;

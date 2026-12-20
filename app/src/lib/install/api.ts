@@ -2286,6 +2286,8 @@ export async function updateOpening(
       | "window_type_id"
       | "label"
       | "page_number"
+      // The unit import pins each unit on the plan it just kept (unitImportMap).
+      | "planset_id"
       | "pin_x"
       | "pin_y"
       // Wave V-A: confirming or dismissing a suggested placement goes through
@@ -2302,11 +2304,14 @@ export async function updateOpening(
       | "suggested_confidence"
     >
   >,
+  onlyIfUnpinned = false,
 ): Promise<void> {
-  const { error } = await supabase
-    .from("project_openings")
-    .update(patch)
-    .eq("id", id);
+
+  const query = supabase.from("project_openings").update(patch).eq("id", id);
+  // A crew member can move a pin while a drawing is still being read.
+  const { error } = onlyIfUnpinned
+    ? await query.is("pin_x", null).is("pin_y", null).select("id").single()
+    : await query;
   if (!error) return;
   // Moving a mark is foreman+ in the database. Rethrown as a plain Error so the
   // sentence reaches the crew on its own, without PostgREST's trailing code.

@@ -695,7 +695,7 @@ export function buildFitViewJob(
     const styleText = [spec?.style, type?.name, type?.category]
       .filter(Boolean)
       .join(" ");
-    const door = isDoorLike(styleText);
+    const door = isDoorLike(styleText) || o.unit_details?.kind === "door";
     const { lights, open } = inferHardware(spec?.operation ?? null, styleText);
 
     const hM = hMm / 1000;

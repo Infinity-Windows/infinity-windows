@@ -17,6 +17,16 @@ export function matchPlanOpening(
   // "#07" on the plan and "7" in the CAD's NO. cell are the same item.
   const item = (value: string | undefined) => value?.trim().replace(/^#/, "").replace(/^0+(?=\d)/, "").toUpperCase();
   const normalizedMark = item(mark);
+  if (normalizedMark && drafts.some(d=>d.numberedTable)) {
+    const hits=drafts.filter(d=>d.numberedTable && item(d.itemNumber)===normalizedMark);
+    if (hits.length) {
+      if (hits.length !== 1 || drafts.some(d=>!d.numberedTable && item(d.itemNumber)===normalizedMark)) return null;
+      return {draft:hits[0],tag:hits[0].label,linework:false,itemNumber:normalizedMark};
+    }
+    // A numbered supplier in a mixed pack must not disable another supplier's tag matcher.
+    if (drafts.every(d=>d.numberedTable)) return null;
+    drafts = drafts.filter(d=>!d.numberedTable);
+  }
   if (allowItemMatch && normalizedMark) {
     // The whole mark first: "41A" is the drawing numbered 41A (or "41-A"),
     // however many openings carry it. Five 41A's are five of that one unit.
@@ -24,6 +34,8 @@ export function matchPlanOpening(
     const whole = drafts.filter(draft => draft.itemNumber && plain(draft.itemNumber) === plain(normalizedMark));
     // Lettered marks only: a plain number goes through the family rules
     // below, which hold a mark back when the CAD has variants of its drawing.
+    if (whole.length > 1) return null;
+    if (whole.length === 1 && /^\d+-[A-Z]$/.test(normalizedMark) && (!whole[0].widthMm || !whole[0].heightMm) && drafts.some(d=>item(d.itemNumber)===normalizedMark.split("-")[0])) return null;
     if (/[A-Z]/.test(normalizedMark) && whole.length === 1) return { draft: whole[0], tag: whole[0].label, linework: false, itemNumber: normalizedMark };
     const family = normalizedMark.replace(/^(\d+)-[A-Z]$/, "$1");
     const numbered = drafts.filter(draft => item(draft.itemNumber) === family);
