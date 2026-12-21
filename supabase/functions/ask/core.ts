@@ -1,3 +1,4 @@
+import { TIME_OFF_TOOL, submitTimeOff } from "../_shared/timeOff.ts";
 import { deliverRelay } from "../_shared/relayDelivery.ts";
 import { ANSWER_CHECK, RELAY_STYLE, relayCommand } from "../_shared/textRelay.ts";
 import { askProfileAllowed } from "../_shared/askAccess.ts";
@@ -92,7 +93,7 @@ const SYSTEM_PROMPT = ASK_SYSTEM_PROMPT + SCHEDULING_SYSTEM_PROMPT + REPORTING_S
 // action, and askToolNames() picks from this list by name — a definition no
 // capability claims never reaches the model (askCapabilities.test.ts pins
 // both directions).
-const ALL_TOOL_DEFS = [...SCHEDULING_TOOLS, ...REPORTING_TOOLS, ...FIELD_TOOLS, ...LEARNING_TOOLS, ...DAILY_LOG_TOOLS, OFFER_CLOCK_BUTTON_TOOL, OFFER_NAVIGATION_TOOL, UNIT_DETAILS_TOOL, ...PLAN_TOOLS];
+const ALL_TOOL_DEFS = [TIME_OFF_TOOL, ...SCHEDULING_TOOLS, ...REPORTING_TOOLS, ...FIELD_TOOLS, ...LEARNING_TOOLS, ...DAILY_LOG_TOOLS, OFFER_CLOCK_BUTTON_TOOL, OFFER_NAVIGATION_TOOL, UNIT_DETAILS_TOOL, ...PLAN_TOOLS];
 
 /** Plain progress lines for the doors (A4): what the Ask page shows while the
  * model works, built from the tool calls it actually made. */
@@ -101,6 +102,7 @@ function toolActivityLine(name: string, input: unknown): string {
   if (field) return field;
   if (name === "prepare_learning_draft") return "Prepared your lesson write-up (not saved or sent)";
   switch (name) {
+    case TIME_OFF_TOOL.name: return "Checked your time-off request";
     case UNIT_DETAILS_TOOL_NAME: return "Read the unit and its plan";
     case "plan_job_work": case "change_job_plan": return "Worked on the job's Plan";
     case "walk_back_unit": return "Checked the unit's finished work";
@@ -1578,11 +1580,16 @@ export async function runAssistant({ client: scopedClient, userId, askPreference
       const clip = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v) ?? "").slice(0, 400);
       const executeTool = (name: string, input: unknown) => Promise.resolve(runTool(name, input)).then((out) => {
         attachCarried();
-        console.log("[r2-tool]", JSON.stringify({ user: userId, door: door ?? "app", tool: name, input: clip(input), out: ["get_crew_status", "get_job_day_summary", "get_field_context", "get_unit_details", "get_job_scopes", "get_job_summary"].includes(name) ? "[record]" : clip(out?.content), error: out?.is_error === true }));
+        console.log("[r2-tool]", JSON.stringify({ user: userId, door: door ?? "app", tool: name, input: name === TIME_OFF_TOOL.name ? "[private]" : clip(input), out: [TIME_OFF_TOOL.name, "get_crew_status", "get_job_day_summary", "get_field_context", "get_unit_details", "get_job_scopes", "get_job_summary"].includes(name) ? "[record]" : clip(out?.content), error: out?.is_error === true }));
         return out;
       });
       const runTool = (name: string, input: unknown) => door === "text" && !offered.has(name)
         ? Promise.resolve({ content: "That is not available by text. Tell the person to use the Forge app.", is_error: true })
+        : name === TIME_OFF_TOOL.name
+        ? submitTimeOff(input, todayLocal, args => scopedClient.rpc("request_time_off", args)).then(out => {
+            if (!out.is_error) saved.push(out.content);
+            return out;
+          })
         : name === OFFER_CLOCK_BUTTON_TOOL_NAME
         ? clockAction(name, input)
         : name === OFFER_NAVIGATION_TOOL_NAME

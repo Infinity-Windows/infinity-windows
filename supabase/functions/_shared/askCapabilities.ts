@@ -36,7 +36,7 @@ export type ReceiptKind = "saved_in_forge" | "saved_on_phone" | "needs_choice" |
 export type CapabilityId =
   | "build_unit" | "finish_unit" | "write_lesson"
   | "daily_log" | "take_supplies" | "my_hours" | "crew_status" | "units_completed"
-  | "plan_schedule" | "review_schedule_drafts" | "job_summary" | "hours_report" | "clock_buttons" | "take_me_there" | "unit_details" | "plan_job_work" | "job_scopes" | "text_coworker";
+  | "plan_schedule" | "review_schedule_drafts" | "job_summary" | "hours_report" | "clock_buttons" | "take_me_there" | "unit_details" | "plan_job_work" | "job_scopes" | "text_coworker" | "time_off";
 
 export type TextRule = "off" | "open" | { signInFrom: CrewRank };
 /** What a text may do with one action, for one person. */
@@ -95,6 +95,21 @@ export interface AskCapability {
 const q = (en: string, es: string): Bilingual => ({ en, es });
 
 export const ASK_CAPABILITIES: readonly AskCapability[] = [
+  {
+    id: "time_off",
+    label: q("Request time off", "Solicitar días libres"),
+    prompt: q("I need time off", "Necesito días libres"),
+    minRank: 0,
+    questions: { required: [q("Which days", "Qué días")], optional: [] },
+    changes: q("Sick days are approved immediately. Vacation and other days need supervisor approval.", "Los días por enfermedad se aprueban al instante. Las vacaciones y otros días requieren aprobación del supervisor."),
+    receipt: "saved_in_forge",
+    live: true,
+    release: null,
+    tools: ["request_time_off"],
+    requires: null,
+    screen: { path: "/my-schedule", label: q("My schedule", "Mi horario") },
+    text: "open",
+  },
   {
     id: "build_unit",
     label: q("Start work on a unit", "Empezar a trabajar en una unidad"),

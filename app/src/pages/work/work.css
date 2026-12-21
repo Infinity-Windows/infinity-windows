@@ -521,3 +521,11 @@ summary.ws-plan-row::-webkit-details-marker { display:none; }
 .ws-job-tools { position:relative; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
 .wd-heading .ws-job-tools { justify-content:flex-start; margin-top:8px; }
 .ws-job-tools:empty { display:none; }
+
+.ws-plan-away {
+  display: block;
+  padding: 14px;
+  border-inline-start: 4px solid currentColor;
+  border-radius: 6px;
+  background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, currentColor 8%, transparent) 8px 12px);
+}

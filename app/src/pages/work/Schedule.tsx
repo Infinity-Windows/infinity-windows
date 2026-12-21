@@ -29,7 +29,10 @@ import { CalendarClock, Clock, MapPin, Truck, Users } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import "../../lib/i18n/workCatalog";
 import { getMyProfile } from "../../lib/install/api";
-import { isForemanPlus } from "../../lib/install/types";
+import { TimeOffPanel } from "../../components/timeOff/TimeOffPanel";
+import { listTimeOff } from "../../lib/timeOff/api";
+import { availableAssignments } from "../../lib/timeOff/model";
+import { isForemanPlus, isSupervisorPlus } from "../../lib/install/types";
 import { savedCopyReason } from "../../lib/offline/useSavedCopy";
 import { useConnection } from "../../lib/offline/useWeakSignal";
 import { listAssignments, listMyPublished } from "../../lib/schedule/api";
@@ -102,12 +105,20 @@ export function Schedule() {
     refetchInterval: 60_000,
   });
   const crewPlanned = useMemo(() => new Set((crewPlans.data?.jobs ?? []).map((job) => job.projectId)), [crewPlans.data]);
+  const leave = useQuery({
+    queryKey: ["timeOff", myId],
+    queryFn: () => listTimeOff(myId!),
+    enabled: !!myId && view === "mine",
+    refetchInterval: 60_000,
+  });
+  const hasLeave = view === "mine" && leave.data?.some(r =>
+    r.status === "approved" && r.end_date >= today && r.start_date <= planTo);
   const active = view === "crew" ? crew : mine;
   // Memoised, not `?? []` inline: a fresh empty array every render would make
   // every memo below recompute on the one-second clock.
   const rows = useMemo<ScheduleAssignment[]>(
-    () => (active.data ?? []).filter((a) => !a.project_id || !(view === "crew" ? crewPlanned : planned).has(a.project_id)),
-    [active.data, view, planned, crewPlanned],
+    () => (view === "mine" && myId && leave.data ? availableAssignments(active.data ?? [], leave.data, myId) : active.data ?? []).filter((a) => !a.project_id || !(view === "crew" ? crewPlanned : planned).has(a.project_id)),
+    [active.data, view, planned, crewPlanned, leave.data, myId],
   );
   const agenda = useMemo(() => buildAgenda(rows, today, to), [rows, today, to]);
   const ids = useMemo(() => rows.map((a) => a.id), [rows]);
@@ -159,6 +170,11 @@ export function Schedule() {
         </p>
       )}
 
+      {myId && <div style={{ gridColumn: "1 / -1" }}>
+        {view === "mine" && <TimeOffPanel key={myId} schedule />}
+        {isSupervisorPlus(effectiveRole) && <TimeOffPanel key="queue" schedule team />}
+      </div>}
+
       {reason && !noData && (
         <p className="ws-saved" role="status" data-testid="schedule-saved">
           {t("work.today.savedFrom", { time: formatUpdatedAt(new Date(active.dataUpdatedAt).toISOString(), now) })}
@@ -166,7 +182,7 @@ export function Schedule() {
       )}
 
       {/* The whole row: on a wide screen the day cards tile two across, and the Plan's rows do not fit half of it. */}
-      {view === "mine" && myId && planned.size > 0 && <div style={{ gridColumn: "1 / -1" }}><AssignedPlan profileId={myId} today={today} through={planTo} plan={plan} /></div>}
+      {view === "mine" && myId && (planned.size > 0 || hasLeave) && <div style={{ gridColumn: "1 / -1" }}><AssignedPlan profileId={myId} today={today} through={planTo} plan={plan} leave={leave.data} /></div>}
 
       {view === "crew" && crewPlanned.size > 0 && <div style={{ gridColumn: "1 / -1" }}><CrewPlan plans={crewPlans.data!} today={today} /></div>}
 
@@ -178,7 +194,7 @@ export function Schedule() {
         <section className="ws-card">
           <p className="ws-meta">{t("crewStart.loading")}</p>
         </section>
-      ) : agenda.length === 0 ? (view === "mine" ? planned : crewPlanned).size > 0 ? null : (
+      ) : agenda.length === 0 ? hasLeave || (view === "mine" ? planned : crewPlanned).size > 0 ? null : (
         <section className="ws-card">
           <p className="ws-meta" data-testid="schedule-empty">
             {t("work.schedule.nothingThrough", { day: agendaDayLabel(to) })}
