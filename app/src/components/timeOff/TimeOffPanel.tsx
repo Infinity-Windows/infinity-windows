@@ -123,14 +123,13 @@ export function TimeOffPanel({
     setSaved(false);
     save.reset();
   };
-  if (schedule && team && !rows.error && !pending.length) return null;
   return (
     <section className={`time-off card${compact ? " time-off-compact" : ""}`}>
       <div className="time-off-heading">
         <div>
           <h2>
             <CalendarDays size={20} aria-hidden />
-            {t(team ? (schedule ? "timeOff.pending" : "timeOff.teamTitle") : "timeOff.title")}
+            {t(team ? "timeOff.teamTitle" : "timeOff.title")}
           </h2>
           {!schedule && <p className="muted">{t("timeOff.subtitle")}</p>}
         </div>
@@ -289,7 +288,7 @@ export function TimeOffPanel({
         </div>
       )}
       {review.error && <QueryError error={review.error} />}
-      {!compact && !(schedule && team) && (
+      {!compact && (
         <details className="time-off-details" open={!team && !schedule}>
           <summary>{t("timeOff.details")}</summary>
           <div className="time-off-filters">

@@ -215,7 +215,7 @@ Supervisors and owners can ask R2 to list pending requests. Linked SMS
 requires a signed-in text session for review. To approve one entry, send
 “Approve leave 123456” or “Aprobar permiso 123456” with the displayed code.
 Only a direct confirmation from the caller can approve a request. The model
-can list requests but cannot submit an approval. Use Schedule to decline.
+can list requests but cannot submit an approval. Use Scheduling for the team review queue, approvals and declines. My Schedule shows personal requests only.
 
 ## What it deliberately does NOT do (use the manual screens)
 

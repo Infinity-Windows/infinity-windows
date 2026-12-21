@@ -74,7 +74,7 @@ export async function reviewLeave(
   const fail = (content: string) => ({ content, is_error: true });
   if (rank < 2 || !signedIn) return fail("Sign in as a supervisor to review time off.");
   const { data, error, count } = await read();
-  if (error || !data || data.length !== count) return fail("Could not load the full queue. Check Schedule.");
+  if (error || !data || data.length !== count) return fail("Could not load the full queue. Check Scheduling.");
   const pending = data.map(r => ({
     ...r, code: String(100000 + parseInt(r.id.slice(0, 8), 16) % 900000),
   }));
@@ -86,14 +86,14 @@ export async function reviewLeave(
       ? "Approve leave " + r.code : null,
   }));
   if (!confirmation) return { content: JSON.stringify({ requests, guidance:
-    "Pending only. For Spanish use Aprobar permiso and the same digits. If confirmation is null, refer to Schedule." }), is_error: false };
+    "Pending only. For Spanish use Aprobar permiso and the same digits. If confirmation is null, refer to Scheduling." }), is_error: false };
   const matches = unique(confirmation.code);
   const row = matches[0];
   const es = confirmation.es;
   if (matches.length !== 1 || row.profile_id === actor || !row.profiles?.display_name)
     return fail(es ? "No se aprobó nada. Revisa las solicitudes pendientes." : "Nothing approved. Check the current pending requests.");
   const result = await approve(row.id);
-  if (result.error) return fail(es ? "No se pudo confirmar la aprobación. Revisa el horario." : "Couldn't confirm approval. Check Schedule.");
+  if (result.error) return fail(es ? "No se pudo confirmar la aprobación. Revisa Programación." : "Couldn't confirm approval. Check Scheduling.");
   const dates = row.start_date === row.end_date ? row.start_date : row.start_date + " – " + row.end_date;
   return { content: (es ? "Permiso aprobado para " : "Time off approved for ") + row.profiles.display_name + " (" + dates + ").", is_error: false };
 }

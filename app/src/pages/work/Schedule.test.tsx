@@ -198,10 +198,14 @@ it("blocks both approved dates even with no plan, hiding a cached assignment", a
   expect(el.querySelectorAll(".ws-plan-away")).toHaveLength(2);
   expect($(el, "schedule-start-work")).toBeNull();
 });
-it("gives a supervisor the pending queue and review action", async () => {
+it("keeps supervisor approval controls out of both personal and crew schedules", async () => {
   role = "supervisor";
   leave = [{ ...vacation, profile_id: "other", status: "pending" }];
   const el = await mount();
-  await act(async () => el.querySelector<HTMLButtonElement>(".time-off-row button.primary")!.click());
-  expect(reviewTimeOff).toHaveBeenCalledWith("v", "approved");
+  expect(el.textContent).toContain("Add time off");
+  expect(el.querySelector(".time-off-row")).toBeNull();
+  await act(async () => $(el, "schedule-crew")!.click());
+  expect(el.querySelector(".time-off")).toBeNull();
+  expect(el.querySelector('a[href="/scheduling"]')).toBeTruthy();
+  expect(reviewTimeOff).not.toHaveBeenCalled();
 });

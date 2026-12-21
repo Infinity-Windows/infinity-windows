@@ -122,7 +122,7 @@ export const ASK_CAPABILITIES: readonly AskCapability[] = [
     release: null,
     tools: ["list_pending_time_off"],
     requires: null,
-    screen: { path: "/my-schedule", label: q("My schedule", "Mi horario") },
+    screen: { path: "/scheduling", label: q("Scheduling", "Programación") },
     text: { signInFrom: 2 },
   },
   {

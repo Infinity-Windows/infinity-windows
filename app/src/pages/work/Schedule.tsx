@@ -32,7 +32,7 @@ import { getMyProfile } from "../../lib/install/api";
 import { TimeOffPanel } from "../../components/timeOff/TimeOffPanel";
 import { listTimeOff } from "../../lib/timeOff/api";
 import { availableAssignments } from "../../lib/timeOff/model";
-import { isForemanPlus, isSupervisorPlus } from "../../lib/install/types";
+import { isForemanPlus } from "../../lib/install/types";
 import { savedCopyReason } from "../../lib/offline/useSavedCopy";
 import { useConnection } from "../../lib/offline/useWeakSignal";
 import { listAssignments, listMyPublished } from "../../lib/schedule/api";
@@ -170,9 +170,8 @@ export function Schedule() {
         </p>
       )}
 
-      {myId && <div style={{ gridColumn: "1 / -1" }}>
-        {view === "mine" && <TimeOffPanel key={myId} schedule />}
-        {isSupervisorPlus(effectiveRole) && <TimeOffPanel key="queue" schedule team />}
+      {myId && view === "mine" && <div style={{ gridColumn: "1 / -1" }}>
+        <TimeOffPanel key={myId} schedule />
       </div>}
 
       {reason && !noData && (
