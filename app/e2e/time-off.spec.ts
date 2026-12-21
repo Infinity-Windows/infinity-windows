@@ -58,7 +58,8 @@ test("installer reports sick today, requests a date range, and sees distinct day
 }) => {
   const { requests } = await fixtures(page);
   await page.goto("/my-schedule");
-  await page.getByRole("button", { name: "Sick today", exact: true }).click();
+  await page.getByRole("button", { name: "Add time off", exact: true }).click();
+  await page.getByLabel("Reason").selectOption("sick");
   await expect(page.getByLabel("First day")).toHaveValue(dayISO(0));
   await page
     .getByRole("button", { name: "Report sick day(s)", exact: true })
@@ -172,9 +173,10 @@ test("Spanish time-off form remains usable at phone width", async ({
   );
   await page.goto("/my-schedule");
   // The app's language switch persists to the same key used by the existing specs.
-  const button = page.getByRole("button", { name: "Enfermo hoy", exact: true });
+  const button = page.getByRole("button", { name: "Agregar días libres", exact: true });
   await expect(button).toBeVisible();
   await button.click();
+  await page.getByLabel("Motivo").selectOption("sick");
   await expect(page.getByLabel("Primer día")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Reportar enfermedad", exact: true }),
@@ -217,7 +219,8 @@ test("a sick day removes today's assignment but keeps tomorrow's job", async ({
   );
   await page.goto("/my-schedule");
   await expect(page.locator(".sched-agenda-card")).toHaveCount(2);
-  await page.getByRole("button", { name: "Sick today", exact: true }).click();
+  await page.getByRole("button", { name: "Add time off", exact: true }).click();
+  await page.getByLabel("Reason").selectOption("sick");
   await page
     .getByRole("button", { name: "Report sick day(s)", exact: true })
     .click();

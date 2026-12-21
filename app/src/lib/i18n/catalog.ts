@@ -3409,7 +3409,6 @@ export const CATALOG = {
   "timeOff.title": { en: "My time off", es: "Mis días libres" },
   "timeOff.teamTitle": { en: "Crew time off", es: "Días libres del equipo" },
   "timeOff.subtitle": { en: "Sick days, vacations and days off. Days only — payroll hours stay unchanged.", es: "Enfermedad, vacaciones y días libres. Solo días; las horas de nómina no cambian." },
-  "timeOff.sickToday": { en: "Sick today", es: "Enfermo hoy" },
   "timeOff.add": { en: "Add time off", es: "Agregar días libres" },
   "timeOff.type": { en: "Reason", es: "Motivo" },
   "timeOff.kind.sick": { en: "Sick", es: "Enfermedad" },

@@ -204,12 +204,18 @@ readable by the speaker and supervisors/owners, immutable), transcribed by the
 existing `transcribe-description`, and stored with the transcript, captured
 answers and send time on `ai_field_requests`.
 
-## Personal time off
+## Time off
 
 Ask (typed or spoken) and linked SMS use `request_time_off` as the caller.
 Vacation and other full days go to the same supervisor queue as My Schedule.
 They remain pending until approved. Explicit sick call-outs are approved
-immediately and notify supervisors. Only approved dates block the schedule.
+immediately for the full range and notify supervisors. Only approved dates block the schedule.
+
+Supervisors and owners can ask R2 to list pending requests. Linked SMS
+requires a signed-in text session for review. To approve one entry, send
+“Approve leave 123456” or “Aprobar permiso 123456” with the displayed code.
+Only a direct confirmation from the caller can approve a request. The model
+can list requests but cannot submit an approval. Use Schedule to decline.
 
 ## What it deliberately does NOT do (use the manual screens)
 
@@ -217,7 +223,7 @@ immediately and notify supervisors. Only approved dates block the schedule.
   safety questions (toolbox, injury, hours). Cards link to it ("Open job clock").
 - Approve QC or mark a whole unit complete — Unit details / QC review.
 - Standalone claims or handoffs, reassigning someone else's map unit (foreman
-  dispatch does that), reviewing or canceling time off, warehouse, service, reports beyond existing Ask.
+  dispatch does that), declining or canceling time off, warehouse, service, reports beyond existing Ask.
 - Anything for another person's clock. Naming helpers never clocks them in.
 
 "Whole-app operation for every role" is the owner's destination, not this release.
@@ -367,7 +373,7 @@ the job and unit before the first save on them, and is dropped when another
 account signs in on the phone.
 
 **Boundary and the asker's own clock (K2.4, changed 2026-12-05).** The AI never
-signs a toolbox talk, approves, publishes or changes anyone else's clock. It
+signs a toolbox talk, approves timecards, publishes or changes anyone else's clock. It
 DOES act on the asker's own clock, per the owner's capability map ("just do
 it"): clock in to a named job once today's toolbox talk is signed (unsigned,
 the phone shows the button that opens the talk, and opening it starts paid

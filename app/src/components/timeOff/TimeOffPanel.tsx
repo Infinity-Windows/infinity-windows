@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, HeartPulse, Plus, X } from "lucide-react";
+import { CalendarDays, Plus, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getMyProfile, getRealProfile } from "../../lib/install/api";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
@@ -47,7 +47,7 @@ export function TimeOffPanel({
     enabled: !!me.data,
   });
   const [form, setForm] = useState(false);
-  const [kind, setKind] = useState<TimeOffKind>("sick");
+  const [kind, setKind] = useState<TimeOffKind>("vacation");
   const [start, setStart] = useState(today),
     [end, setEnd] = useState(today);
   const [period, setPeriod] = useState("year");
@@ -115,8 +115,8 @@ export function TimeOffPanel({
       r.status === "approved" && r.start_date <= today && r.end_date >= today,
   );
   const pending = visible.filter((r) => r.status === "pending").sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const openForm = (next: TimeOffKind) => {
-    setKind(next);
+  const openForm = () => {
+    setKind("vacation");
     setStart(today);
     setEnd(today);
     setForm(true);
@@ -136,14 +136,7 @@ export function TimeOffPanel({
         </div>
         {!team && canAct && (
           <div className="time-off-actions">
-            <button className="button-like" onClick={() => openForm("sick")}>
-              <HeartPulse size={18} />
-              {t("timeOff.sickToday")}
-            </button>
-            <button
-              className="button-like"
-              onClick={() => openForm("vacation")}
-            >
+            <button className="button-like" onClick={openForm}>
               <Plus size={18} />
               {t("timeOff.add")}
             </button>
