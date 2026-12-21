@@ -454,7 +454,7 @@ export function MapsInteractive({ project }: { project: Project }) {
           </p>
           <Link className="button-like" to={`/projects/${projectId}?tab=units`}>Go to Units</Link>
         </div> : <Suspense fallback={null}>
-          <JobModelPanel projectId={projectId} outlines={[]} openings={openings.data ?? []} canEdit={canEditModel} />
+          <JobModelPanel projectId={projectId} outlines={[]} openings={openings.data ?? []} specs={specs.data} canEdit={canEditModel} />
         </Suspense>}
       </div>
     );
@@ -463,7 +463,7 @@ export function MapsInteractive({ project }: { project: Project }) {
   if (mapView === "model") {
     return (
       <Suspense fallback={<p className="muted">Loading the model…</p>}>
-        <JobModelPanel projectId={projectId} outlines={floorOutlines.length ? floorOutlines : [outline]} openings={openings.data ?? []} canEdit={canEditModel} />
+        <JobModelPanel projectId={projectId} outlines={floorOutlines.length ? floorOutlines : [outline]} openings={openings.data ?? []} specs={specs.data} canEdit={canEditModel} />
       </Suspense>
     );
   }

@@ -7,7 +7,7 @@ import type { PlanPoint } from "./planOutline";
 import type { PlanOutline, Planset, ProjectOpening } from "./types";
 import { outlineImportSheets, pinImportedUnit } from "./unitImportMap";
 
-import { key, floorNumber, placeUnitsOnMarks, unitMark, type MapBuildReport, type MapCallout } from "./mapPlacement";
+import { key, floorNumber, placeUnitsOnMarks, unitMark, type MapBuildReport, type MapCallout, mapGeometryPins } from "./mapPlacement";
 export * from "./mapPlacement";
 
 type PinRow = Pick<ProjectOpening, "id" | "page_number" | "planset_id" | "pin_x" | "pin_y" | "opening_code" | "unit_details">;
@@ -114,22 +114,17 @@ export async function buildJobMap(projectId: string, stage: "all" | "place" | "o
             Math.abs(c.x-Number(o.pin_x))<=.000501 && Math.abs(c.y-Number(o.pin_y))<=.000501);
           if(at.length===1)matches.push({unit:{id:o.id,code:o.opening_code,mark,floor:at[0].floor},at:at[0]});
         }
-        const pins = matches.map(({ unit, at }) => ({ ...at, key: unit.id }));
-        // Supply anchors even when a sheet has only manual or unmatched units.
-        for(const [sheet,anchors] of marks)if(!pins.some(p=>p.sheet===sheet)){
-          anchors.forEach((p,i)=>pins.push({...p,sheet,key:"anchor-"+sheet+"-"+i,mark:"",floor:null}));
-        }
+        const pins = mapGeometryPins(matches, callouts);
         const byId = new Map(openings.map(o => [o.id, o.unit_details]));
         const units = matches.map(({ unit }) => {
           const details = byId.get(unit.id) ?? {};
           return { key: unit.id, code: unit.code, mark: unit.mark, floor: details.floor ?? details.planFloor ?? null,
             details, reason: "Saved drawing" };
         });
-        const geometry = await drawingGeometry(pdf, pins);
+        const geometry = await drawingGeometry(pdf, pins, stage === "outline" ? "outline" : "all");
         const { reviewPlan } = await import("../../pages/install/planReview");
         const guides=await reviewPlan(pdf,projectId,pins.map(p=>p.sheet));
-        const input=stage==="outline" ? {...geometry,views:{...geometry.views,views:[],named:[]}} : geometry;
-        const model = assembleModel(input, pins, units, new Map(pins.map(p => [p.key, p.key])),guides);
+        const model = assembleModel(geometry, pins, units, new Map(units.map(u => [u.key, u.key])),guides);
         prepared = model.floors.map(f => f.outline);
         fitted = stage==="all" && (!!model.report || !!geometry.views.named.length);
       } catch {

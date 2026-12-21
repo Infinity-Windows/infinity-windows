@@ -78,7 +78,7 @@ export function pairedWallBox(original:P[], lines:readonly PlanSegment[], width:
 
 // Optional proposals are untrusted, normalized floor polygons. Use only the
 // perimeter, never model-supplied unit IDs, dimensions, heights or pin moves.
-export function fitWallEvidence(original:P[],frames:PlanFrame[],width:number,height:number,proposals:readonly unknown[]=[]) {
+export function fitWallEvidence(original:P[],frames:PlanFrame[],width:number,height:number,proposals:readonly unknown[]=[],lines:readonly PlanSegment[]=[]): P[] {
   const metres=(p:P)=>({x:p.x*width,y:p.y*height});
   const base=original.map(metres);
   const runs=frames.filter(f=>!f.arc && !f.suggested && planEndsAgree(f)).map(f=>{
@@ -96,6 +96,19 @@ export function fitWallEvidence(original:P[],frames:PlanFrame[],width:number,hei
       return Math.max(...samples.map(p=>distance(p,offset(e.a,e.u,
         Math.max(0,Math.min(e.l,dot(minus(p,e.a),e.u)))))));
     })));
+  }
+  // An extension beyond the raster trace needs an actual wall ending there.
+  // Check both direction and endpoint so a nearby dimension tick cannot qualify.
+  function supportedCorner(points:P[], i:number) {
+    const p=points[i];
+    const sides=[edge(points,i),edge(points,(i+points.length-1)%points.length)];
+    return lines.some(l=>{
+      if(l.fill || l.width<.45 || !/^#(?:[0-7][0-9a-f]){3}$/i.test(l.color))return false;
+      const a=metres({x:l.x1,y:l.y1}),b=metres({x:l.x2,y:l.y2});
+      if(Math.min(distance(a,p),distance(b,p))>.2)return false;
+      const d=minus(b,a),span=length(d);
+      return span>=1 && sides.some(s=>s.l>=1 && Math.abs(cross(s.u,d))<.05*span);
+    });
   }
   let best=base,errors=fits(base);
   const baseline=errors;
@@ -127,11 +140,21 @@ export function fitWallEvidence(original:P[],frames:PlanFrame[],width:number,hei
     const bounds=(p:P[])=>[Math.min(...p.map(v=>v.x)),Math.max(...p.map(v=>v.x)),
       Math.min(...p.map(v=>v.y)),Math.max(...p.map(v=>v.y))];
     const box=bounds(base);
-    if(bounds(points).some((v,i)=>Math.abs(v-box[i])>2))continue;
+    const [left,right,top,bottom]=box;
+    const [x0,x1,y0,y1]=bounds(points);
+    // Only expand a large floor beyond the normal two-metre envelope.
+    // Never remove a whole wing or accept an unbounded projection.
+    if(x0>left+2 || x1<right-2 || y0>top+2 || y1<bottom-2)continue;
+    if(points.some((p,i)=>{
+      const dx=Math.max(left-p.x,p.x-right),dy=Math.max(top-p.y,p.y-bottom);
+      if(Math.max(dx,dy)<=2)return false;
+      return dx>Math.max(2,(right-left)*.1) || dy>Math.max(2,(bottom-top)*.1) || !supportedCorner(points,i);
+    }))continue;
     consider(points,true);
   }
   // A row of independently measured frames gives a stronger line than
   // the raster boundary. Continue it only as far as the outer jambs.
+  const guided=best!==base;
   const ring=best;
   for(let i=0;i<ring.length;i++){
     const e=edge(best,i);
@@ -181,6 +204,13 @@ export function fitWallEvidence(original:P[],frames:PlanFrame[],width:number,hei
     candidate[i]=a;
     candidate[(i+1)%ring.length]=b;
     consider(candidate);
+  }
+  // Compare the finished outlines, after both have had their frame rows fitted.
+  // A lower sum of distances can hide the loss of several usable openings.
+  if(guided){
+    const local=fitWallEvidence(original,frames,width,height);
+    const close=(values:number[])=>values.filter(d=>d<=.1).length;
+    if(close(errors)<close(fits(local.map(metres))))return local;
   }
   return best===base ? original : best.map(p=>({x:p.x/width,y:p.y/height}));
 }

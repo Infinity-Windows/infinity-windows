@@ -11,7 +11,7 @@ import { UnitExplorer } from "./UnitExplorer";
 
 import { reviewPlan } from "./planReview";
 const skins = {};
-type Props = { cadPdf?:PDFDocumentProxy; projectId?: string; cadBusy?: boolean; pdf: PDFDocumentProxy; pins: PlanPin[]; units: ImportUnit[]; saved?: Record<string, ProjectOpening> };
+type Props = { onConflicts?: (warnings: Record<string,string>) => void; cadPdf?:PDFDocumentProxy; projectId?: string; cadBusy?: boolean; pdf: PDFDocumentProxy; pins: PlanPin[]; units: ImportUnit[]; saved?: Record<string, ProjectOpening> };
 // Deduplicate rerenders and StrictMode retries for the same document.
 const suggestions = new WeakMap<PDFDocumentProxy, Map<string, Promise<Record<string,unknown>>>>();
 type Task=ReturnType<typeof placementRequests>[number] | ViewReview;
@@ -49,7 +49,7 @@ function review(pdf: PDFDocumentProxy, projectId: string, task:Task,cad?:PDFDocu
   return pending;
 }
 
-export function AutomaticMap({ cadPdf, pdf, pins, units, saved, projectId, cadBusy }: Props) {
+export function AutomaticMap({ onConflicts, cadPdf, pdf, pins, units, saved, projectId, cadBusy }: Props) {
   const [planReview,setReview]=useState<{pdf:PDFDocumentProxy;job:string;guides:Map<number,unknown[]>}>();
   const [notes,setNotes] = useState<Record<string,Record<string,unknown>>>({});
   const [pickedId, setPickedId] = useState<string>();
@@ -116,6 +116,17 @@ export function AutomaticMap({ cadPdf, pdf, pins, units, saved, projectId, cadBu
   }, [state, enabled, cadBusy, pdf, projectId,cadPdf]);
   const model = useMemo(()=>state?.geometry && state.model && state.tasks && Object.keys(notes).length
     ? reviewPlacements(state.geometry,state.model,state.tasks,notes) : state?.model,[state,notes]);
+  // Retain only explicit contradictions, never failed or uncertain reviews.
+  useEffect(() => {
+    if (state?.pdf !== pdf) return;
+    const warnings: Record<string,string> = {};
+    for (const task of state.tasks ?? []) {
+      const note = notes[task.key];
+      if (note?.status === "conflict")
+        warnings[task.key] = String(note.reason || "Check the plan against the supplier drawing.").slice(0, 500);
+    }
+    onConflicts?.(warnings);
+  }, [notes, state, pdf, onConflicts]);
   if (state?.pdf !== pdf) return <p role="status">Tracing walls and checking elevations…</p>;
   if (!model?.floors.length) return <p role="status">No outline found. Check the plan marks and scale.</p>;
   const conflicts=state.tasks?.filter(t=>notes[t.key]?.status==="conflict")??[];

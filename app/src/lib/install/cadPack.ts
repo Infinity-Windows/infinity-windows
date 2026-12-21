@@ -1,16 +1,56 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { CadUnitDraft } from "./cadUnitPreview";
+import { matchOption, UNIT_MATERIALS, unitConfigurations } from "./unitVocabulary";
 import { readDrafts } from "./readCad";
 import { cleanSheet } from "../../../../supabase/functions/_shared/cadReviewPrompt.mts";
 
 type Source = { name:string; url:string; pdf:PDFDocumentProxy };
 type Discover = (pdf:PDFDocumentProxy,sheet:number)=>Promise<Record<string,unknown>|null>;
 
+// Numbered drawings can have vector lettering that PDF text extraction misses.
+// Reserve one batch for known products even when discovery used its entire allowance.
+export const DETAIL_BATCH = 12;
+export function detailSheets(rows: readonly CadUnitDraft[], remaining: number) {
+  const groups = new Map<number, CadUnitDraft[]>();
+  for (const row of rows) {
+    if (row.discovered || !row.itemNumber || !row.kind || !row.widthMm || !row.heightMm ||
+        (row.configuration && row.material)) continue;
+    if (rows.some(other => other !== row && other.sheet === row.sheet &&
+        other.itemNumber?.toUpperCase() === row.itemNumber!.toUpperCase())) continue;
+    if (!groups.has(row.sheet) && groups.size >= remaining) continue;
+    const group = groups.get(row.sheet) ?? [];
+    group.push(row);
+    groups.set(row.sheet, group);
+  }
+  return [...groups.values()];
+}
+
+export function sheetDetails(rows: readonly CadUnitDraft[], answer: Record<string, unknown>) {
+  const products = cleanSheet(answer).rows;
+  const patches: Record<string, Partial<CadUnitDraft>> = {};
+  for (const row of rows) {
+    const number = row.itemNumber?.toUpperCase();
+    const product = products.find(p => p.itemNumber === number);
+    if (!product || product.kind !== row.kind || product.heightMm !== row.heightMm ||
+        rows.some(other => other !== row && other.itemNumber?.toUpperCase() === number)) continue;
+    // A verified curved drawing can label developed length instead of chord.
+    // Only the descriptive fields below may transfer. Keep the frame width.
+    const arc = row.arc;
+    if (product.widthMm !== row.widthMm &&
+        !(arc && row.widthMm === arc.chordMm && product.widthMm === arc.arcMm)) continue;
+    patches[row.key] = {
+      ...(!row.configuration && product.configuration ? { configuration: matchOption(unitConfigurations(row.kind), product.configuration) } : {}),
+      ...(!row.material && product.material ? { material: matchOption(UNIT_MATERIALS, product.material) } : {}),
+    };
+  }
+  return patches;
+}
+
 // Keep originals intact, including signed PDFs. Only the preview page index is shared.
 export async function readCadPack(sources:Source[], discover:Discover, cancelled:()=>boolean) {
   const pages: { source:Source; local:number }[] = [];
   const drafts:CadUnitDraft[] = [], failed:number[] = [], warnings:string[] = [];
-  let remaining=12;
+  let remaining=DETAIL_BATCH;
   for (const [index,source] of sources.entries()) {
     const offset=pages.length;
     for(let local=1;local<=source.pdf.numPages;local++) pages.push({source,local});
@@ -63,5 +103,5 @@ export async function readCadPack(sources:Source[], discover:Discover, cancelled
       return Reflect.get(target,prop,target);
     }
   });
-  return {pdf,sourceUrl,drafts,failed,warnings};
+  return {pdf,sourceUrl,drafts,failed,warnings,detailLimit:remaining + DETAIL_BATCH};
 }

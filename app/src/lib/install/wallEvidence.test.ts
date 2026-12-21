@@ -65,3 +65,25 @@ it("rejects invalid or unsupported perimeters and accepts supported changes",()=
   expect(fit(guide)[1].x).toBeCloseTo(.87,8);
   expect(fit(guide)[1].y).toBeCloseTo(.13,8);
 });
+
+it("requires wall strokes at both corners of a large extension", () => {
+  const row = frames.map(f => ({ ...f, y: .11 }));
+  const left = frames.map(f => ({ ...f, x: .1, y: f.x, angle: Math.PI / 2 }));
+  const guide = [[.1,.11],[.96,.11],[.96,.9],[.1,.9]];
+  const line = (y:number) => ({ x1:.87, x2:.96, y1:y, y2:y, width:1, color:"#111111", fill:false });
+  const fit = (lines: ReturnType<typeof line>[]) =>
+    fitWallEvidence(ring,[...row,...left],40,30,[guide],lines);
+  expect(fit([])[1].x).toBe(.9);
+  expect(fit([line(.11)])[1].x).toBe(.9);
+  expect(fit([line(.11),line(.9)])[1].x).toBeCloseTo(.96);
+});
+
+it("does not trade a fitted wall for a lower average error", () => {
+  const top = frames.map(f => ({ ...f, y: .13 }));
+  const right = [{ ...frames[0], x: .9, y: .25, angle: Math.PI/2 }];
+  const bottom = frames.slice(1).map(f => ({...f, y:.9}));
+  // Moving the top helps three windows but the angled return loses a good fit.
+  const guide = [[.1,.13],[.88,.13],[.9,.9],[.1,.9]];
+  const local = fitWallEvidence(ring,[...top,...right,...bottom],10,10);
+  expect(fitWallEvidence(ring,[...top,...right,...bottom],10,10,[guide])).toEqual(local);
+});

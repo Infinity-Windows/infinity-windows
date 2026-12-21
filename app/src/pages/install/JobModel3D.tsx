@@ -1,11 +1,13 @@
 import { drawingName } from "./drawingName";
+import { possibleSameOpening } from "../../lib/install/markHint";
+import type { ProjectMarkSpec } from "../../lib/install/specs";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SquareDashed } from "lucide-react";
 import { UnitTile } from "../../components/install/UnitTile";
 import { fitviewCalibration, mergeFitviewWrite, DEFAULT_WALL_HEIGHT_M } from "../../lib/fitview/adapter";
-import { currentMeasurement } from "../../lib/install/placementTolerance";
+import { currentMeasurement, withinPlacementLimit } from "../../lib/install/placementTolerance";
 import { downloadPlanset, listOpenings, listPlanOutlines, listPlansets, savePlanOutline, updateOpening, uploadPlanset } from "../../lib/install/api";
 import { formatInchesMm, MM_PER_INCH } from "../../lib/install/dimensionEntry";
 import { type FaceDir } from "../../lib/install/elevationRead";
@@ -20,7 +22,7 @@ import { drawSharpCrop } from "./drawingCrop";
 import { refineWithElevations, type RefineReport } from "./refineWithElevations";
 import "../../components/install/unitTile.css";
 
-import { floorsOf, read, markOf, heightOf, standsOnFloor, onSheet, SILL, type Placed, type Skins } from "./UnitModel";
+import { floorsOf, read, sillEvidence, heightOf, standsOnFloor, onSheet, SILL, type Placed, type Skins } from "./UnitModel";
 import { UnitExplorer } from "./UnitExplorer";
 
 /** Elevations already drawn, kept through the remount a rebuild causes. */
@@ -85,7 +87,8 @@ const watchRuns = (wake: () => void) => { watchers.add(wake); return () => { wat
  * nothing here measures the model against the building, and nothing has been
  * checked by a person (Matt, 2026-12-01: "way too overconfident").
  */
-export function JobModelPanel({ projectId, outlines, openings, canEdit, initialFocus }: {
+export function JobModelPanel({ projectId, outlines, openings, specs = [], canEdit, initialFocus }: {
+  specs?: readonly ProjectMarkSpec[];
   projectId: string;
   outlines: readonly PlanOutline[];
   openings: readonly ProjectOpening[];
@@ -112,6 +115,8 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
   ]);
 
   const onModel = (opening: ProjectOpening) => floors.some(({ outline }) => onSheet(opening, outline));
+  const conflicts = openings.filter(o => onModel(o) && o.unit_details?.drawingSource?.conflict &&
+    o.planset_id === o.unit_details.drawingSource.plansetId);
   const unplaced = openings.filter(opening => !onModel(opening));
   const picked = openings.find(opening => opening.id === pickedId && onModel(opening));
   const placing = openings.find(opening => opening.id === placingId);
@@ -179,9 +184,10 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
   const storeys = outlines.length > 0 && outlines.every(outline => fitviewCalibration(outline.features).wallHeightM);
   const inWall = openings.filter(opening => onModel(opening) && !standsOnFloor(opening));
   const sillRead = inWall.filter(opening => {
-    const outline = outlines.find(row => row.page_number === opening.page_number);
-    return outline && (currentMeasurement(opening,read(outline).measured)?.projection != null ||
-      read(outline).sillById?.[opening.id] != null || read(outline).sillsM?.[markOf(opening)] != null);
+    const outline = outlines.find(row => onSheet(opening, row));
+    if (!outline) return false;
+    const { fitted, projection } = sillEvidence(opening, outline);
+    return projection ? withinPlacementLimit(projection.edgeMm) : fitted != null;
   }).length;
   const checked = openings.flatMap(o=>{
     const floor=outlines.find(row=>onSheet(o,row));
@@ -211,7 +217,7 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
       : alongRead
       ? `${alongRead} of ${placedCount} measured off the elevations: each is the pair of jambs its own width apart, drawn at its mark. The rest sit at their plan marks.`
       : "At their plan marks until the elevations are measured."],
-    [sillRead ? "read" : "assumed", "Sill heights", sillRead ? `${sillRead} of ${inWall.length} measured off the elevations. Other sills follow similar units when possible, otherwise ${SILL} m.` : `${SILL} m each until the elevations are measured.`],
+    [sillRead ? "read" : "assumed", "Sill heights", sillRead ? `${sillRead} of ${inWall.length} measured off the elevations. Other sills follow similar units when possible, otherwise ${SILL} m.` : `Similar units guide estimates when possible. Otherwise the default is ${SILL} m.`],
     [worn.length ? "read" : "none", "Elevations on the walls", worn.length
       ? `${worn.length} faces wear their elevation (${worn.map(face => face.name).join(", ")}), slid onto the plan's corners at the drawing's own scale, with parapets at their stated heights.`
       : "Plain flat-topped walls until the elevations are measured."],
@@ -236,6 +242,13 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
   return (
     <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
       {floors.length > 0 && <div style={{ flex: "1 1 420px", minWidth: 0 }}>
+        {conflicts.length > 0 && <details className="card" style={{ padding: 12 }}>
+          <summary>Check drawing conflicts ({conflicts.length})</summary>
+          {conflicts.map(o => <p key={o.id}>
+            <button type="button" onClick={() => { setLevel(null); setPickedId(o.id); }}>{o.opening_code}</button>
+            {" "}{o.unit_details?.drawingSource?.conflict}
+          </p>)}
+        </details>}
         <UnitExplorer initialFocus={initialFocus} {...{ floors, openings, skins, pickedId, level, setLevel, setPickedId }} placing={Boolean(placing)} onPlace={place} />
         {placing && <div className="card" role="status" style={{ padding: 12, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <span><strong>{placing.opening_code}</strong>: tap a wall to set it there. For a unit inside the building, show one level and tap its floor.</span>
@@ -297,6 +310,7 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
           <h3 style={heading}>Not on the model ({unplaced.length})</h3>
           {unplaced.length ? <div className="unit-tiles">
             {unplaced.map(opening => {
+              const similar = possibleSameOpening(opening, openings, specs);
               const diagram = unitDefinitionDiagram(opening.unit_details ?? undefined, 100, 65);
               const chosen = placingId === opening.id;
               return <UnitTile key={opening.id} code={opening.opening_code}
@@ -306,6 +320,7 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
                 pick={{ "data-included": chosen, "aria-pressed": chosen, "aria-label": `Place unit ${opening.opening_code} on the model`,
                   disabled: !canEdit || !floors.length || Boolean(running), onClick: () => setPlacingId(chosen ? undefined : opening.id) }}>
                 <small>{opening.unit_details?.configuration || (opening.unit_details?.kind ? unitKindLabel(opening.unit_details.kind) : "Type unspecified")}{opening.unit_details?.placeholder ? " · placeholder" : ""}</small>
+                {similar && <small>Possibly the same as {similar}. Size and operation match. Check before placing.</small>}
               </UnitTile>;
             })}
           </div> : <small className="muted">Every unit has a place.</small>}

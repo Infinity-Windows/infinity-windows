@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { frameSize, productBlocks, supplierMarks } from "./supplierCad";
 import { cleanSheet } from "../../../../supabase/functions/_shared/cadReviewPrompt.mts";
 import { prominentFloor, elevationTitle } from "./markedPlanFloor";
-import { readCadPack } from "./cadPack";
+import { detailSheets, sheetDetails, readCadPack } from "./cadPack";
 import { matchPlanOpening } from "./matchCadPlanOpening";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
@@ -80,4 +80,54 @@ it("keeps the shared number prefix for unlabelled room cells and falls back on a
   const read=(rows:unknown[])=>readCadPack([{pdf,name:"rooms",url:"x"}],async()=>({rows}),()=>false);
   expect((await read([row,{...row,itemNumber:"A-8"}]))?.drafts.map(d=>d.itemNumber)).toEqual(["A-7","A-8"]);
   expect((await read([row]))?.drafts.map(d=>d.room)).toEqual(["Office","Kitchen"]);
+});
+
+it("separates a generic product type from operation and frame material", () => {
+  const named = product("8", .1);
+  const lines = ["Style: Thermal Break Aluminum Fixed Window", "Hardware: Steel", "Color: Bronze"];
+  const [first, second] = productBlocks(1, [...named, ...lines.map((text,i) => ({ text, x: .1, y: .26 + i*.02 })),
+    ...product("9", .5)]);
+  expect(first).toMatchObject({ configuration: "Fixed", material: "Aluminum" });
+  expect(second).toMatchObject({ configuration: "Fixed", material: "" });
+});
+
+it("shares a page review, honours the remaining allowance and only fills corroborated blanks", () => {
+  const [first, second] = rows;
+  const group = detailSheets([...rows, { ...first, sheet: 2 }], 1);
+  expect(group).toEqual([rows]);
+  expect(detailSheets(rows, 0)).toEqual([]);
+  const result = { itemNumber: "8", kind: "window", widthMm: 1050, heightMm: 1450,
+    material: "Thermal break aluminium", configuration: "Casement" };
+  const read = (...products: unknown[]) => sheetDetails(group[0], { rows: products });
+  expect(read(result)).toEqual({ [first.key]: { material: "Aluminum" } });
+  expect(read(result, result)).toEqual({});
+  expect(read({ ...result, itemNumber: "EXT-8" })).toEqual({});
+  expect(read({ ...result, widthMm: 1060 })).toEqual({});
+  expect(read({ ...result, kind: "door" })).toEqual({});
+  expect(sheetDetails([first, { ...second, itemNumber: "8" }], { rows: [result] })).toEqual({});
+  expect(sheetDetails([{ ...first, configuration: "", material: "Wood" }], { rows: [result] }))
+    .toEqual({ [first.key]: { configuration: "Casement" } });
+});
+
+it("accepts a verified arc length for metadata without replacing the chord", () => {
+  const arc = { radiusMm: 1000, innerMm: 920, sweep: Math.PI / 2, chordMm: 1414, arcMm: 1571 };
+  const item = { ...rows[0], configuration: "", arc, widthMm: arc.chordMm };
+  const answer = { itemNumber: item.itemNumber, kind: "window", heightMm: item.heightMm,
+    widthMm: arc.arcMm, configuration: "Curved fixed", material: "Wood" };
+  const read = (draft = item, widthMm = arc.arcMm) =>
+    sheetDetails([draft], {rows:[{...answer, widthMm}]});
+  expect(read()).toEqual({[item.key]: {configuration:"Curved fixed", material:"Wood"}});
+  expect(read({...item, widthMm: 1400})).toEqual({});
+  expect(read({...item, heightMm: 1000})).toEqual({});
+  expect(read(item, 1575)).toEqual({});
+  expect(sheetDetails([rows[0]], {rows:[answer]})).toEqual({});
+});
+
+it("keeps a batch available for numbered products after discovery and exposes extra sheets", async () => {
+  const pack = await readCadPack([{name:"scan",url:"a",pdf:fakePdf("a")}], async()=>null, ()=>false);
+  const many = Array.from({length:30}, (_,i) => ({...rows[0],sheet:i+1}));
+  const limit = pack!.detailLimit;
+  expect(limit).toBe(23);
+  expect(detailSheets(many,limit)).toHaveLength(limit);
+  expect(detailSheets(many,Infinity).slice(limit).flat().map(x=>x.sheet)).toEqual([24,25,26,27,28,29,30]);
 });

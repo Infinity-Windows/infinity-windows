@@ -8,6 +8,20 @@ export interface CadText {
   y: number;
 }
 
+// Only read frame material from an explicit field or product style in this
+// cell. Finish colours, hardware, glass and neighbouring items are unrelated.
+export function cadStyle(region: readonly CadText[]) {
+  const labels = region.map(t => t.text.trim());
+  const unique = (pattern: RegExp) => {
+    const values = new Set(labels.flatMap(text => text.match(pattern)?.[1]?.trim() || []));
+    return values.size === 1 ? [...values][0] : "";
+  };
+  const material = unique(/^(?:frame )?material\s*:\s*(.+)$/i) ||
+    unique(/^(?:style|system type|product type)\s*:\s*(?:thermal break )?(alumini?um[- ]clad wood|alumini?um|steel|vinyl|wood|fiberglass)\s+(?:fixed|casement|awning|sliding|folding|window|door)\b/i);
+  const configuration = unique(/^(?:configuration|operation)\s*:\s*(.+)$/i);
+  return { material: material.replace(/aluminium/i, "Aluminum"), configuration };
+}
+
 export interface CadUnitDraft {
   sourceName?: string;
   sourceSheet?: number;
@@ -175,9 +189,9 @@ export function cadSheetDrafts(sheet: number, items: readonly CadText[]): CadUni
       widthMm: simpleWindow ? overall.mm : null,
       heightMm: simpleWindow ? sideDimensions[0].mm : null,
       ...(simpleWindow ? { divisions: { acrossMm: [panelWidths[0].x < panelWidths[1].x ? panelWidths[0].mm : panelWidths[1].mm] } } : {}),
-      configuration: simpleWindow ? "Two fixed panels" : "",
+      ...cadStyle(region),
+      ...(simpleWindow ? { configuration: "Two fixed panels" } : {}),
       quantity: item?.quantity ?? null,
-      material: "",
       crop,
       dimensions: [...new Set(dimensions.map(item => item.mm))],
       ...(angles.length ? { angles } : {}),

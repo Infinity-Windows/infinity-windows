@@ -36,6 +36,7 @@ export type UnitDetails = {
   roughWidthIn?: number;
   /** Original drawing evidence. This is never a live pin or a user placement. */
   drawingSource?: {
+    conflict?: string;
     courtyard?: boolean;
     plansetId: string; sheet: number; x: number; y: number;
     arc?: import("./curvedFrame").ArcSpec;

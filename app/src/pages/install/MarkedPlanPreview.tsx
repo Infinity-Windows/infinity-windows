@@ -93,6 +93,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
   // Finish is the only place the import writes to the job. `added` remembers
   // which openings already became units so a retry after a dropped connection
   // picks up where it stopped instead of adding the first ones twice.
+  const [drawingConflicts, setDrawingConflicts] = useState<Record<string, string>>({});
   const [added, setAdded] = useState<Record<string, string>>({});
   // Openings whose unit was already on the job and has been filled in, by
   // that unit's id, and the differences the person ticked for the CAD to win.
@@ -124,6 +125,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     keptPlan.current = undefined;
     setAiAnswers({});
     setViewing(undefined);
+    setDrawingConflicts({});
     setAdded({});
     setFilled({});
     setCadWins([]);
@@ -520,7 +522,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
         const spot = spots.get(unit.key);
         const details = plansetId && spot ? { ...unit.details, drawingSource: {
           plansetId, sheet: spot.sheet, x: spot.x, y: spot.y, arc: unit.arc, divisions: unit.divisions,
-          courtyard: unit.courtyard,
+          courtyard: unit.courtyard, conflict: drawingConflicts[unit.key],
         } } : unit.details;
         const write = { id: receipt.id, editId: receipt.editId, projectId, create: true, code: receipt.code,
           details, previousCode: null, previousDetails: {}, reason: unit.reason };
@@ -650,7 +652,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
       {step==="match" && excluded.length>0 && <button type="button" onClick={()=>setExcluded([])}>Restore all held callouts</button>}
     </div>}
     {!finishing && result && step && step !== "cad" && modelUnits.length > 0 && <Suspense fallback={<p>Preparing model…</p>}>
-      <AutomaticMap cadPdf={cadPdf} projectId={projectId} cadBusy={cadBusy} key={result.source} pdf={result.pdf} pins={pins} units={modelUnits} saved={saved}/>
+      <AutomaticMap onConflicts={setDrawingConflicts} cadPdf={cadPdf} projectId={projectId} cadBusy={cadBusy} key={result.source} pdf={result.pdf} pins={pins} units={modelUnits} saved={saved}/>
     </Suspense>}
     {viewing && <DrawingCompare target={viewing} onClose={() => setViewing(undefined)}/>}
     <div className="ub-step-body" hidden={step !== "plan"}>

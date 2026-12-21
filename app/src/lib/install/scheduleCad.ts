@@ -1,5 +1,5 @@
 import { arcSpec } from "./curvedFrame";
-import type { CadText, CadUnitDraft } from "./cadUnitPreview";
+import { cadStyle, type CadText, type CadUnitDraft } from "./cadUnitPreview";
 import type { PlanSegment } from "./planOutline";
 
 // Stroke-font item cells in supplier plots. Recognise the slashed # and
@@ -94,8 +94,9 @@ export function scheduleDrafts(sheet:number, items:CadText[], lines:PlanSegment[
       return found.length===1?found[0]:null;
     };
     const widthMm=rough?actual(rough.width):null,heightMm=rough?actual(rough.height):null;
+    const body = region.filter(t => t.y < cell.y - .02);
     const door=region.some(t=>/door track|lock interior|handle \(black\)|folding door/i.test(t.text));
-    const fixed=region.some(t=>/^(F|Fixed)$|Window|Butt Glaze/i.test(t.text));
+    const fixed=body.some(t=>/^(F|Fixed)$|Window|Butt Glaze/i.test(t.text));
     const kind=door?"door":fixed?"window":"";
     const curved=region.some(t=>/^R\d{3,}/.test(t.text));
     const arc = curved ? arcSpec(region.map(t=>t.text)) : undefined;
@@ -106,9 +107,27 @@ export function scheduleDrafts(sheet:number, items:CadText[], lines:PlanSegment[
       .map(d=>parts.filter(p=>Math.abs(d.y-p.y)<.004).sort((a,b)=>a.x-b.x))
       .filter(chain=>chain.length>1 && drawnSpan && Math.abs(chain.reduce((s,t)=>s+t.mm,0)-drawnSpan)<=2);
     const acrossMm=chains.length===1?chains[0].slice(1).map((_,i)=>chains[0].slice(0,i+1).reduce((s,t)=>s+t.mm,0)):undefined;
+    const style = cadStyle(region);
+    // A designation in the footer can itself be F. Count only panel labels
+    // inside the drawing and require an agreeing chain for multi-panel units.
+    const fixedCount = body.filter(t => /^(F|Fixed)$/i.test(t.text)).length;
+    const operations = [
+      ["Casement", /casement glass window/i], ["Awning", /awning glass window/i],
+      ["Folding door", /folding door/i], ["Sliding door", /sliding door/i], ["French door", /french door/i],
+    ] as const;
+    const found = operations.filter(([, pattern]) => body.some(t => pattern.test(t.text)));
+    let configuration = style.configuration;
+    if (!configuration && found.length === 1) {
+      configuration = found[0][0] + (fixedCount ? " with fixed glazing" : "");
+    } else if (!configuration && !found.length && kind === "window" && fixedCount && !curved) {
+      if (fixedCount === 1 && widthMm && heightMm && dimensions.every(mm => mm === widthMm || mm === heightMm))
+        configuration = "Fixed";
+      if (fixedCount > 1 && acrossMm?.length === fixedCount - 1)
+        configuration = fixedCount === 2 ? "Two fixed panels" : fixedCount + " fixed panels";
+    }
     const room=region.find(t=>/^courtyard$/i.test(t.text))?.text;
     return [{sheet,label,room,key:sheet+":"+cell.x+":"+cell.y,kind,itemNumber:cell.itemNumber,numberedTable:true,
-      curved, arc, widthMm:curved ? arc?.chordMm ?? null : widthMm,heightMm,dimensions,quantity:null,material:"",configuration:"",
+      curved, arc, widthMm:curved ? arc?.chordMm ?? null : widthMm,heightMm,dimensions,quantity:null,material:style.material,configuration,
       ...(rough?{roughWidthIn:rough.width}:{}),...(acrossMm?{divisions:{acrossMm}}:{}),crop:{left,top,right,bottom}} as CadUnitDraft];
   });
 }

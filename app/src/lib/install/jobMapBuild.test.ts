@@ -4,7 +4,7 @@ vi.mock("./api", () => ({}));
 vi.mock("./pdf", () => ({}));
 vi.mock("./unitImportMap", () => ({}));
 
-import { planJobPins, placeUnitsOnMarks, unitMark } from "./jobMapBuild";
+import { mapGeometryPins, planJobPins, placeUnitsOnMarks, unitMark } from "./jobMapBuild";
 
 describe("placeUnitsOnMarks", () => {
   it("puts each unit on a mark of its kind on its own floor, and says which could not be placed", () => {
@@ -69,4 +69,12 @@ it("reserves original clone positions before assigning any remaining free marks"
   const manual = { ...row, planset_id: "plan", page_number: 3, pin_x: .23, pin_y: .4 };
   const resumed = planJobPins([manual, clone], "plan", [left, right]);
   expect(resumed.placements.map(({unit, at}) => [unit.id, at.x])).toEqual([["b", .82]]);
+});
+
+it("keeps unmatched marks on a partially matched sheet without making new units", () => {
+  const marks = ["A", "B", "A"].map((mark, i) => ({ mark, sheet: 1, floor: 1, x: .1 * i, y: .5 }));
+  const unit = { id: "saved", code: "A-1", floor: 1, mark: "A", source: marks[2] };
+  const { placements } = placeUnitsOnMarks([unit], marks);
+  expect(mapGeometryPins(placements, marks).map(p => p.key)).toEqual(["anchor-0", "anchor-1", "saved"]);
+  expect(placements).toHaveLength(1);
 });

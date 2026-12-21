@@ -20,12 +20,12 @@ const draftId = "local-preview";
 // Retain only the derived outlines and elevation linework for the current
 // PDF. CAD edits and job status changes don't require another PDF parse.
 const cache = new WeakMap<PDFDocumentProxy, Map<string, ReturnType<typeof trace>>>();
-export function drawingGeometry(pdf: PDFDocumentProxy, pins: readonly PlanPin[]) {
-  const key = JSON.stringify(pins.map(p => [p.sheet, p.x, p.y]));
+export function drawingGeometry(pdf: PDFDocumentProxy, pins: readonly PlanPin[], stage: "all" | "outline" = "all") {
+  const key = stage + JSON.stringify(pins.map(p => [p.sheet, p.x, p.y]));
   const entries = cache.get(pdf) ?? new Map<string, ReturnType<typeof trace>>();
   const existing = entries.get(key);
   if (existing) return existing;
-  const work = trace(pdf, pins);
+  const work = trace(pdf, pins, stage);
   entries.clear();
   entries.set(key, work);
   cache.set(pdf, entries);
@@ -33,7 +33,7 @@ export function drawingGeometry(pdf: PDFDocumentProxy, pins: readonly PlanPin[])
   return work;
 }
 
-async function trace(pdf: PDFDocumentProxy, pins: readonly PlanPin[]) {
+async function trace(pdf: PDFDocumentProxy, pins: readonly PlanPin[], stage: "all" | "outline") {
   const floors: { outline: PlanOutline; level: number }[] = [];
   const missing: number[] = [];
   const sheets = new Map<number, { lines: Parameters<typeof planFrames>[0]; width: number; height: number; scale: number; reading?: ReturnType<typeof findPlanOutlines>[number] }>();
@@ -58,7 +58,9 @@ async function trace(pdf: PDFDocumentProxy, pins: readonly PlanPin[]) {
       } });
     } catch { missing.push(sheet); }
   }
-  const views = await readDrawingViews(pdf);
+  const views: Awaited<ReturnType<typeof readDrawingViews>> = stage === "outline"
+    ? { views: [], named: [], lines: new Map(), failedSheets: [] }
+    : await readDrawingViews(pdf);
   return { floors: floors.sort((a,b) => a.level - b.level), views, missing, sheets };
 }
 
@@ -180,7 +182,7 @@ export function assembleModel(geometry: Awaited<ReturnType<typeof trace>>, pins:
       const guides=perimeterProposals?.get(sheet);
       const points = frames.length<3 && guides?.length===1
         ? pairedWallBox(trace.points,page.lines,width,height,guides[0])
-        : fitWallEvidence(trace.points,frames,width,height,guides);
+        : fitWallEvidence(trace.points,frames,width,height,guides,page.lines);
       if (points !== outline.points) outline = { ...outline, points,
         features: mergeFitviewWrite(outline.features, {
           longSideM: planLongSideMetres(points,page.height/page.width,page.width,page.scale),

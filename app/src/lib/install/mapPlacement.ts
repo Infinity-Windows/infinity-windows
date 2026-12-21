@@ -1,6 +1,13 @@
 export type MapUnit = { source?: { sheet: number; x: number; y: number }; id: string; code: string; mark: string; floor: number | string | null };
 export type MapCallout = { mark: string; floor: number | string | null; sheet: number; x: number; y: number };
 export type MapPlacement = { unit: MapUnit; at: MapCallout };
+// Match objects refer to the original callouts. Preserve every printed mark
+// once for tracing, even on partially matched sheets. Only matches get unit IDs.
+export function mapGeometryPins(matches: readonly MapPlacement[], callouts: readonly MapCallout[]) {
+  const ids = new Map(matches.map(({ at, unit }) => [at, unit.id]));
+  return callouts.map((at, i) => ({ ...at, key: ids.get(at) ?? "anchor-" + i }));
+}
+
 export type MapBuildReport = {
   stage?: "all" | "place" | "outline";
   fitted?: boolean;

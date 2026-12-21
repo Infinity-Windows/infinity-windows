@@ -59,6 +59,36 @@ export function peerSill(unit:ProjectOpening, outline:PlanOutline, openings:read
   return values[Math.floor(values.length/2)];
 }
 
+function storeyHeight(outline: PlanOutline, openings: readonly ProjectOpening[]) {
+  const height = heightOf(outline);
+  if (fitviewCalibration(outline.features).wallHeightM) return height;
+  // Allow tall frames to set a minimum for an otherwise assumed storey.
+  return openings.reduce((h, o) => onSheet(o, outline)
+    ? Math.max(h, (unitNominalSize(o).heightIn ?? 0) * INCH + .1) : h, height);
+}
+
+// A per-unit fit supersedes the legacy mark table, including missing clones.
+export function sillEvidence(unit: ProjectOpening, outline: PlanOutline) {
+  const fit = read(outline);
+  const projection = unit.unit_details?.previewProjection ??
+    (!fit.inside?.includes(unit.id) ? currentMeasurement(unit, fit.measured)?.projection : undefined);
+  const fitted = fit.sillById ? fit.sillById[unit.id] : fit.sillsM?.[markOf(unit)];
+  return { projection, fitted };
+}
+
+// Use the same evidence and clearance for the mesh and selected unit.
+export function sillPlacement(unit: ProjectOpening, outline: PlanOutline, openings: readonly ProjectOpening[],
+  storey = storeyHeight(outline, openings)) {
+  const { projection, fitted } = sillEvidence(unit, outline);
+  const floor = standsOnFloor(unit);
+  const peer = !projection && fitted == null && !floor ? peerSill(unit, outline, openings) : undefined;
+  const requested = projection ? projection.sillIn * INCH : fitted ?? (floor ? 0 : peer ?? SILL);
+  const height = Math.min(storey - .1, Math.max(.3, (unitNominalSize(unit).heightIn ?? 48) * INCH));
+  const sill = Math.max(0, Math.min(requested, storey - height - .1));
+  const source = projection ? "projection" : fitted != null ? "fitted" : floor ? "floor" : peer != null ? "peer" : "assumed";
+  return { height, sill, source, projection, clipped: Math.abs(requested - sill) > .0005 };
+}
+
 /** Which storey each outlined sheet is: the floor its units say, else sheet order. */
 export function floorsOf(outlines: readonly PlanOutline[], openings: readonly ProjectOpening[]): Floor[] {
   return outlines.map(outline => {
@@ -134,13 +164,7 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
     const cx = (box.maxX + box.minX) / 2, cz = (box.maxY + box.minY) * aspect / 2;
     const place = (point: { x: number; y: number }, sheetAspect: number) =>
       new THREE.Vector2((point.x - cx) * scale, (point.y * sheetAspect - cz) * scale);
-    const heights = floors.map(({ outline }) => {
-      const height = heightOf(outline);
-      if (fitviewCalibration(outline.features).wallHeightM) return height;
-      // Allow tall frames to set a minimum for an otherwise assumed storey.
-      return openings.reduce((h, o) => onSheet(o, outline)
-        ? Math.max(h, (unitNominalSize(o).heightIn ?? 0) * INCH + .1) : h, height);
-    });
+    const heights = floors.map(({ outline }) => storeyHeight(outline, openings));
     const total = heights.reduce((sum, height) => sum + height, 0);
     const faces = read(base).faces ?? {};
 
@@ -210,7 +234,6 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
       const group = new THREE.Group();
       scene.add(group);
       groups.current.push(group);
-      const sills = read(outline).sillsM ?? {};
       const inside = new Set(read(outline).inside ?? []);
       const court = currentCourtyard(read(outline).courtyard,openings.filter(o=>onSheet(o,outline)),[...inside]);
       const drawnAt = read(outline).along ?? {};
@@ -354,8 +377,7 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         // Of the wall's two faces, the unit shows on the one facing out.
         let out = new THREE.Vector2(along.y, -along.x);
         if (within(at.x + out.x * .3, at.y + out.y * .3) && (!free || frame)) out = out.negate();
-        const height = Math.min(storey - .1, Math.max(.3, (unitNominalSize(opening).heightIn ?? 48) * INCH));
-        const sill = Math.max(0, Math.min((opening.unit_details?.previewProjection ? opening.unit_details.previewProjection.sillIn*INCH : undefined) ?? (read(outline).sillById ? read(outline).sillById?.[opening.id] : sills[markOf(opening)]) ?? (standsOnFloor(opening) ? 0 : peerSill(opening,outline,openings) ?? SILL), storey - height - .1));
+        const { height, sill } = sillPlacement(opening, outline, openings, storey);
         // The drawing is the view from outside. Where the wall runs right to
         // left for someone standing outside it, the shape is turned over.
         if (frame && !frame.arc && !frame.suggested && !lean && !inside.has(opening.id) &&

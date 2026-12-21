@@ -1,4 +1,4 @@
-import type { CadText, CadUnitDraft } from "./cadUnitPreview";
+import { cadStyle, type CadText, type CadUnitDraft } from "./cadUnitPreview";
 
 // Read explicit frame measurements only. A bare number needs a unit cue.
 function measurement(text: string) {
@@ -39,13 +39,16 @@ export function productBlocks(sheet:number, items:CadText[]): CadUnitDraft[] {
     const system = value(/^(?:system type|product type|unit type)\s*:\s*/i) || value(/^type\s*:\s*/i);
     const kind = /\b(window|fixed light|casement)\b/i.test(system) ? "window" :
       /\b(door|lift\s*(?:&|and)\s*slide)\b/i.test(system) ? "door" : "";
+    const style = cadStyle(block);
+    const operation = value(/^type\s*:\s*/i);
     const qty = Number(value(/^(?:qty|quantity)\s*:\s*/i));
     const rough = frameSize(value(/^rough opening\s*:\s*/i),imperial);
     return [{
       key:"product-"+sheet+"-"+index, sheet, label:"#"+head.number, itemNumber:head.number, numberedTable:true,
       kind, quantity:Number.isInteger(qty)&&qty>0&&qty<1000?qty:null,
-      configuration:value(/^(?:configuration|operation)\s*:\s*/i)||system,
-      material:value(/^material\s*:\s*/i),
+      configuration:value(/^(?:configuration|operation)\s*:\s*/i) || (operation && operation !== system ? operation :
+        /^(?:window|door)$/i.test(system) ? "" : system),
+      material:style.material || value(/^(?:frame )?material\s*:\s*/i),
       widthMm:size?Math.round(size.width):null, heightMm:size?Math.round(size.height):null,
       roughWidthIn:rough?rough.width/25.4:undefined,
       dimensions:[], crop:{left:0,right:1,top:Math.max(0,head.y-.025),bottom:Math.min(1,bottom-.006)}

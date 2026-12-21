@@ -56,6 +56,21 @@ describe("numbered drawing imports", () => {
   });
 });
 
+it("reads panel evidence inside one schedule cell without borrowing footer or finish text", () => {
+  const segment = (x: number, y: number, dy = 0) => ({
+    x1:x, y1:y, x2:x-.001, y2:y+dy, fill:false, width:1, color:"#000",
+  });
+  const cell = [segment(.173,.384,.005),segment(.174,.384,.005),segment(.175,.386),segment(.175,.387),segment(.175,.389)];
+  const read = (...labels: string[]) => scheduleDrafts(1,
+    ["Strata Windows & Doors", "Rough Opening", "36 x 24", "901(35", "596(23", "Color: Aluminum",
+      ...labels].map((text,i) => ({text,x:.25,y:text==="F" ? .37 : .1+i*.01})), cell, 1)[0];
+  expect(read("F")).toMatchObject({ configuration: "", material: "" });
+  expect(read("Fixed")).toMatchObject({ configuration: "Fixed", material: "" });
+  expect(read("Awning Glass Window", "Frame material: Vinyl"))
+    .toMatchObject({ configuration: "Awning", material: "Vinyl" });
+  expect(read("Casement Glass Window","Awning Glass Window").configuration).toBe("");
+});
+
 describe("placement evidence", () => {
   const stroke = (x1:number,y1:number,x2:number,y2:number,color="#000000",width=.86) =>
     ({x1,y1,x2,y2,color,width,fill:false});

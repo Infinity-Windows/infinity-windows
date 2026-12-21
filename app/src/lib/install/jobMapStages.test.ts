@@ -2,6 +2,9 @@ import { beforeEach,expect,it,vi } from "vitest";
 import { buildJobMap } from "./jobMapBuild";
 
 const calls=vi.hoisted(()=>({
+  geometry:vi.fn(async (_pdf: unknown, _pins: unknown, stage: string) => ({
+    views: { named: stage === "outline" ? [] : [{}], views: [] },
+  })),
   pin:vi.fn(),outline:vi.fn(),assemble:vi.fn(),review:vi.fn(),saved:vi.fn(),destroy:vi.fn(),
 }));
 vi.mock("./api",()=>({
@@ -20,7 +23,7 @@ vi.mock("./pdf",()=>({
 }));
 vi.mock("./unitImportMap",()=>({pinImportedUnit:calls.pin,outlineImportSheets:calls.outline}));
 vi.mock("../../pages/install/automaticModel",()=>({
-  drawingGeometry:async()=>({views:{named:[{}],views:[]}}),assembleModel:calls.assemble,
+  drawingGeometry:calls.geometry,assembleModel:calls.assemble,
 }));
 vi.mock("../../pages/install/planReview",()=>({reviewPlan:calls.review}));
 beforeEach(()=>{
@@ -42,8 +45,11 @@ it("reads legacy dimensions for walls without writing pins or fitting elevations
   expect(calls.pin).not.toHaveBeenCalled();
   expect(calls.assemble).toHaveBeenCalledTimes(1);
   const [geometry,pins,units]=calls.assemble.mock.calls[0];
+  expect(calls.geometry).toHaveBeenCalledExactlyOnceWith(expect.anything(), pins, "outline");
   expect(geometry.views.named).toEqual([]);
-  expect(pins.map((p:{key:string})=>p.key)).toEqual(["legacy","prior"]);
+  expect(pins.map((p:{key:string})=>p.key)).toEqual(["legacy","anchor-1","prior"]);
+  expect(pins[1]).toMatchObject({ x: .2, y: .4 }); // Printed mark, never the moved pin.
+  expect(units.map((u:{key:string})=>u.key)).toEqual(["legacy","prior"]);
   expect(units[0].details.width).toBe(42);
 });
 it("keeps existing traces and skips paid review when no floor needs walls",async()=>{

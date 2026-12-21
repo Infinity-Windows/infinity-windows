@@ -29,7 +29,7 @@ import { JobUnitBuilderForm } from "./JobUnitBuilderForm";
 import { JobScopes } from "../../components/work/JobScopes";
 import { UnitFlagMark } from "../../components/work/UnitFlag";
 import { useFlaggedUnits } from "../../lib/jobScopes";
-import { readCadPack } from "../../lib/install/cadPack";
+import { DETAIL_BATCH, readCadPack, detailSheets, sheetDetails } from "../../lib/install/cadPack";
 import { cadDraftName, type CadUnitDraft } from "../../lib/install/cadUnitPreview";
 import { loadPdfTask } from "../../lib/install/pdf";
 import { clearImportDraft, continuesDraft, fileStamp, loadImportDraft, saveImportDraft } from "../../lib/install/importDraft";
@@ -110,10 +110,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const materialOptions = optionsWith(UNIT_MATERIALS, ...rows.map(row => row.unit_details?.material), ...draftsNow.map(row => row.material));
   const configurationOptions = (kind: CadUnitDraft["kind"]) => optionsWith(unitConfigurations(kind),
     ...draftsNow.filter(row => !kind || row.kind === kind).map(row => row.configuration));
-  // What the AI can still add to a drawing: more than "needs review", which
-  // is only type and size. The text reader never finds a material or a
-  // quantity, so a drawing it read cleanly was skipped and came out with
-  // neither (Matt, 2026-11-20: "I seem to be missing the material").
+  // A single drawing can still be reviewed manually after a sheet pass.
   const canReadMore = (row: CadUnitDraft) => !row.kind || !row.widthMm || !row.heightMm || !row.material || !row.configuration || row.quantity == null;
 
   // Ask the AI to read what is printed on a drawing the text reader could
@@ -129,7 +126,12 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   // Drawings the AI has answered for, in this sitting or a saved one. A
   // drawing it could not fully read is not sent again on every reload.
   const aiRead = useRef(new Set<string>());
-  const readDrawings = async (targets: readonly CadUnitDraft[]) => {
+  const pendingSheets = (groups: CadUnitDraft[][]) => groups.map(group => group.filter(row => {
+    const current = { ...row, ...edits[row.key] };
+    return !aiRead.current.has(row.key) && !needsReview(row) && (!current.material || !current.configuration);
+  })).filter(group => group.length);
+  const readDrawings = async (individual: readonly CadUnitDraft[], sheets: CadUnitDraft[][] = []) => {
+    const targets = [...individual, ...sheets.map(rows => rows[0])];
     if (!loaded || reading || !targets.length) return;
     stopReading.current = false;
     setReading({ working: [], queued: targets.map(target => target.key), done: 0, total: targets.length });
@@ -137,34 +139,50 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
       setReading(now => now && { ...now, working: [...now.working, target.key], queued: now.queued.filter(key => key !== target.key) });
       let note: string;
       try {
-        const data = await askCadAi({ task: "definition", projectId, label: target.label, sheet: target.sheet, dimensionsMm: target.dimensions,
-          expected: { materials: materialOptions, configurations: configurationOptions("") },
-          drawing: await aiCrop(loaded.pdf, target.sheet, target.crop, 1800) }) as (Record<string, never> & {
-            panelWidthsMm?: number[]; panelHeightsMm?: number[]; cornerLegsMm?:number[];
-            error?: string; reason: string; kind: CadUnitDraft["kind"] | null; widthMm: number | null; heightMm: number | null;
-            configuration: string | null; material: string | null; quantity: number | null; itemNumber: string | null }) | null;
-        if (!data || data.error) note = data?.error ?? "AI reading is unavailable on this server. Fill the fields from the drawing.";
-        else {
+        const group = sheets.find(rows => rows[0] === target);
+        if (group) {
+          const answer = await askCadAi({ task: "sheet", projectId,
+            drawing: await aiCrop(loaded.pdf, target.sheet, {left:0,right:1,top:0,bottom:1}, 3200) });
+          if (!answer || answer.error) throw Error();
           if (autoRead.current !== loaded) return;
+          const patches = sheetDetails(group, answer);
           setEdits(current => {
-            const now = { ...target, ...current[target.key] };
-            const size = reviewSize(now, data);
-            if (size.note) return size.conflictingSize && !now.widthMm && !now.heightMm
-              ? { ...current, [target.key]: { ...current[target.key], conflictingSize:size.conflictingSize } } : current;
-            const panels = reviewPanels(now,data);
-            const patch: Partial<CadUnitDraft> = {
-              ...(panels.divisions ? { divisions: panels.divisions } : {}),
-              ...(!now.kind && data.kind ? { kind: data.kind } : {}),
-              ...size.patch,
-              ...(!now.configuration && data.configuration ? { configuration: matchOption(unitConfigurations(""), data.configuration) } : {}),
-              ...(!now.material && data.material ? { material: matchOption(UNIT_MATERIALS, data.material) } : {}),
-              ...(now.quantity == null && data.quantity ? { quantity: data.quantity } : {}),
-              ...(!now.itemNumber && data.itemNumber ? { itemNumber: data.itemNumber } : {}),
-            };
-            return { ...current, [target.key]: { ...current[target.key], ...patch } };
+            const next = { ...current };
+            for (const [key, patch] of Object.entries(patches)) next[key] = { ...patch, ...current[key] };
+            return next;
           });
-          note = [data.reason, reviewSize(target,data).note || reviewPanels(target,data).note].filter(Boolean).join(" ");
-          aiRead.current.add(target.key);
+          for (const row of group) aiRead.current.add(row.key);
+          note = "Sheet checked for material and configuration. Verify any blanks against the drawing.";
+        } else {
+          const data = await askCadAi({ task: "definition", projectId, label: target.label, sheet: target.sheet, dimensionsMm: target.dimensions,
+            expected: { materials: materialOptions, configurations: configurationOptions("") },
+            drawing: await aiCrop(loaded.pdf, target.sheet, target.crop, 1800) }) as (Record<string, never> & {
+              panelWidthsMm?: number[]; panelHeightsMm?: number[]; cornerLegsMm?:number[];
+              error?: string; reason: string; kind: CadUnitDraft["kind"] | null; widthMm: number | null; heightMm: number | null;
+              configuration: string | null; material: string | null; quantity: number | null; itemNumber: string | null }) | null;
+          if (!data || data.error) note = data?.error ?? "AI reading is unavailable on this server. Fill the fields from the drawing.";
+          else {
+            if (autoRead.current !== loaded) return;
+            setEdits(current => {
+              const now = { ...target, ...current[target.key] };
+              const size = reviewSize(now, data);
+              if (size.note) return size.conflictingSize && !now.widthMm && !now.heightMm
+                ? { ...current, [target.key]: { ...current[target.key], conflictingSize:size.conflictingSize } } : current;
+              const panels = reviewPanels(now,data);
+              const patch: Partial<CadUnitDraft> = {
+                ...(panels.divisions ? { divisions: panels.divisions } : {}),
+                ...(!now.kind && data.kind ? { kind: data.kind } : {}),
+                ...size.patch,
+                ...(!now.configuration && data.configuration ? { configuration: matchOption(unitConfigurations(""), data.configuration) } : {}),
+                ...(!now.material && data.material ? { material: matchOption(UNIT_MATERIALS, data.material) } : {}),
+                ...(now.quantity == null && data.quantity ? { quantity: data.quantity } : {}),
+                ...(!now.itemNumber && data.itemNumber ? { itemNumber: data.itemNumber } : {}),
+              };
+              return { ...current, [target.key]: { ...current[target.key], ...patch } };
+            });
+            note = [data.reason, reviewSize(target,data).note || reviewPanels(target,data).note].filter(Boolean).join(" ");
+            aiRead.current.add(target.key);
+          }
         }
       } catch {
         note = "AI reading could not be completed. Fill the fields from the drawing.";
@@ -175,21 +193,19 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
     }, () => stopReading.current || autoRead.current !== loaded);
     if (autoRead.current === loaded) setReading(undefined);
   };
-  // The AI pass is part of reading the file, not a button to find (Matt,
-  // 2026-11-20): as soon as the shop CAD is in, every drawing the text reader
-  // left without a type or size is read. Metadata-only checks stay optional. The ref makes it once per file, so
-  // editing a field or a dev re-render never starts it again.
+  // Use individual crops for unresolved sizes. Known, numbered products
+  // share a single style-table read per sheet within the pack budget.
   const autoRead = useRef<typeof loaded>(null);
   useEffect(() => {
     if (!loaded || autoRead.current === loaded) return;
     autoRead.current = loaded;
     // What an earlier read or a person already filled in stays: adding a second
     // file reads only the drawings that still lack something.
-    void readDrawings(loaded.drafts.filter(row => {
-      if (aiRead.current.has(row.key)) return false;
-      const current = { ...row, ...edits[row.key] };
-      return !current.kind || !current.widthMm || !current.heightMm;
-    }));
+    const unread = (row: CadUnitDraft) => !aiRead.current.has(row.key);
+    // Choose sheets before excluding restored answers. Reopening the same
+    // files must not restart the allowance at the next unread sheet.
+    const sheets = detailSheets(loaded.drafts, loaded.detailLimit);
+    void readDrawings(loaded.drafts.filter(row => unread(row) && needsReview(row)), pendingSheets(sheets));
     // readDrawings is recreated every render; this runs once per loaded file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
@@ -347,6 +363,8 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
     { title: "Ready to match", tone: "accent", rows: waitingDrafts.filter(row => !needsReview(row)) },
     { title: "Applied to a placeholder", tone: "ok", rows: openDrafts.filter(row => resolved.includes(row.key)) },
   ].filter(group => group.rows.length > 0);
+  const moreSheets = loaded && !reading
+    ? pendingSheets(detailSheets(loaded.drafts, Infinity).slice(loaded.detailLimit)).slice(0, DETAIL_BATCH) : [];
   const unclearDrafts = waitingDrafts.filter(needsReview).length;
   // What each stage has established so far, said under its name in the stepper
   // so the person can tell where the import stands without opening the stage.
@@ -563,6 +581,8 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                 <div className="ub-bar" aria-hidden="true"><span style={{ width: `${Math.max(4, reading.done / reading.total * 100)}%` }}/></div>
               </div> : unclearDrafts > 0 && ( <button type="button" disabled={!!form} onClick={() => void readDrawings(waitingDrafts.filter(needsReview))}>
                 <Sparkles size={16} aria-hidden="true"/>Read {unclearDrafts} unclear with AI</button>)}
+              {moreSheets.length > 0 && <button type="button" disabled={!!form} onClick={() => void readDrawings([], moreSheets)}>
+                Read missing details on {moreSheets.length} more {moreSheets.length === 1 ? "sheet" : "sheets"}</button>}
               {draftGroups.map(group => <div key={group.title}>
                 <h3>{group.title} <span className="ub-count" data-tone={group.tone}>{group.rows.length}</span>
                   {/* A CAD carries sheets that are not units (track details, notes).
