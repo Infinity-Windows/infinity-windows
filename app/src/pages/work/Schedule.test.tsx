@@ -191,8 +191,9 @@ it.each(["installer","foreman"])("shows only the request button for a %s without
   role = who;
   leave = [{...vacation, status:"approved", start_date:iso(-1), end_date:iso(-1)}];
   const el = await mount();
-  expect(el.querySelector(".time-off")?.textContent?.trim()).toBe("Request time off");
-  const button = (label: string) => Array.from(el.querySelectorAll<HTMLButtonElement>(".time-off button"))
+  expect(el.querySelector(".ws-top .time-off-actions")?.textContent?.trim()).toBe("Request time off");
+  expect(el.querySelector(".time-off-personal")).toBeNull();
+  const button = (label: string) => Array.from(el.querySelectorAll<HTMLButtonElement>(".ws-top button, .time-off button"))
     .find(item => item.textContent?.trim() === label);
   await act(async () => button("Request time off")!.click());
   expect(el.querySelector(".time-off-form")).toBeTruthy();

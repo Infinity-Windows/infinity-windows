@@ -53,6 +53,23 @@ async function fixtures(
   await page.route("**/rest/v1/time_shifts**", (r) => json(r, [], 0));
   return { requests, row };
 }
+test("the request action shares the Schedule title row on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await setupSupabaseFixtures(page, { role: "installer", uiDesign: "new" });
+  await hideWrongProjectBanner(page);
+  await page.goto("/my-schedule");
+  const header = page.locator(".schedule-heading");
+  const request = header.getByRole("button", { name: "Request time off" });
+  await expect(request).toBeVisible();
+  const title = await header.locator("strong").boundingBox();
+  const action = await request.boundingBox();
+  expect(action!.x).toBeGreaterThan(title!.x + title!.width);
+  expect(action!.x + action!.width).toBeLessThanOrEqual(320);
+  expect(Math.abs(title!.y + title!.height / 2 - action!.y - action!.height / 2)).toBeLessThan(2);
+  await request.click();
+  await expect(page.locator(".time-off-form")).toBeVisible();
+});
+
 test("installer reports sick today, requests a date range, without showing day counts on phone", async ({
   page,
 }) => {
@@ -136,7 +153,9 @@ test("shows current declines through their last date and dismisses only the sele
   const second = await cards.nth(1).boundingBox();
   const add = await page.getByRole("button", { name: "Request time off" }).boundingBox();
   expect(first!.x).toBeLessThan(second!.x);
-  expect(second!.x).toBeLessThan(add!.x);
+  expect(first!.y).toBeGreaterThanOrEqual(add!.y + add!.height);
+  expect(second!.y).toBe(first!.y);
+  expect(add!.x).toBeGreaterThan(first!.x);
   await cards.first().getByRole("button", { name: /Dismiss/ }).click();
   await expect(cards).toHaveCount(2);
   expect(requests[2].status).toBe("declined");

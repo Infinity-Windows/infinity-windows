@@ -165,22 +165,44 @@
 .time-off-requests .time-off-row p { margin: 3px 0 0; color: var(--muted); }
 .time-off.time-off-personal { margin-block: 4px; padding: 0; }
 .time-off-personal .time-off-form { margin-top: 0; }
-.time-off-personal .time-off-strip {
+.work-screen .ws-top.schedule-heading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  grid-column: 1 / -1;
 }
-.time-off-personal .time-off-actions {
-  grid-column: 2;
+.schedule-heading .ws-chip-row { justify-self: start; }
+.schedule-request {
+  grid-column: 3;
   grid-row: 1;
   justify-self: end;
 }
-.leave-list {
-  grid-area: 1 / 1;
-  min-width: 0;
+.schedule-request:empty { display: none; }
+.schedule-request button.button-like {
+  min-height: 48px;
+  font-size: 16px;
+  padding: 6px 10px;
+  white-space: nowrap;
 }
-.leave-list, .time-off-compact .time-off-strip {
+.personal-schedule-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 12px;
+}
+.personal-schedule-heading h1, .personal-schedule-heading p { margin: 0; }
+.personal-schedule-heading p { grid-column: 2 / -1; }
+.time-off-personal { grid-column: 1 / -1; }
+@media (max-width: 640px) {
+  .schedule-heading .ws-chip-row { grid-row: 2; grid-column: 1 / -1; }
+  .personal-schedule-heading h1 { font-size: 20px; }
+}
+@media (max-width: 380px) {
+  .schedule-request button.button-like { padding-inline: 6px; gap: 4px; }
+  .personal-schedule-heading .schedule-request svg { display: none; }
+}
+.leave-list {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -227,9 +249,6 @@
 .leave-decision { display: flex; margin-left: auto; }
 .time-off-notice .leave-confirm, .time-off-notice .leave-cancel:hover { color: var(--danger); }
 @media (max-width: 600px) {
-  .time-off-personal .time-off-strip { grid-template-columns: minmax(0, 1fr); }
-  .time-off-personal .time-off-actions { grid-column: 1; }
-  .leave-list { grid-area: auto; }
   .time-off-notice { width: 100%; gap: 4px 8px; }
   .time-off-notice > div:first-child { flex: 1 1 160px; }
 }

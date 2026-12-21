@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Check, CheckCircle2, CircleX, ChevronDown, Clock3, Plus, X } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -32,9 +33,11 @@ function wasDismissed(key: string) {
 export function TimeOffPanel({
   team = false,
   compact = false,
+  requestSlot,
 }: {
   team?: boolean;
   compact?: boolean;
+  requestSlot?: HTMLElement | null;
 }) {
   const { t, lang } = useLanguage();
   const [cancelId, setCancelId] = useState<string | null>(null);
@@ -200,58 +203,61 @@ export function TimeOffPanel({
       </section>
     );
   }
+  const action = canAct && !form && (compact || rows.data) ? (
+    <div className="time-off-actions">
+      <button type="button" className="button-like" onClick={openForm}>
+        <Plus size={17} aria-hidden />
+        {t(compact ? "timeOff.add" : "timeOff.submit")}
+      </button>
+    </div>
+  ) : null;
+  const requestButton = requestSlot && action ? createPortal(action, requestSlot) : action;
+  if (personal && !active.length && !form && !saved && !rows.error && !review.error) {
+    return requestButton;
+  }
   return (
     <section className={compact ? "time-off card time-off-compact" : "time-off time-off-personal"}>
       {compact && <h2><CalendarDays size={20} aria-hidden />{t("timeOff.title")}</h2>}
-      {!form && (compact || rows.data) && (
-        <div className="time-off-strip">
-          {canAct && (
-            <div className="time-off-actions">
-              <button className="button-like" onClick={openForm}>
-                <Plus size={17} aria-hidden />
-                {t(compact ? "timeOff.add" : "timeOff.submit")}
-              </button>
-            </div>
-          )}
-          {active.length > 0 && <div className="leave-list">
-            {active.map(r => {
-              const dates = dateRange(r);
-              const waiting = r.status === "pending";
-              const declined = r.status === "declined";
-              const StatusIcon = declined ? CircleX : waiting ? Clock3 : CheckCircle2;
-              return (
-                <article key={r.id} className="time-off-notice">
-                  <div>
-                    <strong>{dates}</strong>
-                    <span className="leave-kind"> · {t(`timeOff.kind.${r.kind}`)}</span>
-                    <span className={`leave-state is-${r.status}`}>
-                      <StatusIcon size={14} aria-hidden />
-                      {t(declined ? "timeOff.status.declined" : waiting ? "timeOff.status.pending" : "timeOff.approved")}
-                    </span>
+      {requestButton}
+      {!form && active.length > 0 && (
+        <div className="leave-list">
+          {active.map(r => {
+            const dates = dateRange(r);
+            const waiting = r.status === "pending";
+            const declined = r.status === "declined";
+            const StatusIcon = declined ? CircleX : waiting ? Clock3 : CheckCircle2;
+            return (
+              <article key={r.id} className="time-off-notice">
+                <div>
+                  <strong>{dates}</strong>
+                  <span className="leave-kind"> · {t(`timeOff.kind.${r.kind}`)}</span>
+                  <span className={`leave-state is-${r.status}`}>
+                    <StatusIcon size={14} aria-hidden />
+                    {t(declined ? "timeOff.status.declined" : waiting ? "timeOff.status.pending" : "timeOff.approved")}
+                  </span>
+                </div>
+                {canAct && (declined ? (
+                  <button className="leave-cancel" aria-label={t("timeOff.dismissFor", { dates })}
+                    onClick={() => dismiss(r)}>
+                    {t("timeOff.dismiss")}
+                  </button>
+                ) : cancelId === r.id ? (
+                  <div className="leave-decision">
+                    <button disabled={review.isPending} onClick={() => setCancelId(null)}>{t("timeOff.keep")}</button>
+                    <button disabled={review.isPending} className="leave-confirm"
+                      onClick={() => review.mutate({ id: r.id, status: "canceled" })}>
+                      {t("timeOff.confirmCancel")}
+                    </button>
                   </div>
-                  {canAct && (declined ? (
-                    <button className="leave-cancel" aria-label={t("timeOff.dismissFor", { dates })}
-                      onClick={() => dismiss(r)}>
-                      {t("timeOff.dismiss")}
-                    </button>
-                  ) : cancelId === r.id ? (
-                    <div className="leave-decision">
-                      <button disabled={review.isPending} onClick={() => setCancelId(null)}>{t("timeOff.keep")}</button>
-                      <button disabled={review.isPending} className="leave-confirm"
-                        onClick={() => review.mutate({ id: r.id, status: "canceled" })}>
-                        {t("timeOff.confirmCancel")}
-                      </button>
-                    </div>
-                  ) : (
-                    <button className="leave-cancel" aria-label={t("timeOff.cancelFor", { dates })}
-                      disabled={review.isPending} onClick={() => setCancelId(r.id)}>
-                      {t("timeOff.cancelShort")}
-                    </button>
-                  ))}
-                </article>
-              );
-            })}
-          </div>}
+                ) : (
+                  <button className="leave-cancel" aria-label={t("timeOff.cancelFor", { dates })}
+                    disabled={review.isPending} onClick={() => setCancelId(r.id)}>
+                    {t("timeOff.cancelShort")}
+                  </button>
+                ))}
+              </article>
+            );
+          })}
         </div>
       )}
       {rows.error && (
