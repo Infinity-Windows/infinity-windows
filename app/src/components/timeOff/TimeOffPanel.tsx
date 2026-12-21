@@ -1,11 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, ChevronDown, Plus, X } from "lucide-react";
+import { CalendarDays, Check, CheckCircle2, CircleX, ChevronDown, Clock3, Plus, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getMyProfile, getRealProfile } from "../../lib/install/api";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
 import { isSupervisorPlus } from "../../lib/install/types";
-import { useT } from "../../lib/i18n";
+import { useLanguage } from "../../lib/i18n";
 import {
   listTimeOff,
   requestTimeOff,
@@ -13,12 +13,21 @@ import {
 } from "../../lib/timeOff/api";
 import {
   localDay,
-  timeOffCounts,
   type TimeOffKind,
+  type TimeOffRequest,
 } from "../../lib/timeOff/model";
-import { rangeLengthDays, endOfMonthISO } from "../../lib/schedule/dates";
+import { rangeLengthDays } from "../../lib/schedule/dates";
 import { QueryError } from "../ui/States";
 import "./timeOff.css";
+
+function dismissalKey(r: TimeOffRequest) {
+  return `forge:leave-dismissed:${r.profile_id}:${r.id}:${r.reviewed_at ?? r.created_at}`;
+}
+
+function wasDismissed(key: string) {
+  try { return localStorage.getItem(key) === "1"; }
+  catch { return false; }
+}
 
 export function TimeOffPanel({
   team = false,
@@ -27,9 +36,27 @@ export function TimeOffPanel({
   team?: boolean;
   compact?: boolean;
 }) {
-  const t = useT();
+  const { t, lang } = useLanguage();
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(() => new Set<string>());
+  function dismiss(r: TimeOffRequest) {
+    const key = dismissalKey(r);
+    setDismissed(previous => new Set(previous).add(key));
+    try { localStorage.setItem(key, "1"); } catch { /* Session only when storage is unavailable. */ }
+  }
   const qc = useQueryClient();
-  const today = localDay();
+  const [today, setToday] = useState(localDay);
+  useEffect(() => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const updateDay = () => setToday(localDay());
+    const timer = window.setTimeout(updateDay, midnight.getTime() - Date.now() + 100);
+    window.addEventListener("focus", updateDay);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", updateDay);
+    };
+  }, [today]);
   const { effectiveRole } = useEffectiveRole();
   const real = useQuery({
     queryKey: ["myRealProfile"],
@@ -48,9 +75,6 @@ export function TimeOffPanel({
   const [kind, setKind] = useState<TimeOffKind>("vacation");
   const [start, setStart] = useState(today),
     [end, setEnd] = useState(today);
-  const [period, setPeriod] = useState("year");
-  const [month, setMonth] = useState(today.slice(0, 7));
-  const [year, setYear] = useState(today.slice(0, 4));
   const [saved, setSaved] = useState(false);
   const request = useRef<{ key: string; id: string } | null>(null);
   const refresh = () => {
@@ -86,28 +110,9 @@ export function TimeOffPanel({
       id: string;
       status: "approved" | "declined" | "canceled";
     }) => reviewTimeOff(id, status),
-    onSuccess: () => { setSaved(false); refresh(); },
+    onSuccess: () => { setCancelId(null); setSaved(false); refresh(); },
   });
-  const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : today.slice(0, 7);
-  const safeYear = /^\d{4}$/.test(year) ? year : today.slice(0, 4);
-  const from =
-    period === "month"
-      ? `${safeMonth}-01`
-      : period === "year"
-        ? `${safeYear}-01-01`
-        : undefined;
-  const to =
-    period === "month"
-      ? endOfMonthISO(`${safeMonth}-01`)
-      : period === "year"
-        ? `${safeYear}-12-31`
-        : undefined;
   const visible = rows.data ?? [];
-  const people = team
-    ? [...new Set(visible.map((r) => r.profile_id))]
-    : me.data
-      ? [me.data.id]
-      : [];
   const current = visible.filter(
     (r) =>
       r.status === "approved" && r.start_date <= today && r.end_date >= today,
@@ -117,57 +122,138 @@ export function TimeOffPanel({
     setKind("vacation");
     setStart(today);
     setEnd(today);
+    setCancelId(null);
     setForm(true);
     setSaved(false);
     save.reset();
   };
   const personal = !team && !compact;
-  const active = personal ? visible.filter(r => r.status === "pending" ||
-    (r.status === "approved" && r.end_date >= today))
-    .sort((a, b) => a.start_date.localeCompare(b.start_date)) : [];
-  const outstanding = active.some(r => r.status === "pending" || r.end_date > today);
-  const Panel = team ? "details" : "section";
-  return (
-    <Panel className={`time-off ${team ? "card time-off-team" : compact ? "card time-off-compact" : "time-off-personal"}`}>
-      {team && (
-        <summary className="time-off-toggle">
-          <CalendarDays size={18} aria-hidden />
-          {t("timeOff.teamTitle")}
-          <span className={`time-off-badge${pending.length ? " has-pending" : ""}`}>
-            {rows.error ? "!" : rows.data ? t("timeOff.pendingCount", { n: pending.length }) : "…"}
-          </span>
-          <ChevronDown size={18} aria-hidden />
-        </summary>
-      )}
-      {(team || compact) && <div className="time-off-heading">
-        <div>
-          {compact && <h2><CalendarDays size={20} aria-hidden />{t("timeOff.title")}</h2>}
-          <p className="muted">{t("timeOff.subtitle")}</p>
-        </div>
-      </div>}
-      {!team && canAct && !form && !outstanding && (compact || rows.data) && (
-        <div className="time-off-actions">
-          <button className="button-like" onClick={openForm}>
-            <Plus size={17} aria-hidden />
-            {t(compact ? "timeOff.add" : "timeOff.submit")}
-          </button>
-        </div>
-      )}
-      {personal && active.map(r => (
-        <article key={r.id} className={`time-off-row time-off-notice${r.status === "approved" && r.start_date <= today ? " time-off-away" : ""}`}>
-          <div>
-            <strong>{t(`timeOff.kind.${r.kind}`)}</strong>
-            <span className={`time-off-status is-${r.status}`}>
-              {t(r.status === "pending" ? "timeOff.status.pending" : "timeOff.approved")}
-            </span>
-            <div>{r.start_date}{r.start_date !== r.end_date && ` – ${r.end_date}`}</div>
+  const active = personal ? visible.filter(r => {
+    if (r.status === "pending") return true;
+    if (r.end_date < today) return false;
+    if (r.status === "approved") return true;
+    if (r.status !== "declined") return false;
+    const key = dismissalKey(r);
+    return !dismissed.has(key) && !wasDismissed(key);
+  }).sort((a, b) => a.start_date.localeCompare(b.start_date)) : [];
+  const overlap = form && start && end && end >= start && visible.some(r =>
+    (r.status === "pending" || r.status === "approved") && r.start_date <= end && r.end_date >= start);
+  function dateRange(r: { start_date: string; end_date: string }) {
+    const format = new Intl.DateTimeFormat(lang === "es" ? "es-US" : "en-US", {
+      month: "short", day: "numeric",
+      year: r.start_date.slice(0, 4) !== today.slice(0, 4) || r.end_date.slice(0, 4) !== today.slice(0, 4) ? "numeric" : undefined,
+    });
+    return format.formatRange(new Date(r.start_date + "T12:00:00"), new Date(r.end_date + "T12:00:00"));
+  }
+
+  if (team) {
+    if (!pending.length) {
+      return rows.error ? <QueryError error={rows.error} onRetry={() => void rows.refetch()} /> : null;
+    }
+    return (
+      <section className="time-off time-off-team">
+        <details>
+          <summary className="time-off-toggle">
+            <CalendarDays size={18} aria-hidden />
+            {t("timeOff.teamTitle")}
+            <span className="time-off-badge">{t("timeOff.pendingCount", { n: pending.length })}</span>
+            <ChevronDown size={17} aria-hidden />
+          </summary>
+          <div className="time-off-requests">
+            {pending.map((r) => (
+              <article key={r.id} className="time-off-row">
+                <div>
+                  <strong>
+                    {r.profiles?.display_name ?? t("timeOff.person")}
+                  </strong>
+                  <p>
+                    {t(`timeOff.kind.${r.kind}`)} · {dateRange(r)}
+                  </p>
+                </div>
+                {manager && (
+                  <div className="leave-review">
+                    <button
+                      className="leave-approve"
+                      disabled={review.isPending}
+                      onClick={() =>
+                        review.mutate({ id: r.id, status: "approved" })
+                      }
+                    >
+                      <Check size={15} aria-hidden />{t("timeOff.approve")}
+                    </button>
+                    <button
+                      disabled={review.isPending}
+                      onClick={() =>
+                        review.mutate({ id: r.id, status: "declined" })
+                      }
+                    >
+                      <X size={15} aria-hidden />{t("timeOff.decline")}
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
           </div>
-          {canAct && <button disabled={review.isPending}
-            onClick={() => review.mutate({ id: r.id, status: "canceled" })}>
-            {t("timeOff.cancel")}
-          </button>}
-        </article>
-      ))}
+        </details>
+        {rows.error && <QueryError error={rows.error} onRetry={() => void rows.refetch()} />}
+        {review.error && <QueryError error={review.error} />}
+      </section>
+    );
+  }
+  return (
+    <section className={compact ? "time-off card time-off-compact" : "time-off time-off-personal"}>
+      {compact && <h2><CalendarDays size={20} aria-hidden />{t("timeOff.title")}</h2>}
+      {!form && (compact || rows.data) && (
+        <div className="time-off-strip">
+          {canAct && (
+            <div className="time-off-actions">
+              <button className="button-like" onClick={openForm}>
+                <Plus size={17} aria-hidden />
+                {t(compact ? "timeOff.add" : "timeOff.submit")}
+              </button>
+            </div>
+          )}
+          {active.length > 0 && <div className="leave-list">
+            {active.map(r => {
+              const dates = dateRange(r);
+              const waiting = r.status === "pending";
+              const declined = r.status === "declined";
+              const StatusIcon = declined ? CircleX : waiting ? Clock3 : CheckCircle2;
+              return (
+                <article key={r.id} className="time-off-notice">
+                  <div>
+                    <strong>{dates}</strong>
+                    <span className="leave-kind"> · {t(`timeOff.kind.${r.kind}`)}</span>
+                    <span className={`leave-state is-${r.status}`}>
+                      <StatusIcon size={14} aria-hidden />
+                      {t(declined ? "timeOff.status.declined" : waiting ? "timeOff.status.pending" : "timeOff.approved")}
+                    </span>
+                  </div>
+                  {canAct && (declined ? (
+                    <button className="leave-cancel" aria-label={t("timeOff.dismissFor", { dates })}
+                      onClick={() => dismiss(r)}>
+                      {t("timeOff.dismiss")}
+                    </button>
+                  ) : cancelId === r.id ? (
+                    <div className="leave-decision">
+                      <button disabled={review.isPending} onClick={() => setCancelId(null)}>{t("timeOff.keep")}</button>
+                      <button disabled={review.isPending} className="leave-confirm"
+                        onClick={() => review.mutate({ id: r.id, status: "canceled" })}>
+                        {t("timeOff.confirmCancel")}
+                      </button>
+                    </div>
+                  ) : (
+                    <button className="leave-cancel" aria-label={t("timeOff.cancelFor", { dates })}
+                      disabled={review.isPending} onClick={() => setCancelId(r.id)}>
+                      {t("timeOff.cancelShort")}
+                    </button>
+                  ))}
+                </article>
+              );
+            })}
+          </div>}
+        </div>
+      )}
       {rows.error && (
         <QueryError error={rows.error} onRetry={() => void rows.refetch()} />
       )}
@@ -181,9 +267,6 @@ export function TimeOffPanel({
           {current.map((r) => (
             <p key={r.id}>
               <strong>
-                {team
-                  ? `${r.profiles?.display_name ?? t("timeOff.person")} · `
-                  : ""}
                 {t(`timeOff.kind.${r.kind}`)}
               </strong>{" "}
               · {r.start_date} – {r.end_date}
@@ -196,7 +279,7 @@ export function TimeOffPanel({
           className="time-off-form"
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate();
+            if (!overlap) save.mutate();
           }}
         >
           <div className="time-off-heading">
@@ -254,11 +337,12 @@ export function TimeOffPanel({
           <p>
             {t(kind === "sick" ? "timeOff.sickHelp" : "timeOff.approvalHelp")}
           </p>
+          {overlap && <p role="alert">{t("timeOff.overlap")}</p>}
           {save.error && <QueryError error={save.error} />}
           <button
             className="primary"
             disabled={
-              save.isPending ||
+              save.isPending || !!overlap ||
               !start ||
               !end ||
               end < start ||
@@ -275,147 +359,8 @@ export function TimeOffPanel({
           </button>
         </form>
       )}
-      {team && pending.length > 0 && (
-        <div className="time-off-requests">
-          <h3>{t("timeOff.pending")}</h3>
-          {pending.map((r) => (
-            <article key={r.id} className="time-off-row">
-              <div>
-                <strong>
-                  {r.profiles?.display_name ?? t("timeOff.person")}
-                </strong>
-                <p>
-                  {t(`timeOff.kind.${r.kind}`)} · {r.start_date} – {r.end_date}
-                </p>
-              </div>
-              {manager && (
-                <div className="time-off-actions">
-                  <button
-                    className="primary"
-                    disabled={review.isPending}
-                    onClick={() =>
-                      review.mutate({ id: r.id, status: "approved" })
-                    }
-                  >
-                    {t("timeOff.approve")}
-                  </button>
-                  <button
-                    disabled={review.isPending}
-                    onClick={() =>
-                      review.mutate({ id: r.id, status: "declined" })
-                    }
-                  >
-                    {t("timeOff.decline")}
-                  </button>
-                </div>
-              )}
-            </article>
-          ))}
-        </div>
-      )}
       {review.error && <QueryError error={review.error} />}
-      {team && (
-        <details className="time-off-details">
-          <summary>{t("timeOff.details")}</summary>
-          <div className="time-off-filters">
-            <label>
-              {t("timeOff.counts")}
-              <select
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-              >
-                <option value="month">{t("timeOff.month")}</option>
-                <option value="year">{t("timeOff.year")}</option>
-                <option value="all">{t("timeOff.all")}</option>
-              </select>
-            </label>
-            {period === "month" && (
-              <label>
-                {t("timeOff.month")}
-                <input
-                  type="month"
-                  value={month}
-                  onChange={(e) => setMonth(e.target.value)}
-                />
-              </label>
-            )}
-            {period === "year" && (
-              <label>
-                {t("timeOff.year")}
-                <input
-                  type="number"
-                  min="2020"
-                  max="2100"
-                  value={year}
-                  onChange={(e) => setYear(e.target.value)}
-                />
-              </label>
-            )}
-          </div>
-          <p className="muted">{t("timeOff.countHelp")}</p>
-          {people.map((id) => {
-            const own = visible.filter((r) => r.profile_id === id);
-            const count = timeOffCounts(own, today, from, to);
-            return (
-              <div key={id} className="time-off-person">
-                {team && (
-                  <h3>
-                    {own[0]?.profiles?.display_name ?? t("timeOff.person")}
-                  </h3>
-                )}
-                <div className="time-off-counts">
-                  {(["sick", "vacation", "other"] as const).map((k) => (
-                    <div key={k}>
-                      <span>{t(`timeOff.kind.${k}`)}</span>
-                      <strong>{count.taken[k]}</strong>
-                      <small>
-                        {t("timeOff.planned", { n: count.planned[k] })}
-                      </small>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-          <details className="time-off-history" >
-            <summary>{t("timeOff.history")}</summary>
-            {visible.length === 0 && (
-              <p className="muted">{t("timeOff.empty")}</p>
-            )}
-            {visible.map((r) => (
-              <article className="time-off-row" key={r.id}>
-                <div>
-                  {team && (
-                    <strong>
-                      {r.profiles?.display_name ?? t("timeOff.person")} ·{" "}
-                    </strong>
-                  )}
-                  <strong>{t(`timeOff.kind.${r.kind}`)}</strong>
-                  <p>
-                    {r.start_date} – {r.end_date}
-                  </p>
-                  <span className={`time-off-status is-${r.status}`}>
-                    {t(`timeOff.status.${r.status}`)}
-                  </span>
-                </div>
-                {canAct &&
-                  (r.profile_id === me.data?.id || manager) &&
-                  ["pending", "approved"].includes(r.status) && (
-                    <button
-                      disabled={review.isPending}
-                      onClick={() =>
-                        review.mutate({ id: r.id, status: "canceled" })
-                      }
-                    >
-                      {t("timeOff.cancel")}
-                    </button>
-                  )}
-              </article>
-            ))}
-          </details>
-        </details>
-      )}
       {compact && <Link to="/my-schedule">{t("mySchedule.title")}</Link>}
-    </Panel>
+    </section>
   );
 }
