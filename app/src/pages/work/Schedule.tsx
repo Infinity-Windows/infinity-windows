@@ -171,7 +171,7 @@ export function Schedule() {
       )}
 
       {myId && view === "mine" && <div style={{ gridColumn: "1 / -1" }}>
-        <TimeOffPanel key={myId} schedule />
+        <TimeOffPanel key={myId} />
       </div>}
 
       {reason && !noData && (

@@ -187,3 +187,47 @@
   font-weight: 600;
   padding-block: 14px;
 }
+
+.time-off.time-off-team {
+  margin-block: 8px;
+  padding: 0 14px;
+}
+.time-off-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  cursor: pointer;
+  font-weight: 650;
+  list-style: none;
+}
+.time-off-toggle::-webkit-details-marker { display: none; }
+.time-off-toggle > svg:last-child { margin-left: auto; }
+.time-off-team[open] > summary > svg:last-child { transform: rotate(180deg); }
+.time-off-badge {
+  background: var(--surface-2, #8882);
+  color: var(--muted);
+  padding: 3px 9px;
+  font-size: 13px;
+  border-radius: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.time-off-badge.has-pending {
+  background: #ffdf9b;
+  color: #593700;
+}
+.time-off.time-off-personal { margin-block: 4px; padding: 0; }
+.time-off-personal .time-off-form { margin-top: 0; }
+.time-off-personal .time-off-notice {
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.time-off-notice .time-off-status { margin: 0 0 3px 7px; }
+.time-off-notice .is-pending { background: #ffdf9b; color: #593700; }
+.time-off-notice .is-approved { background: #cbf1dd; color: #14492f; }
+.time-off-notice button { font-size: 13px; padding-inline: 8px; }

@@ -53,12 +53,12 @@ async function fixtures(
   await page.route("**/rest/v1/time_shifts**", (r) => json(r, [], 0));
   return { requests, row };
 }
-test("installer reports sick today, requests a date range, and sees distinct day counts on phone", async ({
+test("installer reports sick today, requests a date range, without showing day counts on phone", async ({
   page,
 }) => {
   const { requests } = await fixtures(page);
   await page.goto("/my-schedule");
-  await page.getByRole("button", { name: "Add time off", exact: true }).click();
+  await page.getByRole("button", { name: "Request time off", exact: true }).click();
   await page.getByLabel("Reason").selectOption("sick");
   await expect(page.getByLabel("First day")).toHaveValue(dayISO(0));
   await page
@@ -68,8 +68,8 @@ test("installer reports sick today, requests a date range, and sees distinct day
     "Sick days recorded",
   );
   expect(requests[0].status).toBe("approved");
-  await expect(page.locator(".time-off-counts strong").first()).toHaveText("1");
-  await page.getByRole("button", { name: "Add time off", exact: true }).click();
+  await expect(page.locator(".time-off-details")).toHaveCount(0);
+  await page.getByRole("button", { name: "Request time off", exact: true }).click();
   await page.getByLabel("Reason").selectOption("vacation");
   await page.getByLabel("First day").fill(dayISO(10));
   await page.getByLabel("Last day").fill(dayISO(12));
@@ -81,7 +81,7 @@ test("installer reports sick today, requests a date range, and sees distinct day
     "Waiting for supervisor approval",
   );
   expect(requests[1].status).toBe("pending");
-  await expect(page.locator(".time-off-counts strong").nth(1)).toHaveText("0");
+  await expect(page.locator(".time-off-actions")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Approve", exact: true }),
   ).toHaveCount(0);
@@ -95,6 +95,18 @@ test("installer reports sick today, requests a date range, and sees distinct day
     fullPage: true,
   });
 });
+test("upcoming approved leave replaces the request button until canceled", async ({ page }) => {
+  const { requests, row } = await fixtures(page);
+  requests.push(row("20000000-0000-4000-8000-000000000001", "vacation", dayISO(1), dayISO(2), "approved"));
+  await page.goto("/my-schedule");
+  const request = page.getByRole("button", { name: "Request time off", exact: true });
+  await expect(page.locator(".time-off-notice")).toContainText("Approved");
+  await expect(request).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel entry", exact: true }).click();
+  await expect(request).toBeVisible();
+  await expect(page.locator(".time-off-notice")).toHaveCount(0);
+});
+
 test("supervisor reviews leave on the desktop schedule and cancellations restore counts", async ({
   page,
 }) => {
@@ -111,6 +123,9 @@ test("supervisor reviews leave on the desktop schedule and cancellations restore
   );
   await page.goto("/scheduling");
   const panel = page.locator(".time-off");
+  await expect(panel.locator(".time-off-badge")).toHaveText("1 pending");
+  await expect(panel.getByText("Requests to review")).toBeHidden();
+  await panel.locator(".time-off-toggle").click();
   await panel
     .getByText("View requests and day counts", { exact: true })
     .click();
@@ -119,6 +134,7 @@ test("supervisor reviews leave on the desktop schedule and cancellations restore
     panel.getByText("3 future days approved", { exact: true }),
   ).toBeVisible();
   expect(requests[0].status).toBe("approved");
+  await expect(panel.locator(".time-off-badge")).toHaveText("0 pending");
   await panel.getByText("Requests & history", { exact: true }).click();
   await panel.getByRole("button", { name: "Cancel entry" }).click();
   await expect(panel.getByText("Canceled", { exact: true })).toBeVisible();
@@ -173,7 +189,7 @@ test("Spanish time-off form remains usable at phone width", async ({
   );
   await page.goto("/my-schedule");
   // The app's language switch persists to the same key used by the existing specs.
-  const button = page.getByRole("button", { name: "Agregar días libres", exact: true });
+  const button = page.getByRole("button", { name: "Solicitar días libres", exact: true });
   await expect(button).toBeVisible();
   await button.click();
   await page.getByLabel("Motivo").selectOption("sick");
@@ -219,7 +235,7 @@ test("a sick day removes today's assignment but keeps tomorrow's job", async ({
   );
   await page.goto("/my-schedule");
   await expect(page.locator(".sched-agenda-card")).toHaveCount(2);
-  await page.getByRole("button", { name: "Add time off", exact: true }).click();
+  await page.getByRole("button", { name: "Request time off", exact: true }).click();
   await page.getByLabel("Reason").selectOption("sick");
   await page
     .getByRole("button", { name: "Report sick day(s)", exact: true })

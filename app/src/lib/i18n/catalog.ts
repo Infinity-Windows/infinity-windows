@@ -3425,6 +3425,8 @@ export const CATALOG = {
   "timeOff.saving": { en: "Saving…", es: "Guardando…" },
   "timeOff.sickSaved": { en: "Sick days recorded. Your supervisor’s notification is queued for delivery.", es: "Días por enfermedad registrados. La notificación a tu supervisor está en cola." },
   "timeOff.requestSaved": { en: "Request saved. Waiting for supervisor approval.", es: "Solicitud guardada. Esperando aprobación del supervisor." },
+  "timeOff.pendingCount": { en: "{n} pending", es: "Pendientes: {n}" },
+  "timeOff.approved": { en: "Approved", es: "Aprobado" },
   "timeOff.pending": { en: "Requests to review", es: "Solicitudes por revisar" },
   "timeOff.person": { en: "Crew member", es: "Miembro del equipo" },
   "timeOff.approve": { en: "Approve", es: "Aprobar" },

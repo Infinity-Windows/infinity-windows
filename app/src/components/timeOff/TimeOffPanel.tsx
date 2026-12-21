@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Plus, X } from "lucide-react";
+import { CalendarDays, ChevronDown, Plus, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getMyProfile, getRealProfile } from "../../lib/install/api";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
@@ -23,11 +23,9 @@ import "./timeOff.css";
 export function TimeOffPanel({
   team = false,
   compact = false,
-  schedule = false,
 }: {
   team?: boolean;
   compact?: boolean;
-  schedule?: boolean;
 }) {
   const t = useT();
   const qc = useQueryClient();
@@ -88,7 +86,7 @@ export function TimeOffPanel({
       id: string;
       status: "approved" | "declined" | "canceled";
     }) => reviewTimeOff(id, status),
-    onSuccess: refresh,
+    onSuccess: () => { setSaved(false); refresh(); },
   });
   const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : today.slice(0, 7);
   const safeYear = /^\d{4}$/.test(year) ? year : today.slice(0, 4);
@@ -123,25 +121,53 @@ export function TimeOffPanel({
     setSaved(false);
     save.reset();
   };
+  const personal = !team && !compact;
+  const active = personal ? visible.filter(r => r.status === "pending" ||
+    (r.status === "approved" && r.end_date >= today))
+    .sort((a, b) => a.start_date.localeCompare(b.start_date)) : [];
+  const outstanding = active.some(r => r.status === "pending" || r.end_date > today);
+  const Panel = team ? "details" : "section";
   return (
-    <section className={`time-off card${compact ? " time-off-compact" : ""}`}>
-      <div className="time-off-heading">
+    <Panel className={`time-off ${team ? "card time-off-team" : compact ? "card time-off-compact" : "time-off-personal"}`}>
+      {team && (
+        <summary className="time-off-toggle">
+          <CalendarDays size={18} aria-hidden />
+          {t("timeOff.teamTitle")}
+          <span className={`time-off-badge${pending.length ? " has-pending" : ""}`}>
+            {rows.error ? "!" : rows.data ? t("timeOff.pendingCount", { n: pending.length }) : "…"}
+          </span>
+          <ChevronDown size={18} aria-hidden />
+        </summary>
+      )}
+      {(team || compact) && <div className="time-off-heading">
         <div>
-          <h2>
-            <CalendarDays size={20} aria-hidden />
-            {t(team ? "timeOff.teamTitle" : "timeOff.title")}
-          </h2>
-          {!schedule && <p className="muted">{t("timeOff.subtitle")}</p>}
+          {compact && <h2><CalendarDays size={20} aria-hidden />{t("timeOff.title")}</h2>}
+          <p className="muted">{t("timeOff.subtitle")}</p>
         </div>
-        {!team && canAct && (
-          <div className="time-off-actions">
-            <button className="button-like" onClick={openForm}>
-              <Plus size={18} />
-              {t("timeOff.add")}
-            </button>
+      </div>}
+      {!team && canAct && !form && !outstanding && (compact || rows.data) && (
+        <div className="time-off-actions">
+          <button className="button-like" onClick={openForm}>
+            <Plus size={17} aria-hidden />
+            {t(compact ? "timeOff.add" : "timeOff.submit")}
+          </button>
+        </div>
+      )}
+      {personal && active.map(r => (
+        <article key={r.id} className={`time-off-row time-off-notice${r.status === "approved" && r.start_date <= today ? " time-off-away" : ""}`}>
+          <div>
+            <strong>{t(`timeOff.kind.${r.kind}`)}</strong>
+            <span className={`time-off-status is-${r.status}`}>
+              {t(r.status === "pending" ? "timeOff.status.pending" : "timeOff.approved")}
+            </span>
+            <div>{r.start_date}{r.start_date !== r.end_date && ` – ${r.end_date}`}</div>
           </div>
-        )}
-      </div>
+          {canAct && <button disabled={review.isPending}
+            onClick={() => review.mutate({ id: r.id, status: "canceled" })}>
+            {t("timeOff.cancel")}
+          </button>}
+        </article>
+      ))}
       {rows.error && (
         <QueryError error={rows.error} onRetry={() => void rows.refetch()} />
       )}
@@ -150,7 +176,7 @@ export function TimeOffPanel({
           {t(kind === "sick" ? "timeOff.sickSaved" : "timeOff.requestSaved")}
         </p>
       )}
-      {!schedule && current.length > 0 && (
+      {!personal && current.length > 0 && (
         <div className="time-off-away">
           {current.map((r) => (
             <p key={r.id}>
@@ -174,7 +200,7 @@ export function TimeOffPanel({
           }}
         >
           <div className="time-off-heading">
-            <h3>{t("timeOff.add")}</h3>
+            <h3>{t(compact ? "timeOff.add" : "timeOff.submit")}</h3>
             <button
               type="button"
               aria-label={t("timeOff.close")}
@@ -249,14 +275,14 @@ export function TimeOffPanel({
           </button>
         </form>
       )}
-      {(team || schedule) && pending.length > 0 && (
+      {team && pending.length > 0 && (
         <div className="time-off-requests">
-          {!schedule && <h3>{t("timeOff.pending")}</h3>}
+          <h3>{t("timeOff.pending")}</h3>
           {pending.map((r) => (
             <article key={r.id} className="time-off-row">
               <div>
                 <strong>
-                  {team ? r.profiles?.display_name ?? t("timeOff.person") : t("timeOff.status.pending")}
+                  {r.profiles?.display_name ?? t("timeOff.person")}
                 </strong>
                 <p>
                   {t(`timeOff.kind.${r.kind}`)} · {r.start_date} – {r.end_date}
@@ -288,8 +314,8 @@ export function TimeOffPanel({
         </div>
       )}
       {review.error && <QueryError error={review.error} />}
-      {!compact && (
-        <details className="time-off-details" open={!team && !schedule}>
+      {team && (
+        <details className="time-off-details">
           <summary>{t("timeOff.details")}</summary>
           <div className="time-off-filters">
             <label>
@@ -351,7 +377,7 @@ export function TimeOffPanel({
               </div>
             );
           })}
-          <details className="time-off-history" open={!team}>
+          <details className="time-off-history" >
             <summary>{t("timeOff.history")}</summary>
             {visible.length === 0 && (
               <p className="muted">{t("timeOff.empty")}</p>
@@ -389,7 +415,7 @@ export function TimeOffPanel({
           </details>
         </details>
       )}
-      {compact && <Link to="/my-schedule">{t("timeOff.details")}</Link>}
-    </section>
+      {compact && <Link to="/my-schedule">{t("mySchedule.title")}</Link>}
+    </Panel>
   );
 }
