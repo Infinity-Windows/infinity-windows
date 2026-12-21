@@ -5,6 +5,7 @@ import { formatApiError } from "../../lib/errors";
 import { existingPlanFile } from "../../lib/install/unitImportMap";
 import { downloadPlanset, listPlansets, plansetIsViewable } from "../../lib/install/api";
 import type { Planset } from "../../lib/install/types";
+import { drawingName } from "./drawingName";
 
 // Uploads are stored as "<timestamp>-<name>"; the person knows the name.
 const plansetName = (planset: Planset) => (planset.storage_path.split("/").pop() ?? planset.storage_path).replace(/^\d{10,}-/, "");
@@ -39,7 +40,7 @@ function JobPlanFiles({ projectId, disabled, title, onPick }: { projectId: strin
     <ul>{files.map(planset => <li key={planset.id}>
       <button type="button" disabled={disabled || !!opening} onClick={() => void pick(planset)}>
         <FileText size={16} aria-hidden="true"/>
-        <span>{plansetName(planset)}</span>
+        <span title={plansetName(planset)}>{drawingName(plansetName(planset))}</span>
         <small>{opening === planset.id ? "Opening…" : `${planset.kind === "specs" ? "Specs" : "Building plan"}${planset.page_count ? ` · ${planset.page_count} pages` : ""}`}</small>
       </button>
     </li>)}</ul>
@@ -83,7 +84,7 @@ export function UnitBuilderFile({ label, hint, file, name, status, disabled, inp
     }}>
     <span className="ub-file-icon" aria-hidden="true">{file ? <FileText size={20}/> : <Upload size={20}/>}</span>
     <div className="ub-file-text">
-      <strong>{file ? name || file.name : label}</strong>
+      <strong title={file ? name || file.name : undefined}>{file ? drawingName(file.name) : label}</strong>
       <small>{file ? status : hint}</small>
     </div>
     <label className="ub-btn ub-file-pick" data-variant={file ? undefined : "primary"} aria-disabled={disabled || undefined}>

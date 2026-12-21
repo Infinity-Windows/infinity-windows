@@ -110,7 +110,9 @@ export async function buildJobMap(projectId: string): Promise<MapBuildReport | "
             details, reason: "Saved drawing" };
         });
         const geometry = await drawingGeometry(pdf, pins);
-        const model = assembleModel(geometry, pins, units, new Map(pins.map(p => [p.key, p.key])));
+        const { reviewPlan } = await import("../../pages/install/planReview");
+        const guides=await reviewPlan(pdf,projectId,pins.map(p=>p.sheet));
+        const model = assembleModel(geometry, pins, units, new Map(pins.map(p => [p.key, p.key])),guides);
         prepared = model.floors.map(f => f.outline);
         fitted = !!model.report || !!geometry.views.named.length;
       } catch {

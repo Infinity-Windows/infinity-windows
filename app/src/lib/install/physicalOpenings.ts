@@ -71,9 +71,9 @@ export function detectOpenings(page:Page) {
       candidates.push({...a,x:(a.x+b.x)/2,y:(a.y+b.y)/2,length:(a.length+b.length)/2,depth,parts:Math.min(a.parts,b.parts)});
     }
   }
-  // Some plans draw one uninterrupted outside rail across several sashes.
-  // A rail alone is never a candidate without two matching perpendicular ends.
-  const singles=rails.filter(r=>r.parts===1).map(r=>({...r,depth:0}));
+  // One side can extend past a jamb while the other is split at each sash.
+  // Both single and joined rails still need two heavier matching end caps.
+  const singles=rails.map(r=>({...r,depth:0}));
   return {candidates:[...candidates,...singles],caps};
 }
 
@@ -168,6 +168,29 @@ export function recoverOpenings(page:Page,targets:Target[],occupied:PlanFrame[])
     }
     if(!changed)break;
     for(const l of active)l.offers=l.offers.filter(o=>![...result.values()].some(f=>near(o.frame,f)));
+  }
+  // A continuous bank of partition frames sometimes includes trim outside
+  // the supplier width. Require a checked neighbour, paired multipart rails,
+  // and a unique claim. Never certify the trim span as a measured unit.
+  const anchors=[...occupied,...result.values()].filter(f=>!f.arc && !f.suggested && withinPlacementLimit(f.jambErrorMm));
+  const guesses=targets.flatMap(t=>{
+    if(result.has(t.id)||t.widthIn<72)return [];
+    const fits=candidates.filter(r=>{
+      const extra=r.length-t.widthIn;
+      if(!r.depth || r.parts<3 || extra<=2 || extra>Math.min(9,t.widthIn*.055))return false;
+      const c=Math.cos(r.angle),s=Math.sin(r.angle);
+      const x=t.x*sx-r.x,y=t.y*sy-r.y;
+      if(Math.hypot(x,y)>96 || Math.abs(x*c+y*s)>r.length*.4)return false;
+      const gap=(f:PlanFrame)=>Math.abs((f.x*sx-r.x)*c+(f.y*sy-r.y)*s)-(r.length+f.spanIn)/2;
+      const same=(f:PlanFrame)=>Math.abs(Math.sin(f.angle-r.angle))<.01 &&
+        Math.abs((f.x*sx-r.x)*s-(f.y*sy-r.y)*c)<2;
+      return !anchors.some(f=>same(f)&&gap(f)<-1) && anchors.some(f=>same(f)&&gap(f)<2*r.length);
+    });
+    return fits.length===1 ? [{t,r:fits[0]}] : [];
+  });
+  for(const {t,r} of guesses){
+    if(guesses.some(g=>g.t!==t && Math.hypot(g.r.x-r.x,g.r.y-r.y)<(r.length+g.r.length)/2))continue;
+    result.set(t.id,{x:r.x/sx,y:r.y/sy,spanIn:t.widthIn,angle:r.angle,suggested:true});
   }
   return result;
 }

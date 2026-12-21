@@ -106,7 +106,8 @@ export function scheduleDrafts(sheet:number, items:CadText[], lines:PlanSegment[
       .map(d=>parts.filter(p=>Math.abs(d.y-p.y)<.004).sort((a,b)=>a.x-b.x))
       .filter(chain=>chain.length>1 && drawnSpan && Math.abs(chain.reduce((s,t)=>s+t.mm,0)-drawnSpan)<=2);
     const acrossMm=chains.length===1?chains[0].slice(1).map((_,i)=>chains[0].slice(0,i+1).reduce((s,t)=>s+t.mm,0)):undefined;
-    return [{sheet,label,key:sheet+":"+cell.x+":"+cell.y,kind,itemNumber:cell.itemNumber,numberedTable:true,
+    const room=region.find(t=>/^courtyard$/i.test(t.text))?.text;
+    return [{sheet,label,room,key:sheet+":"+cell.x+":"+cell.y,kind,itemNumber:cell.itemNumber,numberedTable:true,
       curved, arc, widthMm:curved ? arc?.chordMm ?? null : widthMm,heightMm,dimensions,quantity:null,material:"",configuration:"",
       ...(rough?{roughWidthIn:rough.width}:{}),...(acrossMm?{divisions:{acrossMm}}:{}),crop:{left,top,right,bottom}} as CadUnitDraft];
   });

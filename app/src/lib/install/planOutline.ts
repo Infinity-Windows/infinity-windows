@@ -258,7 +258,7 @@ function wallLayers(segments: readonly PlanSegment[]) {
   return layers;
 }
 
-function shapesOf(segments: readonly PlanSegment[], anchors: readonly PlanPoint[], w: number, h: number): PlanShape[] {
+function shapesOf(segments: readonly PlanSegment[], anchors: readonly PlanPoint[], w: number, h: number, bridge = BRIDGE): PlanShape[] {
   const ink = new Uint8Array(w * h);
   for (const { x1, y1, x2, y2 } of segments) {
     // A rule that runs most of the sheet is its border or title block,
@@ -271,7 +271,7 @@ function shapesOf(segments: readonly PlanSegment[], anchors: readonly PlanPoint[
       if (x >= 0 && y >= 0 && x < w && y < h) ink[y * w + x] = 1;
     }
   }
-  const sealed = grow(ink, w, h, BRIDGE);
+  const sealed = grow(ink, w, h, bridge);
 
   // Empty paper, reached from the sheet's edge.
   const outside = new Uint8Array(w * h);
@@ -289,7 +289,7 @@ function shapesOf(segments: readonly PlanSegment[], anchors: readonly PlanPoint[
   }
   // Take the thickening back off so the edge lands on the wall again, then
   // wear away what was only ever a line (a section mark, a stray rule).
-  const solid = grow(shrink(flip(outside), w, h, BRIDGE + 2), w, h, 2);
+  const solid = grow(shrink(flip(outside), w, h, bridge + 2), w, h, 2);
 
   const labels = new Int32Array(w * h);
   const found: { label: number; start: number; cells: number }[] = [];
@@ -370,6 +370,83 @@ export function findPlanOutlines(
     // a looser one has swallowed something that is not building.
     .sort((a, b) => b.anchors - a.anchors ||
       a.shapes.reduce((sum, s) => sum + s.area, 0) - b.shapes.reduce((sum, s) => sum + s.area, 0));
+}
+
+// The first pass seals gaps in all directions. That also seals recesses
+// across diagonal walls. Retry on the same layer with measured glazing and
+// collinear wall returns supplying the missing ink instead.
+export function refinePerimeter(
+  page: {lines: readonly PlanSegment[]; width:number; height:number; scale:number},
+  reading: PlanOutlineReading, pins: readonly PlanPoint[],
+  frames: readonly import("./planFrames").PlanFrame[],
+) {
+  const original = reading.shapes[0];
+  const straight = frames.filter(f => !f.arc);
+  if (straight.length < 3 || reading.shapes.length !== 1) return original;
+  const ink = wallLayers(page.lines).find(([key]) => key === reading.layer)?.[1].slice();
+  if (!ink) return original;
+  const w = page.width * page.scale / 6, h = page.height * page.scale / 6;
+  const segment = (x:number,y:number,X:number,Y:number) => ({
+    x1:x/w, y1:y/h, x2:X/w, y2:Y/h, fill:false, color:"#000000", width:0,
+  });
+  for (const f of straight) {
+    const dx=Math.cos(f.angle)*f.spanIn/2, dy=Math.sin(f.angle)*f.spanIn/2;
+    ink.push(segment(f.x*w-dx,f.y*h-dy,f.x*w+dx,f.y*h+dy));
+  }
+  const withGlass=ink.slice();
+  // Group parallel strokes by their signed offset in physical inches.
+  const runs = new Map<string,{lo:number;hi:number;c:number;s:number;offset:number}[]>();
+  for (const edge of ink) {
+    const x=edge.x1*w, y=edge.y1*h, X=edge.x2*w, Y=edge.y2*h;
+    if (Math.hypot(X-x,Y-y)<8) continue;
+    const angle=(Math.atan2(Y-y,X-x)+2.25*Math.PI)%Math.PI-Math.PI/4;
+    const c=Math.cos(angle), s=Math.sin(angle), offset=c*y-s*x;
+    const key=Math.round(angle*500)+"/"+Math.round(offset/2);
+    const group=runs.get(key) ?? [];
+    const a=c*x+s*y, b=c*X+s*Y;
+    group.push({lo:Math.min(a,b), hi:Math.max(a,b), c,s,offset});
+    runs.set(key,group);
+  }
+  for (const group of runs.values()) {
+    group.sort((a,b)=>a.lo-b.lo);
+    let last=group[0];
+    for (const next of group.slice(1)) {
+      const {hi,c,s,offset}=last;
+      if (next.lo-hi>5 && next.lo-hi<300)
+        ink.push(segment(c*hi-s*offset,s*hi+c*offset,c*next.lo-s*offset,s*next.lo+c*offset));
+      if (next.hi>hi) last=next;
+    }
+  }
+  const cols=Math.round(GRID*Math.min(1,w/h)), rows=Math.round(GRID*Math.min(1,h/w));
+  // Reject partial traces (e.g. a missing garage wing), even if they put
+  // more labels on the boundary. Never pull a measured frame to a wall.
+  function distance(shape:PlanShape, f:PlanPoint, width=w, height=h) {
+    return Math.min(...shape.points.map((a,i)=>{
+      const b=shape.points[(i+1)%shape.points.length];
+      const dx=(b.x-a.x)*width,dy=(b.y-a.y)*height,x=(f.x-a.x)*width,y=(f.y-a.y)*height;
+      const t=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy||1)));
+      return Math.hypot(x-t*dx,y-t*dy);
+    }));
+  }
+  const baseline=straight.map(f=>distance(original,f));
+  let best=original, gain=0;
+  // Compare the evidence alone too. Two aligned walls can flank a genuine recess.
+  for (const [layer,radius] of [[withGlass,18],[withGlass,5],[ink,11],[ink,9],[ink,5]] as const) {
+    const candidate=shapesOf(layer,pins,cols,rows,radius)[0];
+    if (!candidate || candidate.area<original.area*.88 || candidate.area>original.area*1.08 ||
+        candidate.anchors<original.anchors*.9) continue;
+    // A smaller seal may leak into an entire room without changing the
+    // total area much. Limit local corrections to the first seal's radius.
+    if (candidate.points.some(p=>distance(original,p,cols,rows)>BRIDGE)) continue;
+    const gaps=straight.map(f=>distance(candidate,f));
+    if (gaps.some((g,i)=>g>baseline[i]+24)) continue;
+    const improvement=gaps.reduce((sum,g,i)=>sum+Math.min(48,baseline[i])-Math.min(48,g),0);
+    if (improvement>gain && improvement>straight.length) {
+      gain=improvement;
+      best=candidate;
+    }
+  }
+  return best;
 }
 
 /**

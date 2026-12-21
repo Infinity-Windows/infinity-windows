@@ -9,6 +9,7 @@ import { aiCrop, askCadAi, runPool } from "./aiCadReview";
 import { assembleModel, reviewPlacements, placementRequests, drawingGeometry, type PlanPin } from "./automaticModel";
 import { UnitExplorer } from "./UnitExplorer";
 
+import { reviewPlan } from "./planReview";
 const skins = {};
 type Props = { cadPdf?:PDFDocumentProxy; projectId?: string; cadBusy?: boolean; pdf: PDFDocumentProxy; pins: PlanPin[]; units: ImportUnit[]; saved?: Record<string, ProjectOpening> };
 // Deduplicate rerenders and StrictMode retries for the same document.
@@ -49,12 +50,24 @@ function review(pdf: PDFDocumentProxy, projectId: string, task:Task,cad?:PDFDocu
 }
 
 export function AutomaticMap({ cadPdf, pdf, pins, units, saved, projectId, cadBusy }: Props) {
+  const [planReview,setReview]=useState<{pdf:PDFDocumentProxy;job:string;guides:Map<number,unknown[]>}>();
   const [notes,setNotes] = useState<Record<string,Record<string,unknown>>>({});
   const [pickedId, setPickedId] = useState<string>();
   const [level, setLevel] = useState<number | null>(null);
   const [state, setState] = useState<{ pdf: PDFDocumentProxy; geometry?: Awaited<ReturnType<typeof drawingGeometry>>; model?: ReturnType<typeof assembleModel>; facades?:ViewReview[]; tasks?: ReturnType<typeof placementRequests> }>();
   // The review form recreates its rows on each render. Only changes to
   // actual drawing inputs should rebuild the scene.
+  const sheets=JSON.stringify([...new Set(pins.map(p=>p.sheet))].sort((a,b)=>a-b));
+  const ready=!!units.length && !cadBusy;
+  useEffect(()=>{
+    if(!projectId || !ready)return;
+    let stale=false;
+    void reviewPlan(pdf,projectId,JSON.parse(sheets)).then(guides=>{
+      if(!stale)setReview({pdf,job:projectId,guides});
+    });
+    return ()=>{ stale=true; };
+  },[pdf,projectId,sheets,ready]);
+  const guides=planReview?.pdf===pdf && planReview.job===projectId ? planReview.guides : undefined;
   const source = JSON.stringify({ pins: pins.map(({key,mark,sheet,x,y,drawing}) => ({key,mark,sheet,x,y,drawing})), units, saved });
   useEffect(() => {
     let stale = false;
@@ -62,7 +75,7 @@ export function AutomaticMap({ cadPdf, pdf, pins, units, saved, projectId, cadBu
     setState(previous => previous?.pdf === pdf ? previous : undefined);
     drawingGeometry(pdf, rows.pins).then(geometry => {
       if (stale) return;
-      const model = assembleModel(geometry, rows.pins, rows.units);
+      const model = assembleModel(geometry, rows.pins, rows.units, undefined,guides);
       model.openings = model.openings.map(o => {
         const record = rows.saved?.[o.id];
         return record ? { ...record, id: o.id, planset_id: o.planset_id, unit_details: o.unit_details } : o;
@@ -84,7 +97,7 @@ export function AutomaticMap({ cadPdf, pdf, pins, units, saved, projectId, cadBu
       setState({ pdf, model, geometry, facades, tasks: placementRequests(geometry, rows.pins, rows.units, model, rows.saved) });
     }).catch(() => { if (!stale) setState({ pdf }); });
     return () => { stale = true; };
-  }, [pdf, source]);
+  }, [pdf, source,guides]);
   const enabled = import.meta.env.VITE_REVIEW_PLACEMENTS === "true";
   useEffect(() => {
     if (!enabled || !projectId || cadBusy || state?.pdf !== pdf || (!state.tasks?.length && !state.facades?.length)) return;
@@ -114,6 +127,8 @@ export function AutomaticMap({ cadPdf, pdf, pins, units, saved, projectId, cadBu
   const inferred=model.openings.filter(o=>o.unit_details?.previewInferred).length;
   const missing = pins.filter(p => !model.openings.some(o => o.id === p.key));
   return <section aria-label="Automatic placement review">
+    {ready && projectId && !guides && <p role="status">Checking the building outline against the sheets…</p>}
+    {ready && projectId && guides?.size===0 && <p role="status">Using the local trace. Check the outline before relying on the map.</p>}
     {!!state.geometry?.views?.failedSheets.length && <p role="status">Check unreadable elevation sheets {state.geometry.views.failedSheets.join(", ")}.</p>}
     {state.geometry?.views.named.some(v=>!v.image) && <p role="status">Some elevation images could not be measured. Check the original sheets.</p>}
     {state.geometry?.views.named.some(v=>v.gradeOnly) && <p role="status">Grade is shown without a confirmed floor reference. Check sill heights before using these views.</p>}

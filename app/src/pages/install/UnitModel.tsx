@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { unitNominalSize } from "../../lib/install/unitSize";
 import { unitMark } from "../../lib/install/mapPlacement";
 import * as THREE from "three";
+import { cutWall, wallCut, type WallPanel } from "./wallOpenings";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { fitviewCalibration, DEFAULT_LONG_SIDE_M, DEFAULT_WALL_HEIGHT_M } from "../../lib/fitview/adapter";
 import { nearestPointOnOutline } from "../../lib/install/cad";
@@ -31,12 +32,32 @@ type Skin = { url: string; crop: { left: number; top: number; right: number; bot
 export type Skins = Partial<Record<FaceDir, Skin>>;
 
 type Floor = { outline: PlanOutline; level: number };
-import { currentMeasurement, type Measurements } from "../../lib/install/placementTolerance";
-type Fitview = { measured?:Measurements; divisions?: Record<string, { upMm?: number[]; acrossMm?: number[] }>; sillById?: Record<string, number>; sillsM?: Record<string, number>; along?: Record<string, number>; faces?: Partial<Record<FaceDir, FaceReading>>; inside?: string[] };
-export const read = (outline: PlanOutline): Fitview => (outline.features as { fitview?: Fitview } | null)?.fitview ?? {};
+import { currentMeasurement, planEndsAgree, type Measurements } from "../../lib/install/placementTolerance";
+import { currentCourtyard, type Courtyard } from "../../lib/install/courtyard";
+type Fitview = { measured?:Measurements; estimates?:Measurements; divisions?: Record<string, { upMm?: number[]; acrossMm?: number[] }>; sillById?: Record<string, number>; sillsM?: Record<string, number>; along?: Record<string, number>; faces?: Partial<Record<FaceDir, FaceReading>>; inside?: string[] };
+export const read = (outline: PlanOutline): Fitview & {courtyard?:Courtyard} => (outline.features as { fitview?: Fitview } | null)?.fitview ?? {};
 export const markOf = (opening: ProjectOpening) => unitMark(opening.opening_code, opening.unit_details?.sourceMark).toUpperCase();
 export const heightOf = (outline: PlanOutline) => fitviewCalibration(outline.features).wallHeightM ?? DEFAULT_WALL_HEIGHT_M;
 export const standsOnFloor = (opening: ProjectOpening) => ["door", "curtain_wall", "storefront"].includes(opening.unit_details?.kind ?? "");
+
+// Display-only estimate. Never feed an assumed sill back into the measured set.
+export function peerSill(unit:ProjectOpening, outline:PlanOutline, openings:readonly ProjectOpening[]) {
+  const d=unit.unit_details;
+  if(standsOnFloor(unit) || !d?.height || !d.kind)return undefined;
+  const fit=read(outline);
+  const peers=openings.flatMap(o=>{
+    if(o.id===unit.id || !onSheet(o,outline) || o.unit_details?.kind!==d.kind ||
+      Math.abs(Number(o.unit_details?.height??0)-Number(d.height))>1)return [];
+    const p=currentMeasurement(o,fit.measured)?.projection ?? o.unit_details?.previewProjection;
+    if(!p || p.edgeMm==null || p.edgeMm>30 || !Number.isFinite(p.sillIn) || p.sillIn<0)return [];
+    return [{sill:p.sillIn*INCH,clone:markOf(o)===markOf(unit)}];
+  });
+  const like=peers.some(p=>p.clone)?peers.filter(p=>p.clone):peers;
+  if(!like.length || (like.length===1 && !like[0].clone))return undefined;
+  const values=like.map(p=>p.sill).sort((a,b)=>a-b);
+  if(values.at(-1)!-values[0]>.06)return undefined;
+  return values[Math.floor(values.length/2)];
+}
 
 /** Which storey each outlined sheet is: the floor its units say, else sheet order. */
 export function floorsOf(outlines: readonly PlanOutline[], openings: readonly ProjectOpening[]): Floor[] {
@@ -117,7 +138,7 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
       const height = heightOf(outline);
       if (fitviewCalibration(outline.features).wallHeightM) return height;
       // Allow tall frames to set a minimum for an otherwise assumed storey.
-      return openings.reduce((h, o) => onSheet(o, outline) && o.planset_id === "local-preview"
+      return openings.reduce((h, o) => onSheet(o, outline)
         ? Math.max(h, (unitNominalSize(o).heightIn ?? 0) * INCH + .1) : h, height);
     });
     const total = heights.reduce((sum, height) => sum + height, 0);
@@ -191,16 +212,18 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
       groups.current.push(group);
       const sills = read(outline).sillsM ?? {};
       const inside = new Set(read(outline).inside ?? []);
+      const court = currentCourtyard(read(outline).courtyard,openings.filter(o=>onSheet(o,outline)),[...inside]);
       const drawnAt = read(outline).along ?? {};
 
       // Walls, one stretch at a time. The top storey's walls rise to the
       // roofline their elevation gives, so a parapet steps where it steps.
-      const quad = (a: THREE.Vector2, b: THREE.Vector2, to: number, dir: FaceDir, ua: number, ub: number) => {
-        const shape = new THREE.BufferGeometry();
-        shape.setAttribute("position", new THREE.Float32BufferAttribute([a.x, y0, a.y, b.x, y0, b.y, b.x, to, b.y, a.x, to, a.y], 3));
+      const panels:WallPanel[]=[];
+      const quad = (a: THREE.Vector2, b: THREE.Vector2, to: number, dir: FaceDir, ua: number, ub: number, cut?: THREE.BufferGeometry) => {
+        const shape = cut ?? new THREE.BufferGeometry();
+        if (!cut) shape.setAttribute("position", new THREE.Float32BufferAttribute([a.x, y0, a.y, b.x, y0, b.y, b.x, to, b.y, a.x, to, a.y], 3));
         const skin = worn.get(dir);
         if (skin) shape.setAttribute("uv", new THREE.Float32BufferAttribute([...skin.uv(ua, y0), ...skin.uv(ub, y0), ...skin.uv(ub, to), ...skin.uv(ua, to)], 2));
-        shape.setIndex([0, 1, 2, 0, 2, 3]);
+        if (!cut) shape.setIndex([0, 1, 2, 0, 2, 3]);
         shape.computeVertexNormals();
         const mesh = new THREE.Mesh(shape, skin?.material ?? wall);
         mesh.userData = { floor: index, wall: true };
@@ -247,15 +270,26 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         }
         for (const [from, to, height] of stretches) {
           lowest = Math.min(lowest, height);
-          quad(a.clone().lerp(b, from), a.clone().lerp(b, to), height, dir, ua + (ub - ua) * from, ua + (ub - ua) * to);
+          const start=a.clone().lerp(b,from), end=a.clone().lerp(b,to);
+          const draw=(cut?:THREE.BufferGeometry)=>quad(start,end,height,dir,ua+(ub-ua)*from,ua+(ub-ua)*to,cut);
+          if (worn.has(dir)) draw();
+          else panels.push({a:start,b:end,height:height-y0,cuts:[],draw});
         }
       }
       // The floor underfoot, and over the top storey a roof set down inside
       // its parapet: one slab, or one per strip with a wall at each step.
-      const DROP = .6;
+      // A flat, unmeasured roof has no evidence for a recessed parapet.
+      // Recessing it 600 mm cuts through tall glass on the top floor.
+      const DROP = stepped ? .6 : .02;
       const slab = (height: number, kind: "floor" | "roof", shape: THREE.Vector2[] = ring) => {
         if (shape.length < 3) return;
-        const flat = new THREE.ShapeGeometry(new THREE.Shape(shape.map(point => new THREE.Vector2(point.x, -point.y))));
+        const slabShape = new THREE.Shape(shape.map(point => new THREE.Vector2(point.x, -point.y)));
+        if (kind==="roof" && !stepped && court) {
+          const hole=court.points.map(p=>place(p,sheetAspect));
+          if (hole.every(p=>within(p.x,p.y)))
+            slabShape.holes.push(new THREE.Path(hole.map(p=>new THREE.Vector2(p.x,-p.y))));
+        }
+        const flat = new THREE.ShapeGeometry(slabShape);
         flat.rotateX(-Math.PI / 2);
         flat.translate(0, height, 0);
         const mesh = new THREE.Mesh(flat, plate);
@@ -301,14 +335,14 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         });
       } else if (top) slab(lowest - DROP, "roof");
 
-      const within = (x: number, z: number) => {
+      function within(x: number, z: number) {
         let odd = false;
         for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
           const a = ring[i], b = ring[j];
           if ((a.y > z) !== (b.y > z) && x < (b.x - a.x) * (z - a.y) / (b.y - a.y) + a.x) odd = !odd;
         }
         return odd;
-      };
+      }
       const lengthOf = (edge: number) => ring[edge].distanceTo(ring[(edge + 1) % count]);
       const dirOf = (edge: number) => ring[(edge + 1) % count].clone().sub(ring[edge]).normalize();
       // One face of a unit: `metres` along the wall to its middle. A unit can
@@ -321,9 +355,19 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         let out = new THREE.Vector2(along.y, -along.x);
         if (within(at.x + out.x * .3, at.y + out.y * .3) && (!free || frame)) out = out.negate();
         const height = Math.min(storey - .1, Math.max(.3, (unitNominalSize(opening).heightIn ?? 48) * INCH));
-        const sill = Math.max(0, Math.min((opening.unit_details?.previewProjection ? opening.unit_details.previewProjection.sillIn*INCH : undefined) ?? (read(outline).sillById ? read(outline).sillById?.[opening.id] : sills[markOf(opening)]) ?? (standsOnFloor(opening) ? 0 : SILL), storey - height - .1));
+        const sill = Math.max(0, Math.min((opening.unit_details?.previewProjection ? opening.unit_details.previewProjection.sillIn*INCH : undefined) ?? (read(outline).sillById ? read(outline).sillById?.[opening.id] : sills[markOf(opening)]) ?? (standsOnFloor(opening) ? 0 : peerSill(opening,outline,openings) ?? SILL), storey - height - .1));
         // The drawing is the view from outside. Where the wall runs right to
         // left for someone standing outside it, the shape is turned over.
+        if (frame && !frame.arc && !frame.suggested && !lean && !inside.has(opening.id) &&
+          !court?.members[opening.id] && !opening.unit_details?.previewConflict && planEndsAgree(frame)) {
+          const match=wallCut(panels,at,along,width,sill,height);
+          if (match) {
+            const {i,cut}=match;
+            const occupied=panels[i].cuts.some(c=>c.left<=cut.right && c.right>=cut.left &&
+              c.bottom<=cut.top && c.top>=cut.bottom);
+            if (!occupied) panels[i].cuts.push(cut);
+          }
+        }
         const mirrored = out.y * along.x - out.x * along.y < 0;
         const [left, right] = !lean ? [0, 0] : mirrored ? [-lean[1], -lean[0]] : lean;
         const topLeft = height * Math.tan(left * Math.PI / 180), topRight = height * Math.tan(right * Math.PI / 180);
@@ -431,7 +475,7 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         if (!hit) continue;
         const details = opening.unit_details;
         const width = Math.max(.3, (unitNominalSize(opening).widthIn ?? 36) * INCH);
-        const measured = currentMeasurement(opening,read(outline).measured);
+        const measured = currentMeasurement(opening,read(outline).measured) ?? court?.members[opening.id] ?? currentMeasurement(opening,read(outline).estimates);
         if (measured && !inside.has(opening.id)) {
           const placed = {...opening,unit_details:{...details,previewFrame:measured.frame,previewProjection:measured.projection}};
           addFace(placed,hit.edge,0,width,details?.lean ?? null,false,place(measured.frame,sheetAspect));
@@ -500,6 +544,7 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         }
       }
       for (const { opening, edge, at, width } of spots) addFace(opening, edge, at, width, opening.unit_details?.lean ?? null, false);
+      for (const panel of panels) panel.draw(panel.cuts.length ? cutWall(panel,y0,panel.cuts) : undefined);
     });
 
     const camera = new THREE.PerspectiveCamera(42, 1, .1, reach * 20);

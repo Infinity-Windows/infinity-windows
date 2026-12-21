@@ -1,3 +1,4 @@
+import { drawingName } from "./drawingName";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -193,9 +194,8 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
   const worn = faces.filter(face => face.sheet);
   const used = new Set(outlines.flatMap(outline => [outline.planset_id, ...Object.values(read(outline).faces ?? {}).flatMap(face => face.sheet?.plansetId ?? [])]));
   const plan = docs.data?.find(doc => used.has(doc.id)) ?? docs.data?.find(doc => doc.kind === "building");
-  const fileName = (path: string) => path.split("/").pop()?.replace(/^\d+-/, "").replace(/_/g, " ") ?? path;
   const stages: [Grade, string, string][] = [
-    [plan ? "read" : "none", "Drawings", plan ? `${fileName(plan.storage_path)}${plan.page_count ? `, ${plan.page_count} pages` : ""}` : "No plan kept with this job yet."],
+    [plan ? "read" : "none", "Drawings", plan ? `${drawingName(plan.storage_path)}${plan.page_count ? `, ${plan.page_count} pages` : ""}` : "No plan kept with this job yet."],
     [placedCount ? "estimated" : "none", "Units on the plan", placedCount
       ? `${placedCount} of ${openings.length} set on their plan marks. A mark names a type, so identical units may be swapped, and each sits at its mark, not at measured edges.`
       : "No unit has a place yet."],
@@ -304,7 +304,7 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
           {docs.data?.length ? <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 6, fontSize: 13 }}>
             {docs.data.map(doc => (
               <li key={doc.id}>
-                <div style={{ overflowWrap: "anywhere" }}>{fileName(doc.storage_path)}</div>
+                <div title={doc.storage_path.split("/").pop()} style={{ overflowWrap: "anywhere" }}>{drawingName(doc.storage_path)}</div>
                 <small className="muted">
                   {doc.page_count ? `${doc.page_count} pages · ` : ""}
                   {used.has(doc.id) ? "The model is built from this." : doc.kind === "specs" ? "Specs" : "Kept. Not read into the model yet."}

@@ -1,3 +1,4 @@
+import { drawingName } from "./drawingName";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Sparkles, X } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -58,7 +59,8 @@ export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, sugge
     setNote("");
   };
 
-  const drawingOption = (draft: CadUnitDraft) => <option key={draft.key} value={draft.key}>{draft.label} · {draft.sourceName} · Sheet {draft.sourceSheet ?? draft.sheet}</option>;
+  const multipleFiles = new Set(drafts.map(draft => draft.sourceName)).size > 1;
+  const drawingOption = (draft: CadUnitDraft) => <option key={draft.key} value={draft.key} title={draft.sourceName}>{draft.label} · {multipleFiles && draft.sourceName ? drawingName(draft.sourceName) : "CAD"} · Sheet {draft.sourceSheet ?? draft.sheet}</option>;
 
   useEffect(() => {
     let active = true;

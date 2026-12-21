@@ -1,3 +1,4 @@
+import { drawingName } from "./drawingName";
 import type { ProjectOpening } from "../../lib/install/types";
 import { importedPins } from "../../lib/install/importedPins";
 import { listPlanOutlines, savePlanOutline } from "../../lib/install/api";
@@ -519,6 +520,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
         const spot = spots.get(unit.key);
         const details = plansetId && spot ? { ...unit.details, drawingSource: {
           plansetId, sheet: spot.sheet, x: spot.x, y: spot.y, arc: unit.arc, divisions: unit.divisions,
+          courtyard: unit.courtyard,
         } } : unit.details;
         const write = { id: receipt.id, editId: receipt.editId, projectId, create: true, code: receipt.code,
           details, previousCode: null, previousDetails: {}, reason: unit.reason };
@@ -538,7 +540,9 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
         const sheets = new Set(pins.filter(p => pinned.current.has(p.key)).map(p => p.sheet));
         try {
           const { assembleModel, drawingGeometry } = await import("./automaticModel");
-          const model = assembleModel(await drawingGeometry(result.pdf, pins), pins, modelUnits, pinned.current);
+          const { reviewPlan } = await import("./planReview");
+          const guides=await reviewPlan(result.pdf,projectId,pins.map(p=>p.sheet));
+          const model = assembleModel(await drawingGeometry(result.pdf, pins), pins, modelUnits, pinned.current,guides);
           const existing = await listPlanOutlines(projectId, plansetId);
           // A repeated import must never replace a hand trace or a Studio model.
           for (const sheet of sheets) {
@@ -615,7 +619,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     <label>CAD drawing <select value={adding.drawing}
       onChange={event => setAdding({ ...adding, drawing: event.target.value, manualDefinition: undefined, validDimensions: true })}>
       <option value="">Choose a drawing</option><option value={NO_CAD}>No CAD</option>
-      {drafts.map(draft => <option key={draft.key} value={draft.key}>{cadDraftName(draft)}{draft.itemNumber ? ` · ${draft.label}` : ""} {draft.sourceName}</option>)}
+      {drafts.map(draft => <option key={draft.key} value={draft.key} title={draft.sourceName}>{cadDraftName(draft)}{draft.itemNumber ? ` · ${draft.label}` : ""} · {draft.sourceName ? drawingName(draft.sourceName) : "CAD"} · Sheet {draft.sourceSheet ?? draft.sheet}</option>)}
     </select></label>
     {addingWithoutCad && adding.manualDefinition && <ManualImportUnitFields value={adding.manualDefinition}
       onChange={manualDefinition => setAdding(current => current && { ...current, manualDefinition })}

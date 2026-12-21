@@ -1,3 +1,4 @@
+import { drawingName } from "./drawingName";
 import { reviewPanels, reviewSize } from "../../lib/install/reviewPanels";
 import { FloorIndex } from "../../components/install/FloorIndex";
 import "../installerPilot/jobPlanner.css";
@@ -526,7 +527,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
           }}><RotateCcw size={14} aria-hidden="true"/>Start over</button>
         </div>
         <p className="ub-note">The import is a draft saved in this browser. Units are added to the job only when you finish the last step.
-          {!file && !plan.loaded && savedDraft && ` An unfinished import is saved here (${[savedDraft.cad?.files.map(row => row.name).join(" + "), savedDraft.plan?.file.name].filter(Boolean).join(", ")}): choose the same files to pick it up without the AI reading them again, or Start over to drop it.`}</p>
+          {!file && !plan.loaded && savedDraft && ` An unfinished import is saved here (${[savedDraft.cad?.files.map(row => drawingName(row.name)).join(" + "), savedDraft.plan && drawingName(savedDraft.plan.file.name)].filter(Boolean).join(", ")}): choose the same files to pick it up without the AI reading them again, or Start over to drop it.`}</p>
 
         <div className="ub-step-body" hidden={stage !== "cad"}>
           <div className="ub-step-title">
@@ -580,7 +581,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                       data-ai={reading?.working.includes(row.key) ? "working" : reading?.queued.includes(row.key) ? "queued" : undefined}
                       onClick={() => { setSelected(row.key); setTarget(""); setInvalidDimension(false); }}>
                       <strong>{cadDraftName(current)}{current.itemNumber ? ` · ${current.label}` : ""}{row.room && row.room !== current.label ? ` · ${row.room}` : ""}</strong>
-                      <small>{row.discovered ? "AI · " : ""}{files.length>1 ? row.sourceName+" · " : ""}Sheet {row.sourceSheet ?? row.sheet} · {current.kind ? unitKindLabel(current.kind) : "Type unclear"} · {inches(current.widthMm)} × {inches(current.heightMm)}</small>
+                      <small>{row.discovered ? "AI · " : ""}{files.length>1 ? drawingName(row.sourceName ?? "CAD")+" · " : ""}Sheet {row.sourceSheet ?? row.sheet} · {current.kind ? unitKindLabel(current.kind) : "Type unclear"} · {inches(current.widthMm)} × {inches(current.heightMm)}</small>
                     </button>
                   </li>;
                 })}</ul>
@@ -647,8 +648,8 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                 </div>
               </div>
               <figure className="cad-import-source">
-                <figcaption><span>{(original.sourceName ?? "") + " · Sheet " + (original.sourceSheet ?? original.sheet)} · {cadDraftName(draft)}{draft.itemNumber ? ` · ${original.label}` : ""}{original.room && original.room !== original.label ? ` · ${original.room}` : ""}</span>
-                  <a href={`${loaded?.sourceUrl}#page=${original.sheet}`} target="_blank" rel="noreferrer">Open original sheet</a>
+                <figcaption><span title={original.sourceName}>{(files.length > 1 && original.sourceName ? drawingName(original.sourceName) : "CAD") + " · Sheet " + (original.sourceSheet ?? original.sheet)} · {cadDraftName(draft)}{draft.itemNumber ? ` · ${original.label}` : ""}{original.room && original.room !== original.label ? ` · ${original.room}` : ""}</span>
+                  <a href={loaded?.sourceUrl(original.sheet)} target="_blank" rel="noreferrer">Open original sheet</a>
                   {loaded && <button type="button" className="ub-expand" data-variant="ghost" aria-label={`View ${cadDraftName(draft)} full screen`} title="Full screen"
                     onClick={() => setViewing({ title: `Shop CAD ${cadDraftName(draft)}`, cad: { pdf: loaded.pdf, draft } })}><Maximize2 size={16} aria-hidden="true"/></button>}
                 </figcaption>

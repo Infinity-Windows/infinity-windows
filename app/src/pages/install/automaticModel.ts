@@ -3,9 +3,11 @@ import { mergeFitviewWrite } from "../../lib/fitview/adapter";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { ImportUnit } from "../../lib/install/unitImportFinish";
 import type { PlanOutline, ProjectOpening } from "../../lib/install/types";
-import { findPlanOutlines, planLongSideMetres, planScaleFeetPerInch, readPlanSegments } from "../../lib/install/planOutline";
+import { findPlanOutlines, refinePerimeter, planLongSideMetres, planScaleFeetPerInch, readPlanSegments } from "../../lib/install/planOutline";
 import { alignFacades } from "../../lib/install/namedFacades";
 import { arcRuns, matchArc } from "../../lib/install/curvedFrame";
+import { courtyardFromDrawings } from "../../lib/install/courtyard";
+import { fitWallEvidence, pairedWallBox } from "../../lib/install/wallEvidence";
 import { comparisonAxes, checkedAxis, inCrop } from "../../lib/install/crossDrawing";
 import { recoverOpenings } from "../../lib/install/physicalOpenings";
 import { planFrames, jambErrorMm, placementCrop, suggestedFrame } from "../../lib/install/planFrames";
@@ -34,19 +36,20 @@ export function drawingGeometry(pdf: PDFDocumentProxy, pins: readonly PlanPin[])
 async function trace(pdf: PDFDocumentProxy, pins: readonly PlanPin[]) {
   const floors: { outline: PlanOutline; level: number }[] = [];
   const missing: number[] = [];
-  const sheets = new Map<number, { lines: Parameters<typeof planFrames>[0]; width: number; height: number; scale: number }>();
+  const sheets = new Map<number, { lines: Parameters<typeof planFrames>[0]; width: number; height: number; scale: number; reading?: ReturnType<typeof findPlanOutlines>[number] }>();
   for (const sheet of new Set(pins.map(p => p.sheet))) {
     try {
       const page = await pdf.getPage(sheet);
       const v = page.getViewport({ scale: 1 });
       const aspect = v.height / v.width;
       const lines=await readPlanSegments(page);
-      const shape = findPlanOutlines(lines, pins.filter(p => p.sheet === sheet), aspect)[0]?.shapes[0];
+      const reading = findPlanOutlines(lines, pins.filter(p => p.sheet === sheet), aspect)[0];
+      const shape = reading?.shapes[0];
       if (!shape) { missing.push(sheet); continue; }
       const runs = (await page.getTextContent()).items.flatMap(i => "str" in i ? [{text:i.str,size:i.height}] : []);
       const text = runs.map(r=>r.text).join(" ");
       const scale = planScaleFeetPerInch(text);
-      if (scale) sheets.set(sheet, { lines, width: v.width, height: v.height, scale });
+      if (scale) sheets.set(sheet, { lines, width: v.width, height: v.height, scale, reading });
       const level = Number(prominentFloor(text,runs)?.match(/\d+/)?.[0] ?? 1000 + sheet);
       floors.push({ level, outline: {
         id: String(sheet), project_id: draftId, planset_id: draftId, page_number: sheet,
@@ -60,7 +63,8 @@ async function trace(pdf: PDFDocumentProxy, pins: readonly PlanPin[]) {
 }
 
 export function assembleModel(geometry: Awaited<ReturnType<typeof trace>>, pins: readonly PlanPin[],
-  units: readonly ImportUnit[], savedIds?: ReadonlyMap<string, string>) {
+  units: readonly ImportUnit[], savedIds?: ReadonlyMap<string, string>,
+  perimeterProposals?: ReadonlyMap<number,readonly unknown[]>) {
   // Fresh imports carry CAD evidence on the draft. Rebuilds and later
   // elevation fits recover it from the unit without reviving stale arcs.
   units = units.map(unit => {
@@ -68,7 +72,8 @@ export function assembleModel(geometry: Awaited<ReturnType<typeof trace>>, pins:
     if (!source) return unit;
     const arc = source.arc && Math.abs(source.arc.chordMm - Number(unit.details.width) * 25.4) < .01
       ? source.arc : undefined;
-    return { ...unit, arc: unit.arc ?? arc, divisions: unit.divisions ?? source.divisions };
+    return { ...unit, arc: unit.arc ?? arc, divisions: unit.divisions ?? source.divisions,
+      courtyard: unit.courtyard ?? source.courtyard };
   });
   const openings: ProjectOpening[] = [];
   const omitted: string[] = [];
@@ -159,14 +164,42 @@ export function assembleModel(geometry: Awaited<ReturnType<typeof trace>>, pins:
     if (projected && o.unit_details) o.unit_details.previewProjection=projected;
   }
   return { openings, omitted, report: fit?.report, floors: floors.map((f,i) => {
-    const outline = fit?.outlines[i] ?? f.outline;
+    let outline = fit?.outlines[i] ?? f.outline;
+    const sheet = outline.page_number;
+    const page = geometry.sheets?.get(sheet);
+    // Only fresh automatic traces have a reading. Reopened or hand-edited
+    // outlines must retain their coordinates and calibration.
+    if (!fit && page?.reading) {
+      const frames = openings.flatMap(o => {
+        const frame = o.unit_details?.previewFrame;
+        return o.page_number === sheet && frame && !byId.get(o.id)?.courtyard && !frame.suggested && !o.unit_details?.previewConflict &&
+          planEndsAgree(frame) ? [frame] : [];
+      });
+      const trace = refinePerimeter(page,page.reading,pins.filter(p=>p.sheet===sheet),frames);
+      const width=page.width*page.scale*.0254/6,height=page.height*page.scale*.0254/6;
+      const guides=perimeterProposals?.get(sheet);
+      const points = frames.length<3 && guides?.length===1
+        ? pairedWallBox(trace.points,page.lines,width,height,guides[0])
+        : fitWallEvidence(trace.points,frames,width,height,guides);
+      if (points !== outline.points) outline = { ...outline, points,
+        features: mergeFitviewWrite(outline.features, {
+          longSideM: planLongSideMetres(points,page.height/page.width,page.width,page.scale),
+        }),
+      };
+    }
     const divisions = Object.fromEntries(units.flatMap(u => {
       const id = savedIds ? savedIds.get(u.key) : u.key;
       return id && u.divisions && openings.some(o => o.id === id && o.page_number === outline.page_number) ? [[id,u.divisions]] : [];
     }));
     const measured = savedIds ? checkedFrames(openings,outline.page_number) : {};
+    const estimates = savedIds ? checkedFrames(openings,sheet,true) : {};
+    const courtyard = page && !fit && courtyardFromDrawings(
+      openings.filter(o=>o.page_number===sheet && byId.get(o.id)?.courtyard),
+      page.width*page.scale*.0254/6,page.height*page.scale*.0254/6);
     return { ...f, outline: { ...outline, features: mergeFitviewWrite(outline.features, { divisions,
+      ...(courtyard ? { courtyard } : {}),
       ...(Object.keys(measured).length ? { measured } : {}),
+      ...(Object.keys(estimates).length ? { estimates } : {}),
       ...(alignment?.inches && alignment.result.size && openings.some(o=>o.page_number===outline.page_number && /lower/i.test(o.unit_details?.floor ?? o.unit_details?.planFloor ?? ""))
         ? { wallHeightM:alignment.inches*.0254 } : {}),
     }) } };

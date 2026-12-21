@@ -12,6 +12,24 @@ function assembly(x:number) {
 const page={width:200,height:100,scale:6,lines:assembly(20)};
 const target={id:"one",widthIn:49.5,rough:50,x:.24,y:.28};
 
+it("estimates a wider trimmed track only beside a checked frame, preserving CAD size",()=>{
+  const lines=[40,44].flatMap(y=>[line(30,y,60,y),line(61,y,91,y),line(92,y,122,y)]);
+  const panel={...target,widthIn:88,x:.38};
+  const neighbor={x:.85,y:.42,angle:0,spanIn:80,jambErrorMm:5};
+  expect(recoverOpenings({...page,lines},[panel],[]).size).toBe(0);
+  const fit=recoverOpenings({...page,lines},[panel],[neighbor]).get("one");
+  expect(fit).toMatchObject({suggested:true,spanIn:88});
+  expect(fit?.jambErrorMm).toBeUndefined();
+  expect(recoverOpenings({...page,lines},[panel,{...panel,id:"other"}],[neighbor]).size).toBe(0);
+});
+
+it("reads a split rail only when both jambs independently confirm the run",()=>{
+  const lines=[line(20,40,34,40),line(34,40,56,40),line(56,40,70,40),
+    ...[20,70].map(x=>({...line(x,40,x,45),width:1}))];
+  expect(recoverOpenings({...page,lines},[target],[]).get("one")?.spanIn).toBeCloseTo(50);
+  expect(recoverOpenings({...page,lines:lines.slice(0,-1)},[target],[]).size).toBe(0);
+});
+
 it("joins interrupted rails before matching, then checks the complete frame at both jambs",()=>{
   expect(detectOpenings(page).candidates.some(c=>c.parts===2 && c.depth===4)).toBe(true);
   const frame=recoverOpenings(page,[target],[]).get(target.id);

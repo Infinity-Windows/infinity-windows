@@ -24,13 +24,13 @@ export type Measurements = Record<string,Measurement>;
 
 // Keep derived geometry on the outline, never in work records. A changed
 // pin or size immediately invalidates the old fit, including its sill.
-export function checkedFrames(openings:readonly ProjectOpening[], sheet:number) {
+export function checkedFrames(openings:readonly ProjectOpening[], sheet:number, estimates=false) {
   const measured:Measurements={};
   for (const o of openings) {
     const d=o.unit_details, frame=d?.previewFrame;
     if (o.page_number!==sheet || o.pin_x==null || o.pin_y==null || !d?.width || !d.height ||
-        !frame || frame.suggested || d.previewConflict || !planEndsAgree(frame)) continue;
-    const projection=d.previewProjection;
+        !frame || d.previewConflict || (estimates ? !frame.suggested : frame.suggested || !planEndsAgree(frame))) continue;
+    const projection=estimates ? undefined : d.previewProjection;
     measured[o.id]={x:Math.round(o.pin_x*1000)/1000,y:Math.round(o.pin_y*1000)/1000,
       width:d.width,height:d.height,frame,
       // Check the raw error before removing floating-point noise from saved diagnostics.

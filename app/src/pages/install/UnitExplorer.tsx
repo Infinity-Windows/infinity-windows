@@ -1,6 +1,7 @@
-import { withinPlacementLimit, planEndsAgree } from "../../lib/install/placementTolerance";
+import { currentMeasurement, withinPlacementLimit, planEndsAgree } from "../../lib/install/placementTolerance";
+import { currentCourtyard } from "../../lib/install/courtyard";
 import { useState, type ComponentProps } from "react";
-import { Model, onSheet, read, markOf, standsOnFloor } from "./UnitModel";
+import { Model, onSheet, read, markOf, standsOnFloor, peerSill } from "./UnitModel";
 import { unitDefinitionDiagram } from "../../lib/install/unitDefinitionDiagram";
 import { unitNominalSize } from "../../lib/install/unitSize";
 import { formatInchesMm } from "../../lib/install/dimensionEntry";
@@ -28,7 +29,13 @@ export function UnitExplorer({ setPickedId, setLevel, initialFocus, draft, ...pr
   const unit = mapped.find(o => o.id === pickedId);
   const outline = unit && floors.find(f => onSheet(unit, f.outline))?.outline;
   const fit = outline && read(outline);
-  const details = unit?.unit_details;
+  const checked = unit && currentMeasurement(unit,fit?.measured);
+  const estimate = unit && !fit?.inside?.includes(unit.id) && currentMeasurement(unit,fit?.estimates);
+  const peer = unit && outline ? peerSill(unit,outline,mapped) : undefined;
+  const courtyard = unit && outline && fit?.courtyard &&
+    currentCourtyard(fit.courtyard,mapped.filter(o=>onSheet(o,outline)),fit.inside??[])?.members[unit.id];
+  const details = checked || courtyard || estimate ? { ...unit?.unit_details,
+    previewFrame:checked?.frame ?? courtyard?.frame ?? (estimate || undefined)?.frame, previewProjection:checked?.projection } : unit?.unit_details;
   const { widthIn, heightIn, source } = unitNominalSize(unit);
   const isDraft = draft && !unit?.project_id;
   const sill = unit && fit?.sillById?.[unit.id];
@@ -75,11 +82,11 @@ export function UnitExplorer({ setPickedId, setLevel, initialFocus, draft, ...pr
         ? ["Flagged", unit.condition === "damaged" && "Damaged", unit.flag_kind?.replaceAll("_", " "), unit.flag_note].filter(Boolean).join(" · ") : "No flag recorded"}</p>
       <p>{unit.condition_note || "No condition note"}</p></>}
       {details?.lean && width && heightIn && span && <p>{Math.round(width)} × {Math.round(heightIn * 25.4)} mm · Full span {Math.round(span)} mm</p>}
-      <small>Approximate · {details?.previewFrame?.suggested ? "AI-assisted plan axis · Verify placement" : details?.previewFrame ? "Plan frame candidate · Check sill and facing" : details?.previewInferred ? "Inferred from partial elevation · Review" : fit?.inside?.includes(unit.id) ? "Interior, direction assumed" : fit?.along?.[unit.id] != null ? "Elevation fit available" : "Check placement · Plan pin only"}
+      <small>Approximate · {checked ? "Plan ends checked" : courtyard ? "Courtyard estimate · Verify placement" : details?.previewFrame?.suggested ? "Estimated plan axis · Verify placement" : details?.previewFrame ? "Plan frame candidate · Check sill and facing" : details?.previewInferred ? "Inferred from partial elevation · Review" : fit?.inside?.includes(unit.id) ? "Interior, direction assumed" : fit?.along?.[unit.id] != null ? "Elevation fit available" : "Check placement · Plan pin only"}
         {details?.previewProjection ? (" · " + details.previewProjection.title + " · Estimated sill " +
           Math.round(details.previewProjection.sillIn*25.4) + " mm · Centre difference " + details.previewProjection.centerMm.toFixed(1) +
           " mm" + (details.previewProjection.edgeMm == null ? " · Borders unclear" : " · Max edge difference " +
-          details.previewProjection.edgeMm.toFixed(1) + " mm")) : !standsOnFloor(unit) && (fit?.sillById ? (fit.sillById[unit.id] == null ? " · Assumed sill" : " · Fitted sill " + Math.round((sill ?? 0) * 1000) + " mm") : fit?.sillsM?.[markOf(unit)] == null ? " · Assumed sill" : " · Sill by mark")}
+          details.previewProjection.edgeMm.toFixed(1) + " mm")) : !standsOnFloor(unit) && (peer!=null && sill==null && (fit?.sillById || fit?.sillsM?.[markOf(unit)]==null) ? " · Estimated sill from similar units " + Math.round(peer*1000) + " mm" : fit?.sillById ? (fit.sillById[unit.id] == null ? " · Assumed sill" : " · Fitted sill " + Math.round((sill ?? 0) * 1000) + " mm") : fit?.sillsM?.[markOf(unit)] == null ? " · Assumed sill" : " · Sill by mark")}
         {details?.previewFrame?.arc && (" · Curved · Width is chord · Arc " + details.previewFrame.arc.arcMm +
           " mm · Radius " + details.previewFrame.arc.radiusMm + " mm · Plan end difference " +
           details.previewFrame.arc.endDifferenceMm.toFixed(1) + " mm" + (planEndsAgree(details.previewFrame) ? "" : " · Review"))}

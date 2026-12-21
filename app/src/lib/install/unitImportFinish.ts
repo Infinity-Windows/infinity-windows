@@ -12,10 +12,10 @@ export type ImportOpening = {
   sheet?: number;
   manualDefinition?: ManualImportDefinition;
   pinnedUnitId?: string;
-  draft?: Pick<CadUnitDraft, "kind" | "label" | "sheet" | "sourceName" | "sourceSheet" | "widthMm" | "heightMm" | "configuration" | "material" | "lean" | "cornerDeg" | "divisions" | "roughWidthIn" | "arc" | "conflictingSize" | "itemNumber">;
+  draft?: Pick<CadUnitDraft, "kind" | "label" | "room" | "sheet" | "sourceName" | "sourceSheet" | "widthMm" | "heightMm" | "configuration" | "material" | "lean" | "cornerDeg" | "divisions" | "roughWidthIn" | "arc" | "conflictingSize" | "itemNumber">;
 };
 
-export type ImportUnit = { key: string; code: string; mark: string; floor: string | null; details: UnitDetails; conflictingSize?: CadUnitDraft["conflictingSize"]; arc?: CadUnitDraft["arc"]; roughWidthIn?: number; divisions?: CadUnitDraft["divisions"]; reason: string };
+export type ImportUnit = { key: string; code: string; mark: string; floor: string | null; courtyard?: boolean; details: UnitDetails; conflictingSize?: CadUnitDraft["conflictingSize"]; arc?: CadUnitDraft["arc"]; roughWidthIn?: number; divisions?: CadUnitDraft["divisions"]; reason: string };
 /** A unit already on the job, as the import needs to see it. */
 export type ExistingUnit = {
   id: string; code: string;
@@ -160,6 +160,7 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
     const level = floor ? { floor } : opening.floor?.trim() ? { planFloor: opening.floor.trim() } : {};
     units.push({
       key: opening.key, code, mark, floor: opening.floor,
+      ...(!opening.manualDefinition && /^courtyard$/i.test(opening.draft?.room?.trim() ?? "") ? { courtyard:true } : {}),
       ...(!opening.manualDefinition && !widthMm && !heightMm && opening.draft?.conflictingSize ? {conflictingSize:opening.draft.conflictingSize} : {}),
       ...(!opening.manualDefinition && opening.draft?.arc && opening.draft.widthMm === opening.draft.arc.chordMm ? {arc:opening.draft.arc} : {}),
       ...(!opening.manualDefinition && opening.draft?.roughWidthIn ? { roughWidthIn: opening.draft.roughWidthIn } : {}),
