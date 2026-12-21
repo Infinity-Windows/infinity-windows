@@ -5,6 +5,7 @@ import { relayCommand } from "../../../supabase/functions/_shared/textRelay.ts";
  * report or field-setup conversation rather than sending it to the offline brain. */
 export function isOperationalAsk(question: string, hasContext = false): boolean {
   return hasContext || !!relayCommand(question, false)
+    || /\b(time[ -]off|days? off|vacation|sick|pto|leave requests?|pending requests?|approve leave|(?:need|take|have|want) (?:\w+ ){1,4}off|d[ií]as? libres?|vacaciones|enferm[oa]|permisos?|solicitudes pendientes)\b/i.test(question)
     || /\b(hours?|timecards?|payroll|export\w*|report\w*|schedule\w*|assign\w*|crew|job\w*|project\w*|progress|summary|summari[sz]\w*|horas?|n[oó]mina|informe\w*|export\w*|horario\w*|asign\w*|cuadrilla|obra\w*|proyecto\w*|resumen|avance)\b/i.test(question)
     || /\b(where (?:is|are) .+ (?:working|scheduled)|where (?:is|are) [a-z]+(?: [a-z]+)?(?=[?.!]*$)|daily logs?|who (?:is|was) on|what (?:did|is|was) .+ (?:work|working|do|doing)|where[’']s [a-z]+|where['’]s .+ working|d[oó]nde trabaja\w*|plan|reschedule|move .+ to|clear .+ (?:for|on)|costs?|pay rates?|approve .+ (?:time|hours))\b/i.test(question)
     || isFieldAsk(question);

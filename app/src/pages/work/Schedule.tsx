@@ -32,7 +32,7 @@ import { getMyProfile } from "../../lib/install/api";
 import { TimeOffPanel } from "../../components/timeOff/TimeOffPanel";
 import { listTimeOff } from "../../lib/timeOff/api";
 import { availableAssignments } from "../../lib/timeOff/model";
-import { isForemanPlus, isSupervisorPlus } from "../../lib/install/types";
+import { isForemanPlus } from "../../lib/install/types";
 import { savedCopyReason } from "../../lib/offline/useSavedCopy";
 import { useConnection } from "../../lib/offline/useWeakSignal";
 import { listAssignments, listMyPublished } from "../../lib/schedule/api";
@@ -63,6 +63,7 @@ export const SHOW_MORE_DAYS = 14;
 export function Schedule() {
   const t = useT();
   const today = todayLocalISO();
+  const [requestSlot, setRequestSlot] = useState<HTMLDivElement | null>(null);
   const [days, setDays] = useState(SCHEDULE_WINDOW_DAYS);
   const to = addDaysISO(today, days);
   const me = useQuery({ queryKey: ["myProfile"], queryFn: getMyProfile });
@@ -138,7 +139,7 @@ export function Schedule() {
 
   return (
     <div className="page work-screen" data-testid="schedule-screen">
-      <p className="ws-top">
+      <header className="ws-top schedule-heading">
         <strong>{t("nav.schedule")}</strong>
         {lead && (
           <span className="ws-chip-row" role="group" aria-label={t("work.lead.crew")}>
@@ -161,7 +162,8 @@ export function Schedule() {
             </button>
           </span>
         )}
-      </p>
+        <div className="schedule-request" ref={setRequestSlot} />
+      </header>
       {view === "crew" && (
         <p className="ws-meta">
           <Link to="/scheduling" className="ws-link" style={{ padding: 0 }}>
@@ -170,10 +172,7 @@ export function Schedule() {
         </p>
       )}
 
-      {myId && <div style={{ gridColumn: "1 / -1" }}>
-        {view === "mine" && <TimeOffPanel key={myId} schedule />}
-        {isSupervisorPlus(effectiveRole) && <TimeOffPanel key="queue" schedule team />}
-      </div>}
+      {myId && view === "mine" && <TimeOffPanel key={myId} requestSlot={requestSlot} />}
 
       {reason && !noData && (
         <p className="ws-saved" role="status" data-testid="schedule-saved">

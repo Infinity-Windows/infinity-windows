@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { describesUnit, isFieldAsk, isOperationalAsk } from "./askRouting";
 
+it("routes personal leave, supervisor lists and explicit confirmations to live tools", () => {
+  for (const q of ["I need Friday off", "Request time off", "I am sick today", "Show pending time-off requests", "Approve leave 100001", "Aprobar permiso 100001", "Necesito días libres"]) {
+    expect(isOperationalAsk(q), q).toBe(true);
+  }
+});
+
 describe("routing field work to Forge AI", () => {
   it("sends the first typed message of each core field action to the live tools", () => {
     for (const q of [

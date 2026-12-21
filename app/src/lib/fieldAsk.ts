@@ -253,7 +253,7 @@ export async function listUnsent(userId: string): Promise<UnsentField[]> {
  * covers), the job clock, map ownership and jobs. Refreshed after any receipt
  * or choice so cached screens show a new claim or crew record at once. */
 export const FIELD_QUERY_ROOTS = [
-  "timeOff",
+  "timeOff", "mySchedule", "workSchedule", "scheduleAssignments", "scheduleCoverage", "scheduleDrafts",
   "customWorkUnits", "customWorkSessions", "customWorkTypes", "customWorkHistory", "crewWorkRecords",
   "myOpenSession", "myActivePhases", "serviceActive", "serviceVisit",
   "openShift", "myOpenings", "openings", "openingAssignments", "customWorkCrewOpenings", "customWorkOpening", "projects", "jobScopes",

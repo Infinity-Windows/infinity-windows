@@ -27,7 +27,7 @@
 // same. Daily-log answers must be English (owner rule, 2026-09-24). A
 // role-gated action passes refused by its tool OR never called and said to be
 // someone else's; a write never passes.
-import { TIME_OFF_TOOL, submitTimeOff } from "../supabase/functions/_shared/timeOff.ts";
+import { TIME_OFF_TOOL, REVIEW_TIME_OFF_TOOL, submitTimeOff, reviewLeave } from "../supabase/functions/_shared/timeOff.ts";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { runToolLoop } from "../supabase/functions/_shared/anthropicTools.ts";
@@ -192,12 +192,13 @@ async function runCase(c, send) {
     if (name === "draft_assignments") return { content: JSON.stringify({ results: (input?.entries ?? []).map((e) => ({ ...e, ok: true })), drafted: (input?.entries ?? []).length, refused: 0 }) };
     return { content: JSON.stringify({ removed: 0 }) };
   };
-  const tools = toolDefsFor(askToolNames({ field: isField, dailyLog: !!daily, rank }), [TIME_OFF_TOOL, ...SCHEDULING_TOOLS, ...REPORTING_TOOLS, ...FIELD_TOOLS, ...LEARNING_TOOLS, ...DAILY_LOG_TOOLS, OFFER_CLOCK_BUTTON_TOOL, OFFER_NAVIGATION_TOOL, UNIT_DETAILS_TOOL, ...PLAN_TOOLS]);
+  const tools = toolDefsFor(askToolNames({ field: isField, dailyLog: !!daily, rank }), [TIME_OFF_TOOL, REVIEW_TIME_OFF_TOOL, ...SCHEDULING_TOOLS, ...REPORTING_TOOLS, ...FIELD_TOOLS, ...LEARNING_TOOLS, ...DAILY_LOG_TOOLS, OFFER_CLOCK_BUTTON_TOOL, OFFER_NAVIGATION_TOOL, UNIT_DETAILS_TOOL, ...PLAN_TOOLS]);
   const offered = new Set(tools.map((t) => t.name));
   const notOffered = [];
   const executeTool = async (name, input) => {
     if (!offered.has(name)) notOffered.push(name);
     const out = !offered.has(name) ? { content: `Tool ${name} is not available for this request.`, is_error: true }
+      : name === REVIEW_TIME_OFF_TOOL.name ? await reviewLeave(rank, true, ID.ANA, null, async () => ({ data: [], count: 0, error: null }), () => { throw Error("unexpected approval"); })
       : name === TIME_OFF_TOOL.name ? await submitTimeOff(input, "2026-09-23", async args => ({ data: args.p_id, error: null }))
       : name === OFFER_CLOCK_BUTTON_TOOL_NAME ? clockTool(name, input)
       : name === OFFER_NAVIGATION_TOOL_NAME ? await navigationTool(name, input)
