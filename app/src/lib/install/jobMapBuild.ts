@@ -57,7 +57,7 @@ async function readPlan(planset: Planset) {
  * process I want to be automated"). What it cannot settle on its own comes
  * back as a short list to check, never as a screen to work through.
  */
-export async function buildJobMap(projectId: string): Promise<MapBuildReport | "no-plan" | "no-marks"> {
+export async function buildJobMap(projectId: string, stage: "all" | "place" | "outline" = "all"): Promise<MapBuildReport | "no-plan" | "no-marks"> {
   // Every drawing kept with the job is a candidate, whether it came in at the
   // upload page or through the unit import, and whichever slot it was filed
   // under (Matt, 2026-12-01). The plan the job is already mapped on stays the
@@ -85,26 +85,42 @@ export async function buildJobMap(projectId: string): Promise<MapBuildReport | "
     const plan = planJobPins(openings, planset.id, callouts);
     const unplaced = [...plan.unplaced];
     const placed: typeof plan.placements = [];
-    for (const { unit, at } of plan.placements) {
+    for (const { unit, at } of stage==="outline" ? [] : plan.placements) {
       await pinImportedUnit(unit.id, planset.id, at).then(() => { placed.push({ unit, at }); })
         .catch(() => { unplaced.push({ code: unit.code, why: "pin-failed" }); });
     }
 
+    const result = { stage, placed:placed.length, alreadyPlaced:plan.alreadyPlaced,
+      unplaced, spareMarks:plan.spareMarks, sharedMarks:plan.sharedMarks };
+    if(stage==="place")return {...result,outlined:[],untraced:[]};
     const have = new Set((await listPlanOutlines(projectId, planset.id)).map(row => row.page_number));
     const marks = new Map<number, PlanPoint[]>();
     for (const callout of callouts) {
       if (!have.has(callout.sheet)) marks.set(callout.sheet, [...(marks.get(callout.sheet) ?? []), callout]);
     }
-    // A deferred first build has the same CAD inputs as Finish. Only include
-    // successful new pins. Never refit a manual placement or an existing trace.
+    // Older imports have dimensions and marks but no drawingSource. Reuse a
+    // saved location only when it still matches exactly one printed mark at
+    // database precision. A moved pin is never an input to an automatic fit.
     let fitted = false;
     let prepared: PlanOutline[] = [];
-    if (!have.size && placed.some(({ unit }) => unit.source)) {
+    if (marks.size) {
       try {
         const { assembleModel, drawingGeometry } = await import("../../pages/install/automaticModel");
-        const pins = placed.map(({ unit, at }) => ({ ...at, key: unit.id }));
+        const matches = [...(stage==="outline" ? plan.placements : placed)];
+        for(const o of openings){
+          if(o.planset_id!==planset.id || o.pin_x==null || o.pin_y==null || o.unit_details?.placeholder)continue;
+          const mark=unitMark(o.opening_code,o.unit_details?.sourceMark);
+          const at=callouts.filter(c=>c.sheet===o.page_number && key(c.mark)===key(mark) &&
+            Math.abs(c.x-Number(o.pin_x))<=.000501 && Math.abs(c.y-Number(o.pin_y))<=.000501);
+          if(at.length===1)matches.push({unit:{id:o.id,code:o.opening_code,mark,floor:at[0].floor},at:at[0]});
+        }
+        const pins = matches.map(({ unit, at }) => ({ ...at, key: unit.id }));
+        // Supply anchors even when a sheet has only manual or unmatched units.
+        for(const [sheet,anchors] of marks)if(!pins.some(p=>p.sheet===sheet)){
+          anchors.forEach((p,i)=>pins.push({...p,sheet,key:"anchor-"+sheet+"-"+i,mark:"",floor:null}));
+        }
         const byId = new Map(openings.map(o => [o.id, o.unit_details]));
-        const units = placed.map(({ unit }) => {
+        const units = matches.map(({ unit }) => {
           const details = byId.get(unit.id) ?? {};
           return { key: unit.id, code: unit.code, mark: unit.mark, floor: details.floor ?? details.planFloor ?? null,
             details, reason: "Saved drawing" };
@@ -112,16 +128,17 @@ export async function buildJobMap(projectId: string): Promise<MapBuildReport | "
         const geometry = await drawingGeometry(pdf, pins);
         const { reviewPlan } = await import("../../pages/install/planReview");
         const guides=await reviewPlan(pdf,projectId,pins.map(p=>p.sheet));
-        const model = assembleModel(geometry, pins, units, new Map(pins.map(p => [p.key, p.key])),guides);
+        const input=stage==="outline" ? {...geometry,views:{...geometry.views,views:[],named:[]}} : geometry;
+        const model = assembleModel(input, pins, units, new Map(pins.map(p => [p.key, p.key])),guides);
         prepared = model.floors.map(f => f.outline);
-        fitted = !!model.report || !!geometry.views.named.length;
+        fitted = stage==="all" && (!!model.report || !!geometry.views.named.length);
       } catch {
         // A failed measurement must still allow the ordinary plan trace below.
       }
     }
     const untraced = await outlineImportSheets(projectId, planset.id, pdf, marks, prepared);
     return {
-      fitted, placed: placed.length, alreadyPlaced: plan.alreadyPlaced, unplaced, spareMarks: plan.spareMarks, sharedMarks: plan.sharedMarks,
+      ...result, fitted,
       outlined: [...marks.keys()].filter(sheet => !untraced.includes(sheet)), untraced,
     };
   } finally {

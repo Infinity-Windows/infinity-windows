@@ -128,6 +128,8 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
     }
   };
   const build: [string, () => Promise<void>] = ["Placing units and tracing walls…", async () => { setReports({ built: await buildJobMap(projectId) }); }];
+  const placeMissing: typeof build = ["Placing unpinned units…",async()=>setReports({built:await buildJobMap(projectId,"place")})];
+  const traceMissing: typeof build = ["Tracing missing walls…",async()=>setReports({built:await buildJobMap(projectId,"outline")})];
   const refine: [string, () => Promise<void>] = ["Measuring the elevations…", async () => {
     // Read afresh: a build in the same run has just changed both.
     const [units, traced] = await Promise.all([listOpenings(projectId), listPlanOutlines(projectId)]);
@@ -209,7 +211,7 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
       : alongRead
       ? `${alongRead} of ${placedCount} measured off the elevations: each is the pair of jambs its own width apart, drawn at its mark. The rest sit at their plan marks.`
       : "At their plan marks until the elevations are measured."],
-    [sillRead ? "read" : "assumed", "Sill heights", sillRead ? `${sillRead} of ${inWall.length} measured off the elevations. The rest ${SILL} m.` : `${SILL} m each until the elevations are measured.`],
+    [sillRead ? "read" : "assumed", "Sill heights", sillRead ? `${sillRead} of ${inWall.length} measured off the elevations. Other sills follow similar units when possible, otherwise ${SILL} m.` : `${SILL} m each until the elevations are measured.`],
     [worn.length ? "read" : "none", "Elevations on the walls", worn.length
       ? `${worn.length} faces wear their elevation (${worn.map(face => face.name).join(", ")}), slid onto the plan's corners at the drawing's own scale, with parapets at their stated heights.`
       : "Plain flat-topped walls until the elevations are measured."],
@@ -220,7 +222,7 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
     ...(typeof built === "object" ? [
       built.unplaced.length ? `${built.unplaced.length} units have no mark to sit on: ${built.unplaced.slice(0, 12).map(row => row.code).join(", ")}` : "",
       built.spareMarks ? `${built.spareMarks} plan marks have no unit on them.` : "",
-      built.sharedMarks ? `${built.sharedMarks} identical units were shared out among their marks in plan order.` : "",
+      built.stage!=="outline" && built.sharedMarks ? `${built.sharedMarks} identical units were shared out among their marks in plan order.` : "",
       built.untraced.length ? `No building outline found on plan sheet ${built.untraced.join(", ")}.` : "",
     ] : []),
     built === "no-plan" ? "This job has no plan PDF yet. Add one below." : "",
@@ -266,7 +268,15 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
             {running ? <span role="status">{running}</span> : <>
               {(outlines.length === 0 || unplaced.some(opening => !opening.unit_details?.placeholder)) &&
                 <button type="button" className="button-like" onClick={() => void run(outlines.length ? [build] : [build, fitIfNeeded])}>Build from drawings</button>}
-              {outlines.length > 0 && <button type="button" className="button-like" onClick={() => void run([refine])}>Fit to elevations</button>}
+              <details>
+                <summary>Run one step</summary>
+                <div className="row-gap" style={{flexWrap:"wrap",marginTop:8}}>
+                  <button type="button" className="button-like" onClick={()=>void run([placeMissing])}>Place unpinned units</button>
+                  <button type="button" className="button-like" onClick={()=>void run([traceMissing])}>Trace missing walls</button>
+                  {outlines.length > 0 && <button type="button" className="button-like" onClick={() => void run([refine])}>Fit to elevations</button>}
+                </div>
+                <small>Use saved units and drawings. Existing pins and wall outlines stay in place.</small>
+              </details>
               {outlines.length > 0 && (sure
                 ? <>
                   <button type="button" className="button-like" onClick={() => void run([clear])}>Clear the model only</button>
@@ -276,6 +286,8 @@ export function JobModelPanel({ projectId, outlines, openings, canEdit, initialF
             </>}
           </div>}
           {error && <p role="alert" className="muted">{error}</p>}
+          {typeof built==="object" && built.stage==="place" && <small role="status">{built.placed} placed · {built.alreadyPlaced} pins kept</small>}
+          {typeof built==="object" && built.stage==="outline" && <small role="status">{built.outlined.length} new floor outlines · No pins changed</small>}
           {loose.length > 0 && <>
             <h3 style={{ ...heading, marginTop: 10 }}>To check from the last run</h3>
             <ul className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{loose.map(item => <li key={item}>{item}</li>)}</ul>

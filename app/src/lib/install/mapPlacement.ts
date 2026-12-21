@@ -2,6 +2,7 @@ export type MapUnit = { source?: { sheet: number; x: number; y: number }; id: st
 export type MapCallout = { mark: string; floor: number | string | null; sheet: number; x: number; y: number };
 export type MapPlacement = { unit: MapUnit; at: MapCallout };
 export type MapBuildReport = {
+  stage?: "all" | "place" | "outline";
   fitted?: boolean;
   placed: number;
   alreadyPlaced: number;
