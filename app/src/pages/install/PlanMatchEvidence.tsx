@@ -94,11 +94,11 @@ export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, sugge
       <h3>Mark {opening.mark} <span>{opening.floor ?? "Floor unclear"}</span></h3>
       <button type="button" data-variant="ghost" aria-label="Close evidence" onClick={onClose}><X size={16} aria-hidden="true"/></button>
     </header>
-    {variant && !reviewed && <p className="ub-alert" data-tone="info">Compare {variant.label} with {relatedDraft?.label}. The suffix suggests a variant, but the opening still needs confirmation.</p>}
+    {variant && !reviewed && <p className="ub-alert" data-tone="info">Compare {variant.label} with {relatedDraft?.label}. The letter suggests a variation of the same unit. Check that it fits this opening.</p>}
     <div className="ub-evidence-fields">
       <label>Opening mark <input value={mark} onChange={event => setMark(event.target.value)}/></label>
       <label>Floor <input value={floor} onChange={event => setFloor(event.target.value)}/></label>
-      <label>Compare CAD drawing <select value={choice} onChange={event => { setChoice(event.target.value); setValidDimensions(true); setNote(""); }} disabled={busy}>
+      <label>Shop drawing <select value={choice} onChange={event => { setChoice(event.target.value); setValidDimensions(true); setNote(""); }} disabled={busy}>
         <option value="">Choose a drawing</option>
         <option value={NO_CAD}>No CAD</option>
         {likelyDrawings.length > 0 && <optgroup label="Likely drawings">{likelyDrawings.map(drawingOption)}</optgroup>}
@@ -108,7 +108,7 @@ export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, sugge
       </select></label>
     </div>
     {quantity?.expected != null && quantity.found >= quantity.expected && <p className="ub-alert" data-tone="warn">
-      Linking this opening to {candidate?.label} would bring it to {quantity.found + 1} / {quantity.expected}.
+      The shop drawing lists {quantity.expected} of {candidate?.label}. This would make {quantity.found + 1}.
     </p>}
     <div className="ub-evidence-pair">
       <figure className="cad-import-source"><figcaption><span>Plan sheet {opening.sheet}</span>
@@ -135,8 +135,7 @@ export function PlanMatchEvidence({ opening, plan, cad, drafts, projectId, sugge
       onChange={setManualDefinition} onValidChange={setValidDimensions}/>}
     <footer className="ub-evidence-foot">
       {choice !== NO_CAD && !suggested && drafts.length > 0 && <div className="ub-ai">
-        <button type="button" disabled={!planCrop || busy} onClick={() => void askAi()}><Sparkles size={16} aria-hidden="true"/>{busy ? "Reviewing…" : import.meta.env.DEV ? "Ask local Codex to review" : "Ask OpenAI to review"}</button>
-        <p className="ub-note">Sends the opening crop and up to three nearby CAD crops for a suggested match. No job records are saved.{import.meta.env.DEV && " In development this runs through Codex on this computer."}</p>
+        <button type="button" disabled={!planCrop || busy} onClick={() => void askAi()}><Sparkles size={16} aria-hidden="true"/>{busy ? "Comparing…" : "Ask AI to compare"}</button>
       </div>}
       {choice === NO_CAD && !manualDefinition
         ? <button type="button" data-variant="primary" disabled={busy} onClick={() => setManualDefinition({})}>Define Unit</button>

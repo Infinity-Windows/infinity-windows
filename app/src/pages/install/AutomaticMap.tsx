@@ -1,5 +1,5 @@
 import { sizeConflict } from "../../lib/install/crossDrawing";
-import { withinPlacementLimit, planEndsAgree, PLACEMENT_LIMIT_MM } from "../../lib/install/placementTolerance";
+import { withinPlacementLimit } from "../../lib/install/placementTolerance";
 import { useEffect, useMemo, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { ProjectOpening } from "../../lib/install/types";
@@ -26,7 +26,7 @@ async function compare(pdf:PDFDocumentProxy,projectId:string,task:Task,cad?:PDFD
     pin:task.pin,axes:task.axes.map(a=>a.endpoints)});
   if(!answer || answer.error)return answer;
   if(sizeConflict(answer,task))
-    return {...answer,status:"conflict",shape:"unclear",endpoints:null,box:null,reason:"Supplier dimensions disagree. "+String(answer.reason??"")};
+    return {...answer,status:"conflict",shape:"unclear",endpoints:null,box:null,reason:"The sizes on the drawings disagree. "+String(answer.reason??"")};
   return {...answer,viewName:elevation?task.view?.view.name:undefined};
 }
 const documentIds=new WeakMap<PDFDocumentProxy,number>();
@@ -127,52 +127,27 @@ export function AutomaticMap({ onConflicts, cadPdf, pdf, pins, units, saved, pro
     }
     onConflicts?.(warnings);
   }, [notes, state, pdf, onConflicts]);
-  if (state?.pdf !== pdf) return <p role="status">Tracing walls and checking elevations…</p>;
-  if (!model?.floors.length) return <p role="status">No outline found. Check the plan marks and scale.</p>;
+  if (state?.pdf !== pdf) return <p role="status">Drawing the map preview…</p>;
+  if (!model?.floors.length) return <p role="status">No map preview: the building walls could not be traced on this plan. You can still save the units.</p>;
   const conflicts=state.tasks?.filter(t=>notes[t.key]?.status==="conflict")??[];
   const count = model.openings.length;
-  const fit = model.report?.spots ?? 0;
-  const frames = model.openings.filter(o => o.unit_details?.previewFrame).length;
-  const projections = model.openings.filter(o=>o.unit_details?.previewProjection);
-  const checked = model.openings.filter(o => planEndsAgree(o.unit_details?.previewFrame));
-  const inferred=model.openings.filter(o=>o.unit_details?.previewInferred).length;
   const missing = pins.filter(p => !model.openings.some(o => o.id === p.key));
-  return <section aria-label="Automatic placement review">
-    {ready && projectId && !guides && <p role="status">Checking the building outline against the sheets…</p>}
-    {ready && projectId && guides?.size===0 && <p role="status">Using the local trace. Check the outline before relying on the map.</p>}
-    {!!state.geometry?.views?.failedSheets.length && <p role="status">Check unreadable elevation sheets {state.geometry.views.failedSheets.join(", ")}.</p>}
-    {state.geometry?.views.named.some(v=>!v.image) && <p role="status">Some elevation images could not be measured. Check the original sheets.</p>}
-    {state.geometry?.views.named.some(v=>v.gradeOnly) && <p role="status">Grade is shown without a confirmed floor reference. Check sill heights before using these views.</p>}
-    {!!state.geometry?.missing.length && <p role="status">Check missing outlines on sheets {state.geometry.missing.join(", ")}.</p>}
-    <p role="status"><strong>{fit-inferred+projections.length} aligned to elevations</strong> · {inferred} inferred · {frames} plan frame candidates · {count - fit - frames} estimated from pins · {missing.length} off model</p>
-    {frames > 0 && <p>{checked.length} of {pins.length} with plan end differences within {PLACEMENT_LIMIT_MM} mm · Preview only · Check drawing conflicts separately</p>}
-    {(projections.length>0 || (enabled && !!state.facades?.length)) && <details><summary>Check projected edges against elevations ({projections.length})</summary>
-      {projections.length===0 ? <p>No independent edge check available. AI readings are suggestions only.</p> : <><p>{projections.filter(o=>withinPlacementLimit(o.unit_details?.previewProjection?.edgeMm)).length} with all four edge differences within {PLACEMENT_LIMIT_MM} mm.
-        Largest edge difference in the drawing. Sills come from the elevation.</p>
-      <table><thead><tr><th>Unit</th><th>View</th><th>Centre (mm)</th><th>Edge (mm)</th></tr></thead>
-        <tbody>{projections.map(o=>{
-          const v=o.unit_details!.previewProjection!;
-          return <tr key={o.id}><td>{o.opening_code}</td><td>{v.title}</td><td>{v.centerMm.toFixed(1)}</td><td>{v.edgeMm?.toFixed(1)??"Unclear"}</td></tr>;
-        })}</tbody>
-      </table></>}
-      {enabled && state.facades?.map(({view})=>{
-        const response=notes[view.name];
-        const rows=Array.isArray(response?.units)?response.units:[];
-        return <details key={view.name}><summary>{view.name} · AI suggestions for review</summary>
-          {!response ? "Pending" : !rows.length ? "No reading" : rows.map((r,i)=>
-            <p key={i}>#{view.marks[r.index]?.mark} · {r.level??"Level unclear"} · Sill {r.sillFt??"?"} ft · Head {r.headFt??"?"} ft</p>)}
-        </details>;
-      })}
-    </details>}
-    {!!conflicts.length && <p role="status">Possible drawing conflicts for {conflicts.map(t=>t.code??t.mark).join(", ")}. Check the source drawings even if the endpoints fit.</p>}
-    {!!state.tasks?.length && <details><summary>Placement reviews ({state.tasks.length})</summary>
-      {state.tasks.map(task => <p key={task.key}>{task.code??task.mark} · Sheet {task.sheet} · {
-        enabled && projectId ? (notes[task.key] ? String(notes[task.key].status??notes[task.key].shape) + " · " + (notes[task.key].wall?String(notes[task.key].wall)+" · ":"") + String(notes[task.key].reason) : "Review pending") : "Check drawing"
-      }</p>)}
-      <small>AI suggestions do not move pins or override measured geometry.</small>
-    </details>}
-    {missing.length > 0 && <details><summary>Check size, floor or drawing match</summary>
-      {missing.map(p => p.mark ? p.mark + " (sheet " + p.sheet + ")" : p.key).join(", ")}</details>}
+  const asked = enabled && projectId ? (state.tasks?.length ?? 0) + (state.facades?.length ?? 0) : 0;
+  const answered = Object.keys(notes).length;
+  const views = state.geometry?.views;
+  // Sheets to look at, one line however many ways reading them fell short.
+  const elevations = [views?.failedSheets.length && `Elevation sheets ${views.failedSheets.join(", ")} could not be read.`,
+    views?.named.some(v => !v.image || v.gradeOnly) && "Some heights could not be read from the elevations. Check sill heights."].filter(Boolean).join(" ");
+  return <section aria-label="Map preview">
+    <h2>Map preview</h2>
+    <p role="status"><strong>{count} of {pins.length}</strong> openings are on the preview. Positions are estimated until you check them.</p>
+    {((ready && projectId && !guides) || answered < asked) && <p role="status" className="ub-progress">Checking positions against the drawings…{asked > 0 && guides ? ` ${answered} of ${asked}` : ""}</p>}
+    {!!conflicts.length && <div role="status" className="ub-alert" data-tone="warn"><div><strong>Drawings disagree</strong>
+      {conflicts.map(t => <p key={t.key}>{t.code ?? t.mark}: {String(notes[t.key].reason || "Compare the plan with the shop drawing.")}</p>)}</div></div>}
+    {!!missing.length && <p>Not on the preview, because the size, floor or drawing is missing: {missing.map(p => p.mark ?? "unmarked").join(", ")}.</p>}
+    {!!state.geometry?.missing.length && <p>The walls on sheet {state.geometry.missing.join(", ")} could not be traced.</p>}
+    {elevations && <p>{elevations}</p>}
+    {ready && projectId && guides?.size===0 && <p>The building outline could not be double-checked. Look it over before you rely on the map.</p>}
     {count > 0 && <UnitExplorer draft {...{ skins, level, setLevel, pickedId, setPickedId }}
       floors={model.floors} openings={model.openings} placing={false} onPlace={() => {}}/>}
   </section>;

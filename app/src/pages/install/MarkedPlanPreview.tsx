@@ -6,7 +6,7 @@ import building3Units from "../installerPilot/building3UnitDetails.json";
 import { reviewCounts, compareCadQuantities, compareOpeningCounts, openingCountKey, overlappingOpeningIndexes, parsePreviewOpeningMarks, type ExpectedOpening } from "../../lib/install/planOpeningReview";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Download, Plus, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Plus, Sparkles, X } from "lucide-react";
 import { cleanPlan } from "../../../../supabase/functions/_shared/cadReviewPrompt.mts";
 import { aiCrop, askCadAi, AI_POOL, reviewOpeningWithAi, runPool, type AiMatch } from "./aiCadReview";
 import { DrawingCompare, type CompareTarget } from "./DrawingCompare";
@@ -317,6 +317,9 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     ? { key: unmatchedRows[0].key, draft: shortDrawings[0].draft } : undefined;
   const incomplete = (d?: CadUnitDraft) => !d?.kind || (d.numberedTable && (!d.widthMm || !d.heightMm));
   const attention = (row: typeof preview[number]) => (row.opening.fromAi && !row.review) || row.overlap || !row.floor || (!row.review?.manualDefinition && incomplete(row.drawing));
+  // Why an opening is held, in the order a person would settle it.
+  const cause = (row: typeof preview[number]) => row.opening.fromAi && !row.review ? "read by AI, confirm the mark" : row.overlap ? "may be a duplicate"
+    : !row.floor ? "no floor" : !row.drawing ? "no matching drawing" : "type or size missing";
   const manualNeedsAttention = (row: typeof manualRows[number]) =>
     !row.floor || (!row.manualDefinition && incomplete(drafts.find(draft => draft.key === row.drawing)));
   const openingAttention = preview.filter(attention).length + missing.length + manualRows.filter(manualNeedsAttention).length;
@@ -330,24 +333,6 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
   const startManual = (mark = "", floor: string | null = null, inlineFor?: string) => {
     setReviewing(undefined);
     setAdding({ key: crypto.randomUUID(), mark, floor, drawing: "", inlineFor });
-  };
-  const downloadReview = () => {
-    const payload = {
-      source: file?.name, openingCallouts: result?.openings.length ?? 0,
-      elevationRepeats: result?.repeats ?? 0, reference: reference.length ? "Reviewed Building 3 reference" : undefined,
-      discrepancies, quantityDifferences: quantityOff.map(row => ({ drawing: row.draft.label, expected: row.expected, matched: row.found })), ignoredCallouts: (result?.openings ?? []).filter(row => excluded.includes(row.key)).map(({ labels: _, ...row }) => row),
-      openings: preview.map(row => ({
-        mark: row.mark, floor: row.floor, sheet: row.opening.sheet, x: row.opening.x, y: row.opening.y,
-        drawing: row.drawing?.label ?? null, manualDefinition: row.review?.manualDefinition, reviewed: !!row.review, possibleDuplicate: row.overlap,
-      })),
-      addedByReviewer: manualRows,
-    };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "forge-opening-review.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const visible = preview.filter(row => filter === "all" || attention(row));
   const visibleManual = manualRows.filter(row => filter === "all" || manualNeedsAttention(row));
@@ -476,6 +461,9 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     return [{ key: pin.key, code: unit.code, details: unit.details, mark: pin.mark,
       floor: unit.details.floor ?? unit.details.planFloor ?? null, reason: "Existing unit" }];
   })];
+  const causes = new Map<string, number>();
+  for (const row of preview.filter(attention)) causes.set(cause(row), (causes.get(cause(row)) ?? 0) + 1);
+  const disagreeing = pins.filter(pin => drawingConflicts[pin.key]).map(pin => pin.mark);
   const possibleDuplicates = preview.filter(row => row.overlap && !added[row.key]).length;
   const finish = async () => {
     if (finishing || cadBusy || !writes) return;
@@ -556,12 +544,11 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
           }
         } catch { untraced.push(...sheets); }
       }
-      void client.invalidateQueries({ queryKey: ["planOutlines", projectId] });
-      void client.invalidateQueries({ queryKey: ["openings", projectId] });
-      const mapStatus = !units.length ? "Existing map connections were kept. Review placements in Maps." : !plansetId ? "The plan could not be kept for the map, so these units are not on it yet."
-        : !placeNow ? "Plan saved. Choose Build from drawings in Maps when ready."
-        : [unpinned ? `${unpinned} of these units could not be placed on the map; they are listed there as unmapped.` : "",
-          untraced.length ? `Forge could not find the building outline on plan sheet ${untraced.join(", ")}; trace it in Maps.` : ""].filter(Boolean).join(" ") || "Review the saved pins and building geometry in Maps.";
+      for (const key of ["planOutlines", "openings", "plansets"]) void client.invalidateQueries({ queryKey: [key, projectId] });
+      const mapStatus = !units.length ? "" : !plansetId ? "The plan could not be saved, so these units are not on the map yet."
+        : !placeNow ? ""
+        : [unpinned ? `${unpinned} could not be put on the map.` : "",
+          untraced.length ? `The walls on plan sheet ${untraced.join(", ")} could not be traced.` : ""].filter(Boolean).join(" ") || "Open the map to check where they landed.";
       setMapNote(mapStatus);
       onFinished(done, filledNow, mapStatus);
     } catch (error) {
@@ -618,7 +605,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     <h3>Define opening</h3>
     <label>Opening mark <input required autoFocus value={adding.mark} onChange={event => setAdding({ ...adding, mark: event.target.value })}/></label>
     <label>Floor <input required value={adding.floor ?? ""} onChange={event => setAdding({ ...adding, floor: event.target.value })}/></label>
-    <label>CAD drawing <select value={adding.drawing}
+    <label>Shop drawing <select value={adding.drawing}
       onChange={event => setAdding({ ...adding, drawing: event.target.value, manualDefinition: undefined, validDimensions: true })}>
       <option value="">Choose a drawing</option><option value={NO_CAD}>No CAD</option>
       {drafts.map(draft => <option key={draft.key} value={draft.key} title={draft.sourceName}>{cadDraftName(draft)}{draft.itemNumber ? ` · ${draft.label}` : ""} · {draft.sourceName ? drawingName(draft.sourceName) : "CAD"} · Sheet {draft.sourceSheet ?? draft.sheet}</option>)}
@@ -638,22 +625,15 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
 
   return <>
     {result && step && step !== "cad" && <div>
-      <p>{result.openings.length} building callouts · {total} in draft · {excluded.length} held aside</p>
-      {step !== "plan" && <>
-        <p role="status"><strong>Unit review</strong> · {writes} to save · {needsAttention} checks pending · {drafts.filter(d=>!d.widthMm || !d.heightMm).length} CAD definitions missing dimensions</p>
-        <p><strong>Map review</strong> · {pins.length} of {total} openings have plan locations. Existing pins stay in place. Review geometry in Maps.</p>
-      </>}
-      {result.unresolved.length > 0 && <p role="status">No confirmed marks on sheets {result.unresolved.join(", ")}. Check for missed openings.</p>}
-      {preview.some(r=>r.opening.fromAi && !r.review) && <p role="status">Confirm AI-detected plan marks on sheets {[...new Set(preview.filter(r=>r.opening.fromAi).map(r=>r.opening.sheet))].join(", ")}.</p>}
+      {step !== "plan" && <p role="status"><strong>{writes} ready to save</strong>{needsAttention > 0 && <> · {needsAttention} need a look{causes.size > 0 && <> ({[...causes].map(([why, count]) => `${count} ${why}`).join("; ")})</>}</>}</p>}
+      {result.unresolved.length > 0 && <p role="status">No unit marks were found on sheet {result.unresolved.join(", ")}. Check for missed openings.</p>}
+      {preview.some(r=>r.opening.fromAi && !r.review) && <p role="status">AI read the marks on sheet {[...new Set(preview.filter(r=>r.opening.fromAi).map(r=>r.opening.sheet))].join(", ")}. Confirm each one before saving.</p>}
       {step==="match" && offerScope && <div className="ub-suggest">
-        <p>All CAD definitions are assigned. Hold aside {unmatched.map(r=>r.mark).join(", ")} only if these are outside the installation scope.</p>
-        <button type="button" onClick={()=>setExcluded(keys=>[...keys,...unmatched.map(r=>r.key)])}>Use only these CAD matches</button>
+        <p>Every shop drawing is matched. These have no drawing: {unmatched.map(r=>r.mark).join(", ")}. Leave them out if we are not installing them.</p>
+        <button type="button" onClick={()=>setExcluded(keys=>[...keys,...unmatched.map(r=>r.key)])}>Leave them out</button>
       </div>}
-      {step==="match" && excluded.length>0 && <button type="button" onClick={()=>setExcluded([])}>Restore all held callouts</button>}
+      {step==="match" && excluded.length>0 && <button type="button" onClick={()=>setExcluded([])}>Bring back everything left out</button>}
     </div>}
-    {!finishing && result && step && step !== "cad" && modelUnits.length > 0 && <Suspense fallback={<p>Preparing model…</p>}>
-      <AutomaticMap onConflicts={setDrawingConflicts} cadPdf={cadPdf} projectId={projectId} cadBusy={cadBusy} key={result.source} pdf={result.pdf} pins={pins} units={modelUnits} saved={saved}/>
-    </Suspense>}
     {viewing && <DrawingCompare target={viewing} onClose={() => setViewing(undefined)}/>}
     <div className="ub-step-body" hidden={step !== "plan"}>
       <div className="ub-step-title">
@@ -661,8 +641,8 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
         <p>The marked plan says where each unit goes: one opening for every mark, floor by floor.</p>
       </div>
       <UnitBuilderFile projectId={projectId} label="Marked floor plan PDF" hint="Drop the marked floor plan here, or choose it." file={file} inputRef={input}
-        status={error ? "Could not be read" : !result ? "Reading plan callouts and floor titles…"
-          : `${result.pdf.numPages} sheets · ${result.openings.length} opening callouts`}
+        status={error ? "Could not be read" : !result ? "Reading the plan…"
+          : `${result.pdf.numPages} sheets · ${result.openings.length} openings found`}
         onPick={next => {
           setResult(undefined);
           clearReview();
@@ -679,19 +659,18 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
       {error && <p role="alert" className="ub-alert">{error}</p>}
       {result && <>
         <dl className="ub-tiles" role="status">
-          <div><dt>Draft openings</dt><dd>{total}</dd>{manual.length > 0 && <small>{manual.length} added in review</small>}</div>
+          <div><dt>Openings</dt><dd>{total}</dd>{manual.length > 0 && <small>{manual.length} added by hand</small>}</div>
           <div><dt>With a floor</dt><dd>{preview.filter(row => row.floor).length}</dd></div>
-          {drafts.length > 0 && <div><dt>With a CAD match</dt><dd>{preview.filter(row => row.drawing).length}</dd></div>}
-          <div data-tone={needsAttention ? "warn" : "ok"}><dt>Unit checks pending</dt><dd>{needsAttention}</dd></div>
+          {drafts.length > 0 && <div><dt>Matched to a drawing</dt><dd>{preview.filter(row => row.drawing).length}</dd></div>}
+          <div data-tone={needsAttention ? "warn" : "ok"}><dt>Need a look</dt><dd>{needsAttention}</dd></div>
         </dl>
         {sortedFloors.length > 0 && <ul className="cad-review-floor-totals">
           {sortedFloors.map(([floor, count]) => <li key={floor}><span>{floor}</span><strong>{count}</strong></li>)}
         </ul>}
         {result.openings.length === 0 && <p className="ub-alert" data-tone="warn">No marked openings found. Check the plan title and labels, or add missed openings in Match.</p>}
         {elevationOnly.length>0 && <p className="ub-alert" data-tone="warn">
-          Check {elevationOnly.map(d=>d.label).join(", ")}. These CAD items appear on elevations but have no assigned plan opening.
+          On the elevations but not on the floor plan: {elevationOnly.map(d=>d.label).join(", ")}.
         </p>}
-        {result.repeats > 0 && <p className="ub-note">{result.repeats} elevation callouts excluded from the opening count.</p>}
       </>}
       <footer className="ub-step-foot">
         <button type="button" data-variant="ghost" onClick={() => onStep("cad")}><ArrowLeft size={16} aria-hidden="true"/>Shop CAD</button>
@@ -704,7 +683,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     <div className="ub-step-body" hidden={step !== "match"}>
       <div className="ub-step-title">
         <h2>Match</h2>
-        <p>Link each opening to its CAD definition. Clear matches are suggested for you; the unclear ones need a look at the evidence.</p>
+        <p>Each opening on the plan needs its shop drawing. Clear matches are done for you; look at the rest.</p>
       </div>
       {!result ? needPlan : <>
         {aiRun ? <div className="ub-ai-run">
@@ -712,33 +691,30 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
             <button type="button" data-variant="ghost" onClick={() => { stopAi.current = true; setAiRun(now => now && { ...now, queued: [] }); }}>Stop</button></div>
           <div className="ub-bar" aria-hidden="true"><span style={{ width: `${Math.max(4, aiRun.done / aiRun.total * 100)}%` }}/></div>
         </div> : unclearForAi.length > 0 && drafts.length > 0 && <div className="ub-suggest">
-          <div><strong>{unclearForAi.length === 1 ? "1 opening has" : `${unclearForAi.length} openings have`} no clear CAD match</strong>
-            <small>AI can compare each with the drawings and suggest one. You confirm every suggestion.{import.meta.env.DEV && " In development this runs through Codex on this computer."}</small></div>
+          <div><strong>{unclearForAi.length === 1 ? "1 opening has" : `${unclearForAi.length} openings have`} no clear drawing</strong>
+            <small>AI can compare them with the drawings and pick a match. Check what it picks.</small></div>
           <button type="button" onClick={() => void askAiForUnclear()}><Sparkles size={16} aria-hidden="true"/>Ask AI about {unclearForAi.length === 1 ? "it" : `all ${unclearForAi.length}`}</button>
         </div>}
 
         <dl className="ub-viewer-facts">
-          <div><dt>Matched Opening:</dt><dd>{matched} / {total}</dd></div>
+          <div><dt>Matched:</dt><dd>{matched} / {total}</dd></div>
           {reference.length > 0 && <div data-tone={shortage ? "warn" : undefined}>
             <dt>Openings not found:</dt><dd>{shortage}</dd>
           </div>}
           {quantityCheck.length > 0 && <div data-tone={quantityOff.length ? "warn" : undefined}
             title={quantityOff.length ? quantityOff.map(({ draft, found, expected }) =>
               `${cadDraftName(draft)}: ${found} matched / ${expected} expected`).join("\n") : undefined}>
-            <dt>CAD Quantities:</dt><dd>{quantityCheck.length - quantityOff.length} / {quantityCheck.length}</dd>
+            <dt>Quantities that agree:</dt><dd>{quantityCheck.length - quantityOff.length} / {quantityCheck.length}</dd>
           </div>}
         </dl>
 
-        {result.views.length>0 && <details><summary>{result.views.length} elevation views found</summary>
-          <p>{result.views.join(" · ")}</p>
-          <small>Elevation marks are references and do not add units.</small></details>}
         <div className="ub-toolbar ub-match-tools">
           <div className="ub-seg" role="group" aria-label="Openings shown">
             <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All openings<span className="ub-count">{total + missing.length}</span></button>
             <button type="button" aria-pressed={filter === "attention"} onClick={() => setFilter("attention")}>
-              Needs attention<span className="ub-count" data-tone={openingAttention ? "warn" : "ok"}>{openingAttention}</span></button>
+              Need a look<span className="ub-count" data-tone={openingAttention ? "warn" : "ok"}>{openingAttention}</span></button>
           </div>
-          {nextUnclear && <button type="button" onClick={() => openEvidence(nextUnclear.opening)}>Review next unclear</button>}
+          {nextUnclear && <button type="button" onClick={() => openEvidence(nextUnclear.opening)}>Look at the next one</button>}
         </div>
 
         {filter === "attention" && !matchFloors.size && <p className="ub-note">No openings match this view.</p>}
@@ -748,7 +724,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
           const missingRows = missing.filter(row => row.floor === floor);
           const attentionCount = rows.filter(attention).length + addedRows.filter(manualNeedsAttention).length + missingRows.length;
           return <section key={floor} aria-label={floor} className="cad-builder-floor">
-            <h3>{floor} <span>{rows.length + addedRows.length + missingRows.length} openings · {attentionCount} need attention</span></h3>
+            <h3>{floor} <span>{rows.length + addedRows.length + missingRows.length} openings · {attentionCount} need a look</span></h3>
             <div className="cad-plan-review-list">{rows.map(row => {
               const tone = row.overlap ? "warn" : row.review ? "ok" : row.drawing ? undefined : drafts.length ? "warn" : undefined;
               return <div key={row.key} className="cad-plan-review-item" data-open={reviewing?.key === row.key}>
@@ -761,18 +737,18 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
                     {/* Plain text, as the Finish list reads; only an opening
                         that needs attention keeps the pill (Matt, 2026-11-22). */}
                     <span className={tone === "warn" ? "ub-count" : "cad-plan-state"} data-tone={tone}
-                      title={row.match?.itemNumber ? `CAD item ${row.match.itemNumber}` : row.match?.linework && !row.review ? "Linework supported" : undefined}>
+                      title={row.match?.itemNumber ? `CAD item ${row.match.itemNumber}` : undefined}>
                       {row.review?.manualDefinition?.kind ? `${unitKindLabel(row.review.manualDefinition.kind)} · Defined by hand` : row.drawing ? `${row.review ? "Confirmed" : row.byAi ? "AI matched" : "Suggested"} · ${cadDraftName(row.drawing)}`
-                        : aiAnswers[row.key]?.failed ? "AI unavailable" : aiAnswers[row.key] ? "AI found no match" : drafts.length ? "CAD match unclear" : "Plan opening"}</span>
+                        : aiAnswers[row.key]?.failed ? "AI is not available" : aiAnswers[row.key] ? "AI found no match" : drafts.length ? "No clear drawing" : "On the plan"}</span>
                     {row.match?.itemNumber && !row.review && <small>Item {row.match.itemNumber}</small>}
-                    {!row.drawing && row.mark.endsWith("-ADD") && <small>Added mark · Confirm the drawing before linking</small>}
+                    {!row.drawing && row.mark.endsWith("-ADD") && <small>Added later · Check the drawing</small>}
                     {row.overlap && <small className="cad-plan-duplicate">Possible duplicate</small>}
                   </button>
                   <div className="cad-plan-meta">
                     <a href={`${result.source}#page=${row.opening.sheet}`} target="_blank" rel="noreferrer">Plan {row.opening.sheet}</a>
                     {row.drawing && cadSource && <a href={cadSource(row.drawing.sheet)} title={row.drawing.sourceName} target="_blank" rel="noreferrer">
                       CAD {row.drawing.sourceSheet ?? row.drawing.sheet}</a>}
-                    <button type="button" data-variant="ghost" aria-label={`Exclude callout ${row.mark}`} title="Exclude callout" onClick={() => {
+                    <button type="button" data-variant="ghost" aria-label={`Leave out ${row.mark}`} title="Leave out" onClick={() => {
                       if (reviewing?.key === row.key) setReviewing(undefined);
                       setExcluded(old => [...old, row.key]);
                     }}><X size={16} aria-hidden="true"/></button>
@@ -784,7 +760,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
               {addedRows.map(row => <div key={row.key} className="cad-plan-review-item">
                 <article className="cad-plan-mark cad-plan-exception" aria-label={`Added opening ${row.mark}`}>
                   <span className="cad-plan-exception-label"><strong>{row.mark}</strong>
-                    <span title={row.drawingLabel}>{row.manualDefinition?.kind ? `${unitKindLabel(row.manualDefinition.kind)} · Defined by hand` : row.drawingLabel ?? "CAD drawing unspecified"}</span>
+                    <span title={row.drawingLabel}>{row.manualDefinition?.kind ? `${unitKindLabel(row.manualDefinition.kind)} · Defined by hand` : row.drawingLabel ?? "No drawing chosen"}</span>
                   </span>
                   <div className="cad-plan-exception-actions">
                     {row.sheet && <a href={`${result.source}#page=${row.sheet}`} target="_blank" rel="noreferrer">Plan {row.sheet}</a>}
@@ -857,7 +833,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
           })}</ul>
         </section>}
 
-        {excluded.length > 0 && <details className="ub-disclosure"><summary>Excluded callouts ({excluded.length})</summary><ul className="ub-rows">
+        {excluded.length > 0 && <details className="ub-disclosure"><summary>Left out ({excluded.length})</summary><ul className="ub-rows">
           {result.openings.filter(row => excluded.includes(row.key)).map(row => <li key={row.key}>
             <span className="ub-row-main"><strong>{row.mark}</strong><small>Plan sheet {row.sheet}</small></span>
             <button type="button" data-variant="ghost" onClick={() => setExcluded(old => old.filter(key => key !== row.key))}>Restore {row.mark}</button>
@@ -875,15 +851,15 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     <div className="ub-step-body" hidden={step !== "review"}>
       <div className="ub-step-title">
         <h2>Finish</h2>
-        <p>Check the totals against what you expect on the job. Finishing is what changes the job; nothing has been saved before this.</p>
+        <p>Check the totals, then save the units to the job. Nothing is saved until you do.</p>
       </div>
       {!result ? needPlan : <>
         <dl className="ub-tiles">
-          <div><dt>Draft openings</dt><dd>{total}</dd></div>
-          <div data-tone={needsAttention ? "warn" : "ok"}><dt>Unit checks pending</dt><dd>{needsAttention}</dd></div>
+          <div><dt>Openings</dt><dd>{total}</dd></div>
+          <div data-tone={needsAttention ? "warn" : "ok"}><dt>Need a look</dt><dd>{needsAttention}</dd></div>
           {reference.length > 0 && <div data-tone={shortage ? "warn" : "ok"}><dt>Not found</dt><dd>{shortage}</dd></div>}
           {quantityCheck.length > 0 && <div data-tone={quantityOff.length ? "warn" : "ok"}><dt>Quantities that differ</dt><dd>{quantityOff.length}</dd></div>}
-          <div><dt>CAD definitions</dt><dd>{drafts.length}</dd></div>
+          <div data-tone="ok"><dt>Ready to save</dt><dd>{writes}</dd></div>
           {existingUnits.length > 0 && <>
             <div><dt>Fills in existing units</dt><dd>{changes.length}</dd></div>
             <div><dt>New units</dt><dd>{toFinish.units.length}</dd></div>
@@ -894,24 +870,25 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
             ready is saved, the rest stay in this draft to match and finish again.
             A later import is safe too, since units already on the job are
             recognised instead of added twice. */}
-        {needsAttention > 0 && <p className="ub-alert" data-tone="warn"><span>{needsAttention > missing.length && `Openings held for review · ${needsAttention - missing.length}. `}
-          {missing.length > 0 && `Expected marks missing from the draft · ${missing.map(row => row.mark).join(", ")}. `}
-          Only the units listed below will be saved.</span>
+        {needsAttention > 0 && <p className="ub-alert" data-tone="warn"><span>{needsAttention > missing.length && `${needsAttention - missing.length} openings still need a look. `}
+          {missing.length > 0 && `Not found on the plan: ${missing.map(row => row.mark).join(", ")}. `}
+          You can save the rest now and come back to these.</span>
           <button type="button" onClick={() => { setFilter(openingAttention ? "attention" : "all"); onStep("match"); }}>Review them</button></p>}
         <ul className="cad-review-floor-totals">
           {sortedFloors.map(([floor, count]) => <li key={floor}><span>{floor}</span><strong>{count}</strong></li>)}
         </ul>
-        {possibleDuplicates > 0 && <p className="ub-alert" data-tone="warn">{possibleDuplicates} openings may be the same callout read twice. Review these in Match before saving them.</p>}
+        {possibleDuplicates > 0 && <p className="ub-alert" data-tone="warn">{possibleDuplicates} openings may be the same mark read twice. Check them in Match.</p>}
+        {disagreeing.length > 0 && <p className="ub-alert" data-tone="warn">The drawings disagree for {disagreeing.join(", ")}. See Map preview below. If you save now, the note stays with each new unit.</p>}
         {toFinish.leftOut.length > 0 && <details className="ub-disclosure" open>
           <summary>{toFinish.leftOut.length === 1 ? "1 opening will be left out" : `${toFinish.leftOut.length} openings will be left out`}</summary>
-          <p>A unit needs a type. These have no CAD match, or match a definition whose type is still unclear. Match them, set the type in Shop CAD, or define them by hand afterwards.</p>
+          <p>A unit needs a type. Match these to a drawing, set the type in Shop CAD, or add them by hand later.</p>
           <div className="ub-actions">
             {toFinish.leftOut.some(row => row.why === "no-definition") && <button type="button" onClick={() => { setFilter("attention"); onStep("match"); }}>Match them</button>}
             {toFinish.leftOut.some(row => row.why === "type-unclear") && <button type="button" onClick={() => onStep("cad")}>Set types in Shop CAD</button>}
           </div>
           <ul className="ub-rows">{toFinish.leftOut.map(row => <li key={row.key}>
             <span className="ub-row-main"><strong>{row.mark}</strong>
-              <small>{row.floor ?? "Floor unclear"} · {row.why === "no-definition" ? "No CAD match" : "Matched, but its type is unclear"}</small></span>
+              <small>{row.floor ?? "Floor unclear"} · {row.why === "no-definition" ? "No drawing" : "Matched, but its type is not set"}</small></span>
           </li>)}</ul>
         </details>}
         {toFinish.fills.length > 0 && <details className="ub-disclosure" open>
@@ -932,7 +909,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
           <summary>{toFinish.untouched.length} units on the job are not in these drawings</summary>
           <p>Nothing happens to them: {toFinish.untouched.join(", ")}.</p>
         </details>}
-        {toFinish.units.length > 0 && <details className="ub-disclosure" open>
+        {toFinish.units.length > 0 && <details className="ub-disclosure" open={toFinish.units.length <= 12}>
           <summary>{toFinish.units.length} units to add, with their numbers</summary>
           <ul className="ub-rows">{toFinish.units.map(unit => <li key={unit.key}>
             <span className="ub-row-main"><strong>{unit.code}</strong>
@@ -950,7 +927,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
                 <small>The crew will see them in Plan and Workday. A unit can be edited or removed afterwards, one at a time.</small>
                 {toFinish.units.length > 0 && <label className="ub-difference">
                   <input type="checkbox" checked={placeNow} onChange={event => setPlaceNow(event.target.checked)}/>
-                  Place new units on the map now
+                  Put new units on the map too
                 </label>}</div>
               <div className="ub-actions">
                 <button type="button" data-variant="ghost" onClick={() => setConfirming(false)}>Not yet</button>
@@ -959,9 +936,8 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
             </> : <>
               <div><strong>{writes ? `Finish: ${finishWords} ${unitWord} on the job` : toFinish.linked.size ? "No changes to save" : "Nothing to add yet"}</strong>
                 <small>{writes ? "New units are numbered by plan mark, such as 6-1 and 6-2."
-                  : toFinish.linked.size ? "Existing units keep their details and placements." : "Match openings to CAD definitions first."}</small></div>
+                  : toFinish.linked.size ? "Everything here is already on the job." : "Match openings to drawings first."}</small></div>
               <div className="ub-actions">
-                <button type="button" data-variant="ghost" onClick={downloadReview}><Download size={16} aria-hidden="true"/>Download review</button>
                 <button type="button" data-variant="primary" disabled={!writes || !!cadBusy} onClick={() => setConfirming(true)}>
                   {finishError ? "Try again" : "Finish"}</button>
               </div>
@@ -973,5 +949,9 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
         <span/>
       </footer>
     </div>
+    {/* Last, so each step's own work comes first. It stays mounted between steps, since its checks feed Finish. */}
+    {!finishing && result && step && step !== "cad" && modelUnits.length > 0 && <Suspense fallback={<p>Drawing the map preview…</p>}>
+      <AutomaticMap onConflicts={setDrawingConflicts} cadPdf={cadPdf} projectId={projectId} cadBusy={cadBusy} key={result.source} pdf={result.pdf} pins={pins} units={modelUnits} saved={saved}/>
+    </Suspense>}
   </>;
 }

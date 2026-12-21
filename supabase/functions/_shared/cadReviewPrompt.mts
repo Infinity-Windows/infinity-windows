@@ -189,11 +189,13 @@ export function cleanSheet(answer:Record<string,unknown>|null) {
   if (!Array.isArray(answer?.rows) || answer.rows.length>12) return {rows:[]};
   const rows = answer.rows.flatMap(r=>{
     if (!r || typeof r!=="object") return [];
-    // Prefer the original number cell when it contains a qualified mark.
+    // The number cell as printed ("<job> -#9") outranks the model's own
+    // itemNumber: a sheet that also letters its units (L, N, U) had the letter
+    // put there, and whole sheets of correct rows were dropped for it.
     // The second validation pass also accepts already normalized rows.
     const printed=typeof r.printedDesignation==="string" ? r.printedDesignation : "";
-    const qualified=/(?:^|\s)[A-Z]{1,4}\s*[-‐‑‒–—]\s*#\s*\d+[A-Z]?\s*$/i.test(printed);
-    const d=cleanCadDefinition(qualified?{...r,itemNumber:printed}:r);
+    const numbered=/#\s*\d+[A-Z]?\s*$/i.test(printed) && cadItemNumber(printed);
+    const d=cleanCadDefinition(numbered?{...r,itemNumber:numbered}:r);
     if (!d.kind || !d.widthMm || !d.heightMm || !d.itemNumber || !/\d/.test(d.itemNumber)) return [];
     return [{...d,itemNumber:d.itemNumber.toUpperCase(),kind:d.kind,widthMm:d.widthMm,heightMm:d.heightMm}];
   });
