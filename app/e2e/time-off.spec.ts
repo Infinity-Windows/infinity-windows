@@ -90,7 +90,7 @@ test("installer reports sick today, requests a date range, without showing day c
   await page.getByLabel("Reason").selectOption("vacation");
   await page.getByLabel("First day").fill(dayISO(10));
   await page.getByLabel("Last day").fill(dayISO(12));
-  await expect(page.locator(".time-off-form")).toContainText("3 calendar days");
+  await expect(page.locator(".time-off-form")).toContainText("Calendar days: 3");
   await page
     .getByRole("button", { name: "Request time off", exact: true })
     .click();

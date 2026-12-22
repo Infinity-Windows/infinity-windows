@@ -120,3 +120,39 @@ export function suggestedFrame(page: { lines: readonly PlanSegment[]; width:numb
     spanIn:a.spanIn, angle:a.angle, suggested:true };
   return { ...frame, jambErrorMm:jambErrorMm(page.lines,frame,widthIn,page) };
 }
+
+// A door drawn open is a CAD-width rectangle with matching ends, just like
+// its opening, but it stands across the wall (Majestic 14 and 15). Its swing
+// arc joins the two. Return the closed position when only that side meets a
+// wall. It is an estimate: the jambs themselves were not measured.
+export function closedDoor(page: { lines: readonly PlanSegment[]; width:number; height:number; scale:number },
+  frame: PlanFrame): PlanFrame | undefined {
+  const sx = page.width*page.scale/6, sy = page.height*page.scale/6, span = frame.spanIn;
+  const strokes = page.lines.flatMap(l => {
+    const dx = (l.x2-l.x1)*sx, dy = (l.y2-l.y1)*sy, length = Math.hypot(dx,dy);
+    return l.fill || length < .2 ? [] : [{ x:(l.x1+l.x2)*sx/2, y:(l.y1+l.y2)*sy/2, dx:dx/length, dy:dy/length, length }];
+  });
+  // Wall strokes carrying on past the free end, along the same axis.
+  const wall = (hx:number, hy:number, ux:number, uy:number) => strokes.some(s => {
+    const x = s.x-hx, y = s.y-hy, along = x*ux+y*uy;
+    return s.length >= 6 && Math.abs(s.dx*uy-s.dy*ux) < .02 && Math.abs(x*uy-y*ux) < 9 &&
+      along-s.length/2 > span-1 && along-s.length/2 < span+8;
+  });
+  for (const end of [-1,1]) {
+    // From the hinge towards the free end of the drawn panel.
+    const ux = -end*Math.cos(frame.angle), uy = -end*Math.sin(frame.angle);
+    const hx = frame.x*sx-ux*span/2, hy = frame.y*sy-uy*span/2;
+    for (const side of [-1,1]) {
+      const vx = -uy*side, vy = ux*side;
+      let swept = 0;
+      for (const s of strokes) {
+        const x = s.x-hx, y = s.y-hy, r = Math.hypot(x,y);
+        if (s.length > 14 || Math.abs(r-span) > 2.5 || Math.abs(x*s.dx+y*s.dy) > .12*r ||
+            x*ux+y*uy < .05*r || x*vx+y*vy < .05*r) continue;
+        swept += s.length;
+      }
+      if (swept < span*Math.PI/2*.5 || wall(hx,hy,ux,uy) || !wall(hx,hy,vx,vy)) continue;
+      return { x:(hx+vx*span/2)/sx, y:(hy+vy*span/2)/sy, angle:Math.atan2(vy,vx), spanIn:span, suggested:true };
+    }
+  }
+}

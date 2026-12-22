@@ -3416,7 +3416,7 @@ export const CATALOG = {
   "timeOff.start": { en: "First day", es: "Primer día" },
   "timeOff.end": { en: "Last day", es: "Último día" },
   "timeOff.close": { en: "Close time-off form", es: "Cerrar formulario" },
-  "timeOff.calendarDays": { en: "{n} calendar days, including weekends. Choose only the dates you need off.", es: "{n} días calendario, incluidos fines de semana. Elige solo las fechas que necesitas libres." },
+  "timeOff.calendarDays": { en: "Calendar days: {n}, including weekends. Choose only the dates you need off.", es: "Días calendario: {n}, incluidos fines de semana. Elige solo las fechas que necesitas libres." },
   "timeOff.sickHelp": { en: "Sick days take effect as soon as they are saved. Your supervisor receives a notification.", es: "Los días por enfermedad se aplican al guardarse. Tu supervisor recibe una notificación." },
   "timeOff.approvalHelp": { en: "Your supervisor must approve these dates before you are taken off the schedule.", es: "Tu supervisor debe aprobar estas fechas antes de quitarte del horario." },
   "timeOff.report": { en: "Report sick day(s)", es: "Reportar enfermedad" },
