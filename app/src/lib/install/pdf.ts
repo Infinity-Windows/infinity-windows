@@ -20,6 +20,9 @@ import type {
   TextItem,
 } from "pdfjs-dist/types/src/display/api";
 import workerUrl from "./pdfWorkerEntry?worker&url";
+import openjpegUrl from "pdfjs-dist/wasm/openjpeg.wasm?url";
+import jbig2Url from "pdfjs-dist/wasm/jbig2.wasm?url";
+import qcmsUrl from "pdfjs-dist/wasm/qcms_bg.wasm?url";
 import {
   parsePlanMarkAnnotation,
   markCentersAlongAnnotation,
@@ -55,8 +58,21 @@ export function pdfRectToNormalized(
   };
 }
 
+// pdf.js decodes JPEG 2000 and JBIG2 pictures (most scans) with these files, and
+// leaves the picture out of the page without a word when it cannot fetch them.
+// It asks for them by plain name, which a hashed build does not have.
+const DECODERS: Record<string, string> = { "openjpeg.wasm": openjpegUrl, "jbig2.wasm": jbig2Url, "qcms_bg.wasm": qcmsUrl };
+class DecoderFactory {
+  async fetch({ filename }: { filename: string }) {
+    const response = DECODERS[filename] ? await fetch(DECODERS[filename]) : null;
+    if (!response?.ok) throw new Error("No PDF decoder for " + filename);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+}
+
 export function loadPdfTask(data: ArrayBuffer) {
-  return pdfjs.getDocument({ data });
+  // Node (the tests) reads the decoders from the package by itself.
+  return pdfjs.getDocument(typeof window === "undefined" ? { data } : { data, BinaryDataFactory: DecoderFactory });
 }
 
 export async function loadPdf(data: ArrayBuffer): Promise<PDFDocumentProxy> {

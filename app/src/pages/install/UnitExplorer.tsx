@@ -1,4 +1,4 @@
-import { currentMeasurement, withinPlacementLimit, planEndsAgree } from "../../lib/install/placementTolerance";
+import { currentMeasurement } from "../../lib/install/placementTolerance";
 import { currentCourtyard } from "../../lib/install/courtyard";
 import { useState, type ComponentProps } from "react";
 import { Model, onSheet, read, sillPlacement } from "./UnitModel";
@@ -18,14 +18,6 @@ export function UnitExplorer({ setPickedId, setLevel, initialFocus, draft, ...pr
   const { floors, level, openings, pickedId, placing } = props;
   const [focus, setFocus] = useState(initialFocus ? { id: initialFocus } : undefined);
   const mapped = openings.filter(o => floors.some(f => onSheet(o, f.outline)));
-  const estimates = draft ? mapped.filter(o => {
-    const d = o.unit_details;
-    if (d?.previewConflict || d?.previewInferred) return true;
-    if (d?.previewFrame || d?.previewProjection) {
-      return !planEndsAgree(d.previewFrame) || !withinPlacementLimit(d.previewProjection?.edgeMm);
-    }
-    return !floors.some(({outline}) => onSheet(o, outline) && read(outline).along?.[o.id] != null);
-  }) : [];
   const unit = mapped.find(o => o.id === pickedId);
   const outline = unit && floors.find(f => onSheet(unit, f.outline))?.outline;
   const fit = outline && read(outline);
@@ -54,49 +46,32 @@ export function UnitExplorer({ setPickedId, setLevel, initialFocus, draft, ...pr
       <button type="button" aria-pressed={level === null} onClick={() => select("")}>Overview</button>
       {floors.map(({ outline, level: n }, i) => <button key={outline.id} type="button"
         aria-pressed={level === i} onClick={() => { select(""); setLevel(i); }}>
-        {n >= 1000 ? "Sheet " + outline.page_number : "Level " + n}</button>)}
+        {n < 1000 ? "Level " + n : mapped.find(o => o.page_number === outline.page_number && o.planset_id === outline.planset_id)?.unit_details?.planFloor ?? "Sheet " + outline.page_number}</button>)}
       {!placing && <select aria-label="Focus on unit" value={unit?.id ?? ""} onChange={e => select(e.target.value)}>
         <option value="">Find unit</option>
         {mapped.map(o => <option key={o.id} value={o.id}>{o.opening_code} · Sheet {o.page_number}</option>)}
       </select>}
     </div>
-    {estimates.length > 0 && <details className="ue-estimates">
-      <summary>Review placements ({estimates.length})</summary>
-      <div className="ue-tools">{estimates.map(o => <button key={o.id} type="button"
-        onClick={() => select(o.id)}>{o.opening_code} · Sheet {o.page_number}</button>)}</div>
-    </details>}
     <Model {...props} focus={focus} onPick={setPickedId} />
     {!placing && unit && outline ? <div className="ue-detail" role="status">
       <div className="ue-title"><strong>Unit {unit.opening_code}</strong>
-        <span>{isDraft ? "Draft" : unit.status}</span>
+        <span>{isDraft ? "Draft" : unit.status.replaceAll("_", " ")}</span>
         <button type="button" onClick={() => select(unit.id)}>Focus</button>
         <button type="button" onClick={() => select("")}>Close</button>
       </div>
       {picture && !details?.lean && !details?.cornerDeg && <img src={"data:image/svg+xml," + encodeURIComponent(picture)} alt="Unit schematic"/>}
-      <p>Sheet {unit.page_number} · {details?.floor ? /level/i.test(details.floor) ? details.floor : "Level " + details.floor : "Floor unconfirmed"} · {details?.configuration || details?.kind || "Type unknown"}
-        {details?.lean && " · Raked jamb"}{details?.cornerDeg ? " · Corner, estimated legs" : ""}</p>
-      <p>{widthIn && heightIn ? [widthIn, heightIn].map(n => formatInchesMm(n * 25.4)).join(" × ") : "Size incomplete · defaults used"}
-        {source === "catalog" && " · Check catalog size"}</p>
-      {details?.previewConflict && <p className="ue-flag">CAD dimensions conflict with the rough opening. Preview only. Confirm before import.</p>}
-      {!isDraft && <><p className="ue-flag">{unit.condition === "damaged" || unit.flagged_at || unit.flag_kind || unit.flag_note
-        ? ["Flagged", unit.condition === "damaged" && "Damaged", unit.flag_kind?.replaceAll("_", " "), unit.flag_note].filter(Boolean).join(" · ") : "No flag recorded"}</p>
-      <p>{unit.condition_note || "No condition note"}</p></>}
-      {details?.lean && width && heightIn && span && <p>{Math.round(width)} × {Math.round(heightIn * 25.4)} mm · Full span {Math.round(span)} mm</p>}
-      <small>Approximate · {checked ? "Plan ends checked" : courtyard ? "Courtyard estimate · Verify placement" : details?.previewFrame?.suggested ? "Estimated plan axis · Verify placement" : details?.previewFrame ? "Plan frame candidate · Check sill and facing" : details?.previewInferred ? "Inferred from partial elevation · Review" : fit?.inside?.includes(unit.id) ? "Interior, direction assumed" : fit?.along?.[unit.id] != null ? "Elevation fit available" : "Check placement · Plan pin only"}
-        {placement && placement.source !== "floor" && <>
-          {" · " + (projection ? projection.title + " · Estimated sill" : placement.source === "peer"
-            ? "Estimated sill from similar units" : placement.source === "fitted" ? "Fitted sill" : "Assumed sill")}
-          {" " + Math.round(placement.sill * 1000) + " mm" + (placement.clipped ? " (limited by wall height)" : "")}
-          {projection && (" · Centre difference " + projection.centerMm.toFixed(1) + " mm" +
-            (projection.edgeMm == null ? " · Borders unclear" : " · Max edge difference " + projection.edgeMm.toFixed(1) + " mm"))}
-        </>}
-        {details?.previewFrame?.arc && (" · Curved · Width is chord · Arc " + details.previewFrame.arc.arcMm +
-          " mm · Radius " + details.previewFrame.arc.radiusMm + " mm · Plan end difference " +
-          details.previewFrame.arc.endDifferenceMm.toFixed(1) + " mm" + (planEndsAgree(details.previewFrame) ? "" : " · Review"))}
-        {details?.previewFrame?.jambErrorMm != null && (" · Plan jamb difference " +
-          details.previewFrame.jambErrorMm.toFixed(1) + " mm" + (!withinPlacementLimit(details.previewFrame.jambErrorMm) ? " · Review" : ""))}
-      </small>
+      <p>Sheet {unit.page_number} · {details?.floor ? /level/i.test(details.floor) ? details.floor : "Level " + details.floor : details?.planFloor ?? "Floor not set"} · {details?.configuration || details?.kind || "Type not set"}
+        {details?.lean && " · Angled side"}{details?.cornerDeg ? " · Corner, side lengths estimated" : ""}</p>
+      <p>{widthIn && heightIn ? [widthIn, heightIn].map(n => formatInchesMm(n * 25.4)).join(" × ") : "Size not set · shown at a standard size"}
+        {source === "catalog" && " · Size from the catalog, check it"}</p>
+      {details?.previewConflict && <p className="ue-flag">The drawing size and rough opening disagree. Check the size before saving.</p>}
+      {!isDraft && (unit.condition === "damaged" || unit.flagged_at || unit.flag_kind || unit.flag_note) && <p className="ue-flag">
+        {["Flagged", unit.condition === "damaged" && "Damaged", unit.flag_kind?.replaceAll("_", " "), unit.flag_note].filter(Boolean).join(" · ")}</p>}
+      {!isDraft && unit.condition_note && <p>{unit.condition_note}</p>}
+      {details?.lean && width && span && span > width && <p>Full width with the slant {formatInchesMm(span)}</p>}
+      <small>{checked ? "Position checked against the plan" : fit?.inside?.includes(unit.id) ? "Inside the building · Direction is a guess" : "Position is estimated · Check it on the plan"}
+        {placement && placement.source !== "floor" && placement.source !== "fitted" && !projection && " · Height is estimated"}</small>
     </div> : !placing && <p>Drag to turn · Pinch or scroll to zoom · Tap a unit for details</p>}
-    <small>Approximate model · {draft ? "Blue planned or draft · Orange selected" : "Blue planned · Gold assigned · Green installed · Orange selected"}</small>
+    <small>{draft ? "Blue not saved yet or planned · Orange selected" : "Blue planned · Gold assigned · Green installed · Orange selected"}</small>
   </section>;
 }

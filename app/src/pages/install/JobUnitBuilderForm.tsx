@@ -132,7 +132,8 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
             ...(details.configuration && presets.includes(details.configuration) && kind !== details.kind ? { configuration: null } : {}) });
         }}><option value="">Choose type</option>{UNIT_KINDS.map(value => <option key={value} value={value}>{unitKindLabel(value)}</option>)}</select></label>
         <h3>Location</h3>
-        <label>Floor<input type="number" min="-999" max="999" step="1" value={details.floor ?? ""} onChange={event => update({ floor: event.target.value || null })}/></label>
+        <label>Floor<input type="number" min="-999" max="999" step="1" value={details.floor ?? ""} onChange={event => update({ floor: event.target.value || null })}/>
+          {!details.floor && details.planFloor && <small>{details.planFloor} on the plan. Leave blank to keep it.</small>}</label>
         <h3>Size</h3>
         <DimensionFields width={details.width == null ? null : details.width * MM_PER_INCH}
           height={details.height == null ? null : details.height * MM_PER_INCH}

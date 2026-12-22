@@ -36,7 +36,6 @@ jobs:
         env:
           VITE_BASE: /
           VITE_BUILD_ID: ${{ github.sha }}
-          VITE_REVIEW_PLACEMENTS: "true"
           VITE_SUPABASE_URL: https://rqdnpnhqoyfcavzbmnca.supabase.co
           VITE_EXPECTED_SUPABASE_PROJECT_REF: rqdnpnhqoyfcavzbmnca
           VITE_SUPABASE_ANON_KEY: ${{ secrets.FORGE_DEV_ANON_KEY }}

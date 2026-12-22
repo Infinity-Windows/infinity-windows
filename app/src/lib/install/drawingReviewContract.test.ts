@@ -39,6 +39,8 @@ it("keeps distinct occurrences and rejects invented coordinates, repeats and pro
 it("keeps qualified marks distinct from bare numbers",()=>{
   const rows=[{itemNumber:"7",printedDesignation:"East Wing EXT-#7",kind:"door",widthMm:2400,heightMm:2100}];
   expect(vision.cleanSheet(vision.cleanSheet({rows})).rows[0]?.itemNumber).toBe("EXT-7");
+  // A sheet that also letters its units: the printed number wins over the letter.
+  expect(vision.cleanSheet({rows:[{...rows[0],itemNumber:"L",printedDesignation:"Sand Hollow 20 -#9"}]}).rows[0]?.itemNumber).toBe("9");
   expect(numberedLabel("EXT-#7 7")).toEqual(["EXT-7","7"]);
   expect(vision.cleanCadDefinition({itemNumber:"East Wing EXT-#7"}).itemNumber).toBe("EXT-7");
 });
