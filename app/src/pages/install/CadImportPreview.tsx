@@ -664,9 +664,6 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                 </div>}
                 {reading?.working.includes(draft.key) && <p role="status" className="ub-progress">Reading this drawing…</p>}
                 {reading?.queued.includes(draft.key) && <p role="status" className="ub-note">Waiting its turn to be read.</p>}
-                {draft.dimensions.length > 0 && needsReview(original) && <details className="ub-disclosure"><summary>Sizes printed on this drawing</summary>
-                  <p>{draft.dimensions.map(mm => formatInchesMm(mm)).join(", ")}</p>
-                </details>}
                 {invalidDimension && <p role="alert" className="ub-alert">Enter a positive dimension in the selected units.</p>}
                 <div className="ub-use">
                   {/* A definition no longer makes a new unit from here: new units come from

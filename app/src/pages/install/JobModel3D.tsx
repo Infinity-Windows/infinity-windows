@@ -6,8 +6,7 @@ import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SquareDashed } from "lucide-react";
 import { UnitTile } from "../../components/install/UnitTile";
-import { fitviewCalibration, mergeFitviewWrite, DEFAULT_WALL_HEIGHT_M } from "../../lib/fitview/adapter";
-import { currentMeasurement, withinPlacementLimit } from "../../lib/install/placementTolerance";
+import { mergeFitviewWrite } from "../../lib/fitview/adapter";
 import { downloadPlanset, listPlansets, savePlanOutline, updateOpening, uploadPlanset } from "../../lib/install/api";
 import { formatInchesMm, MM_PER_INCH } from "../../lib/install/dimensionEntry";
 import { type FaceDir } from "../../lib/install/elevationRead";
@@ -21,7 +20,7 @@ import { pinImportedUnit } from "../../lib/install/unitImportMap";
 import { drawSharpCrop } from "./drawingCrop";
 import "../../components/install/unitTile.css";
 
-import { floorsOf, read, sillEvidence, heightOf, standsOnFloor, onSheet, SILL, type Placed, type Skins } from "./UnitModel";
+import { floorsOf, read, onSheet, type Placed, type Skins } from "./UnitModel";
 import { UnitExplorer } from "./UnitExplorer";
 
 /** Elevations already drawn, kept through the remount a rebuild causes. */
@@ -68,18 +67,7 @@ function useSkins(projectId: string, base: PlanOutline | undefined) {
 }
 
 const heading = { margin: "0 0 6px", fontSize: 13, textTransform: "uppercase", letterSpacing: ".04em" } as const;
-const GRADES = {
-  read: ["Read", "#3fae6b"], estimated: ["Estimated", "#e0a030"], assumed: ["Assumed", "#8a8f98"], none: ["Not done", "#8a8f98"],
-} as const;
-type Grade = keyof typeof GRADES;
-
-/**
- * The model with its toolbox. The toolbox says, stage by stage, what each
- * part of the model rests on: printed on a drawing (Read), worked out by the
- * tracer or the AI (Estimated), or a default (Assumed). There is no score:
- * nothing here measures the model against the building, and nothing has been
- * checked by a person (Matt, 2026-12-01: "way too overconfident").
- */
+/** The map with what a person can do to it: build, place, move and take off. */
 export function JobModelPanel({ projectId, outlines, openings, specs = [], canEdit, initialFocus }: {
   specs?: readonly ProjectMarkSpec[];
   projectId: string;
@@ -140,51 +128,8 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
     }
   };
 
-  const real = openings.filter(opening => !opening.unit_details?.placeholder);
   const placedCount = openings.filter(onModel).length;
-  const measured = outlines.filter(outline => fitviewCalibration(outline.features).longSideM).length;
-  const storeys = outlines.length > 0 && outlines.every(outline => fitviewCalibration(outline.features).wallHeightM);
-  const inWall = openings.filter(opening => onModel(opening) && !standsOnFloor(opening));
-  const sillRead = inWall.filter(opening => {
-    const outline = outlines.find(row => onSheet(opening, row));
-    if (!outline) return false;
-    const { fitted, projection } = sillEvidence(opening, outline);
-    return projection ? withinPlacementLimit(projection.edgeMm) : fitted != null;
-  }).length;
-  const checked = openings.flatMap(o=>{
-    const floor=outlines.find(row=>onSheet(o,row));
-    const m=floor && currentMeasurement(o,read(floor).measured);
-    return m ? [m] : [];
-  });
-  const alongRead = outlines.reduce((sum, outline) => sum + Object.keys(read(outline).along ?? {}).filter(id => openings.some(opening => opening.id === id && onModel(opening))).length, 0);
-  const sized = real.filter(opening => opening.unit_details?.width && opening.unit_details?.height).length;
-  const raked = real.filter(opening => opening.unit_details?.lean).length;
-  const corners = real.filter(opening => opening.unit_details?.cornerDeg).length;
-  const faces = Object.values(floors[0] ? read(floors[0].outline).faces ?? {} : {});
-  const worn = faces.filter(face => face.sheet);
   const used = new Set(outlines.flatMap(outline => [outline.planset_id, ...Object.values(read(outline).faces ?? {}).flatMap(face => face.sheet?.plansetId ?? [])]));
-  const plan = docs.data?.find(doc => used.has(doc.id)) ?? docs.data?.find(doc => doc.kind === "building");
-  const stages: [Grade, string, string][] = [
-    [plan ? "read" : "none", "Drawings", plan ? `${drawingName(plan.storage_path)}${plan.page_count ? `, ${plan.page_count} pages` : ""}` : "No plan kept with this job yet."],
-    [placedCount ? "estimated" : "none", "Units on the plan", placedCount
-      ? `${placedCount} of ${openings.length} set on their plan marks. A mark names a type, so identical units may be swapped, and each sits at its mark, not at measured edges.`
-      : "No unit has a place yet."],
-    [outlines.length ? "estimated" : "none", "Walls", outlines.length
-      ? `Traced automatically from ${outlines.length} floor ${outlines.length === 1 ? "plan" : "plans"}. Scale ${measured === outlines.length ? "read from the plan's scale note" : "assumed"}.`
-      : "Not traced yet."],
-    [sized ? "read" : "none", "Unit sizes and shapes", `${sized} of ${real.length} sizes from shop drawings; ${raked} raked, ${corners} corner${corners ? " (corner legs assumed equal)" : ""}.${openings.length > real.length ? ` ${openings.length - real.length} placeholder with a rough size.` : ""}`],
-    [storeys ? "read" : "assumed", "Storey heights", storeys ? `${outlines.map(outline => heightOf(outline).toFixed(2)).join(" and ")} m, from the level lines on the elevations.` : `${DEFAULT_WALL_HEIGHT_M} m each until elevations are read.`],
-    [alongRead || checked.length ? "read" : "none", "Units along each wall", checked.length
-      ? `${checked.length} checked against the plan. ${checked.filter(m=>m.projection).length} also checked against all four elevation edges.`
-      : alongRead
-      ? `${alongRead} of ${placedCount} measured off the elevations: each is the pair of jambs its own width apart, drawn at its mark. The rest sit at their plan marks.`
-      : "At their plan marks until the elevations are measured."],
-    [sillRead ? "read" : "assumed", "Sill heights", sillRead ? `${sillRead} of ${inWall.length} measured off the elevations. Other sills follow similar units when possible, otherwise ${SILL} m.` : `Similar units guide estimates when possible. Otherwise the default is ${SILL} m.`],
-    [worn.length ? "read" : "none", "Elevations on the walls", worn.length
-      ? `${worn.length} faces wear their elevation (${worn.map(face => face.name).join(", ")}), slid onto the plan's corners at the drawing's own scale, with parapets at their stated heights.`
-      : "Plain flat-topped walls until the elevations are measured."],
-    ["none", "Checked by a person", "Nothing on this model has been checked against the drawings or the building."],
-  ];
   const built = reports.built, refined = reports.refined;
   const loose = [
     ...(typeof built === "object" ? [
@@ -257,15 +202,6 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
             <h3 style={{ ...heading, marginTop: 10 }}>Please check</h3>
             <ul className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{loose.map(item => <li key={item}>{item}</li>)}</ul>
           </>}
-          {canEdit && outlines.length > 0 && <details style={{ marginTop: 10, fontSize: 13 }}>
-            <summary>How the map was worked out</summary>
-            <ul style={{ listStyle: "none", padding: 0, margin: "8px 0", display: "grid", gap: 8 }}>
-              {stages.map(([grade, name, detail]) => <li key={name}>
-                <strong>{name}</strong> · <span style={{ color: GRADES[grade][1] }}>{GRADES[grade][0]}</span><br/>
-                <span className="muted">{detail}</span>
-              </li>)}
-            </ul>
-          </details>}
         </section>
         <section>
           <h3 style={heading}>Not on the map ({unplaced.length})</h3>

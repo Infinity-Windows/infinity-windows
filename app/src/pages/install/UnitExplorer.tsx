@@ -1,4 +1,4 @@
-import { currentMeasurement, withinPlacementLimit, planEndsAgree } from "../../lib/install/placementTolerance";
+import { currentMeasurement } from "../../lib/install/placementTolerance";
 import { currentCourtyard } from "../../lib/install/courtyard";
 import { useState, type ComponentProps } from "react";
 import { Model, onSheet, read, sillPlacement } from "./UnitModel";
@@ -18,14 +18,6 @@ export function UnitExplorer({ setPickedId, setLevel, initialFocus, draft, ...pr
   const { floors, level, openings, pickedId, placing } = props;
   const [focus, setFocus] = useState(initialFocus ? { id: initialFocus } : undefined);
   const mapped = openings.filter(o => floors.some(f => onSheet(o, f.outline)));
-  const estimates = draft ? mapped.filter(o => {
-    const d = o.unit_details;
-    if (d?.previewConflict || d?.previewInferred) return true;
-    if (d?.previewFrame || d?.previewProjection) {
-      return !planEndsAgree(d.previewFrame) || !withinPlacementLimit(d.previewProjection?.edgeMm);
-    }
-    return !floors.some(({outline}) => onSheet(o, outline) && read(outline).along?.[o.id] != null);
-  }) : [];
   const unit = mapped.find(o => o.id === pickedId);
   const outline = unit && floors.find(f => onSheet(unit, f.outline))?.outline;
   const fit = outline && read(outline);
@@ -60,11 +52,6 @@ export function UnitExplorer({ setPickedId, setLevel, initialFocus, draft, ...pr
         {mapped.map(o => <option key={o.id} value={o.id}>{o.opening_code} · Sheet {o.page_number}</option>)}
       </select>}
     </div>
-    {estimates.length > 0 && <details className="ue-estimates">
-      <summary>Check these positions ({estimates.length})</summary>
-      <div className="ue-tools">{estimates.map(o => <button key={o.id} type="button"
-        onClick={() => select(o.id)}>{o.opening_code} · Sheet {o.page_number}</button>)}</div>
-    </details>}
     <Model {...props} focus={focus} onPick={setPickedId} />
     {!placing && unit && outline ? <div className="ue-detail" role="status">
       <div className="ue-title"><strong>Unit {unit.opening_code}</strong>
@@ -81,15 +68,9 @@ export function UnitExplorer({ setPickedId, setLevel, initialFocus, draft, ...pr
       {!isDraft && (unit.condition === "damaged" || unit.flagged_at || unit.flag_kind || unit.flag_note) && <p className="ue-flag">
         {["Flagged", unit.condition === "damaged" && "Damaged", unit.flag_kind?.replaceAll("_", " "), unit.flag_note].filter(Boolean).join(" · ")}</p>}
       {!isDraft && unit.condition_note && <p>{unit.condition_note}</p>}
-      {details?.lean && width && heightIn && span && <p>{Math.round(width)} × {Math.round(heightIn * 25.4)} mm · Full span {Math.round(span)} mm</p>}
+      {details?.lean && width && span && span > width && <p>Full width with the slant {formatInchesMm(span)}</p>}
       <small>{checked ? "Position checked against the plan" : fit?.inside?.includes(unit.id) ? "Inside the building · Direction is a guess" : "Position is estimated · Check it on the plan"}
         {placement && placement.source !== "floor" && placement.source !== "fitted" && !projection && " · Height is estimated"}</small>
-      {/* Measurement evidence for whoever is checking the fit; the line above is what everyone else needs. */}
-      {draft && (projection || details?.previewFrame) && <details><summary>Measurements</summary><small>
-        {[projection && projection.title + ": centre off by " + projection.centerMm.toFixed(0) + " mm" + (projection.edgeMm == null ? "" : ", edges by up to " + projection.edgeMm.toFixed(0) + " mm"),
-          details?.previewFrame?.jambErrorMm != null && "Plan: ends off by " + details.previewFrame.jambErrorMm.toFixed(0) + " mm",
-          details?.previewFrame?.arc && "Curved, arc " + details.previewFrame.arc.arcMm + " mm, radius " + details.previewFrame.arc.radiusMm + " mm",
-        ].filter(Boolean).join(" · ")}</small></details>}
     </div> : !placing && <p>Drag to turn · Pinch or scroll to zoom · Tap a unit for details</p>}
     <small>{draft ? "Blue not saved yet or planned · Orange selected" : "Blue planned · Gold assigned · Green installed · Orange selected"}</small>
   </section>;

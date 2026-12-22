@@ -25,7 +25,7 @@ export const onSheet = (opening: ProjectOpening, outline: PlanOutline) =>
   opening.pin_x != null && opening.pin_y != null && !opening.unit_details?.placeholder;
 
 const INCH = .0254;
-export const SILL = .9;
+const SILL = .9;
 const COLORS = { open: 0x4f9dde, assigned: 0xe0a030, installed: 0x3fae6b, picked: 0xff6a2b };
 /** A face's elevation, cut from its sheet: the picture and the part of the sheet (0 to 1) it shows. */
 type Skin = { url: string; crop: { left: number; top: number; right: number; bottom: number } };
@@ -37,8 +37,8 @@ import { currentCourtyard, type Courtyard } from "../../lib/install/courtyard";
 type Fitview = { measured?:Measurements; estimates?:Measurements; divisions?: Record<string, { upMm?: number[]; acrossMm?: number[] }>; sillById?: Record<string, number>; sillsM?: Record<string, number>; along?: Record<string, number>; faces?: Partial<Record<FaceDir, FaceReading>>; inside?: string[] };
 export const read = (outline: PlanOutline): Fitview & {courtyard?:Courtyard} => (outline.features as { fitview?: Fitview } | null)?.fitview ?? {};
 export const markOf = (opening: ProjectOpening) => unitMark(opening.opening_code, opening.unit_details?.sourceMark).toUpperCase();
-export const heightOf = (outline: PlanOutline) => fitviewCalibration(outline.features).wallHeightM ?? DEFAULT_WALL_HEIGHT_M;
-export const standsOnFloor = (opening: ProjectOpening) => ["door", "curtain_wall", "storefront"].includes(opening.unit_details?.kind ?? "");
+const heightOf = (outline: PlanOutline) => fitviewCalibration(outline.features).wallHeightM ?? DEFAULT_WALL_HEIGHT_M;
+const standsOnFloor = (opening: ProjectOpening) => ["door", "curtain_wall", "storefront"].includes(opening.unit_details?.kind ?? "");
 
 // Display-only estimate. Never feed an assumed sill back into the measured set.
 export function peerSill(unit:ProjectOpening, outline:PlanOutline, openings:readonly ProjectOpening[]) {
@@ -68,7 +68,7 @@ function storeyHeight(outline: PlanOutline, openings: readonly ProjectOpening[])
 }
 
 // A per-unit fit supersedes the legacy mark table, including missing clones.
-export function sillEvidence(unit: ProjectOpening, outline: PlanOutline) {
+function sillEvidence(unit: ProjectOpening, outline: PlanOutline) {
   const fit = read(outline);
   const projection = unit.unit_details?.previewProjection ??
     (!fit.inside?.includes(unit.id) ? currentMeasurement(unit, fit.measured)?.projection : undefined);

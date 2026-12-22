@@ -53,7 +53,7 @@ async function namedFit(own:Planset, floors:readonly {outline:PlanOutline;level:
       return Object.keys(measured).length ? [{...outline,features:mergeFitviewWrite(outline.features,{measured})}] : [];
     });
     const report={views:views.named.map(v=>v.title),storeys:[],faces:0,sills:count,spots:count,failed:[],
-      unsure:count ? [] : ["No elevation passed all four edge checks. Check the plan positions."]};
+      unsure:count ? [] : ["The elevations could not confirm any positions. Check them against the plan."]};
     return {outlines,report};
   } finally { void task.destroy(); }
 }

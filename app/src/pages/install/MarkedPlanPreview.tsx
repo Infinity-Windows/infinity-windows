@@ -740,7 +740,6 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
                       title={row.match?.itemNumber ? `CAD item ${row.match.itemNumber}` : undefined}>
                       {row.review?.manualDefinition?.kind ? `${unitKindLabel(row.review.manualDefinition.kind)} · Defined by hand` : row.drawing ? `${row.review ? "Confirmed" : row.byAi ? "AI matched" : "Suggested"} · ${cadDraftName(row.drawing)}`
                         : aiAnswers[row.key]?.failed ? "AI is not available" : aiAnswers[row.key] ? "AI found no match" : drafts.length ? "No clear drawing" : "On the plan"}</span>
-                    {row.match?.itemNumber && !row.review && <small>Item {row.match.itemNumber}</small>}
                     {!row.drawing && row.mark.endsWith("-ADD") && <small>Added later · Check the drawing</small>}
                     {row.overlap && <small className="cad-plan-duplicate">Possible duplicate</small>}
                   </button>
