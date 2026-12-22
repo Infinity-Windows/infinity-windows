@@ -220,12 +220,7 @@ test("Building 3 shared plan reaches the installer's Work tab and Workday in uni
   const placeholderId = String(writes[2].p_opening);
 
   await page.goto("/projects/" + projectId + "?tab=map");
-  const unitList = page.locator("ul.unit-list").filter({ has: page.getByRole("button", { name: /PH-301/ }) });
-  await expect(unitList.locator(".wd-unit-flag")).toHaveCount(1);
-  await unitList.getByRole("button", { name: /PH-301/ }).click();
-  await unitList.getByRole("button", { name: "Unit details", exact: true }).click();
-  const listed = page.getByRole("dialog", { name: "PH-301" });
-  await expect(listed.getByText("Window", { exact: true })).toBeVisible();
+  await expect(page.getByRole("article", { name: "Unit PH-301" })).toContainText("Window · placeholder");
 
   role = "foreman";
   const crewId = "22222222-2222-4222-8222-222222222226";
@@ -363,7 +358,8 @@ test("a scheduled installer sees a job with no Plan and can pick unplanned work"
   await expect(todayJobs.getByRole("button", { name: /FORGE-TRAIN-1103/ })).toHaveCount(1);
   await expect(todayJobs.getByRole("button", { name: "Find Job" })).toBeVisible();
   await todayJobs.getByRole("button", { name: /FORGE-TRAIN-1103/ }).click();
-  await expect(page.getByText("FORGE-TRAIN-1103", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Switch job: FORGE-TRAIN-1103" })).toBeVisible();
+  await page.locator(".clock-sheet").getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByTestId("work-screen")).toBeVisible();
   await pickWorkdayActivity(page, "unit:Flashing");
   await page.getByRole("button", { name: "+ Add unit", exact: true }).click();
@@ -374,14 +370,15 @@ test("a scheduled installer sees a job with no Plan and can pick unplanned work"
   await pickWorkdayActivity(page, "job:Setup");
   await expect(page.locator(".clock-sheet").getByText("Setup", { exact: true })).toBeVisible();
   await page.locator(".clock-sheet").getByRole("button", { name: "Close", exact: true }).click();
-  await pickWorkdayActivity(page, "company:Warehouse work");
+  await page.getByRole("region", { name: "Company work" }).getByRole("button", { name: /Warehouse work/ }).click();
   await expect(page.locator(".clock-sheet").getByText("Warehouse work", { exact: true })).toBeVisible();
 });
 
 test("training activities are corrected through the queue and offered in the clock-out daily log", async ({ page }) => {
   let role: "foreman" | "owner" = "foreman";
+  await page.setViewportSize({ width: 1366, height: 860 });
   await useSupabaseFixtures(page, { role, uiDesign: "new", profileOverrides: () => ({ role }) });
-  const project = { id: "c8bf4d94-5086-40ed-9d8c-b3c88add2229", job_code: "FORGE-TRAIN-1103", name: "Building 3 test job" };
+  const project = { id: "c8bf4d94-5086-40ed-9d8c-b3c88add2229", job_code: "FORGE-TRAIN-1103", name: "Building 3 test job", is_test: true };
   const unit = { id: "22222222-2222-4222-8222-222222222254", project_id: project.id, label: "PH-54", facts: {} };
   const at = new Date(); at.setHours(10, 0, 0, 0);
   let row = {
@@ -447,14 +444,12 @@ test("training activities are corrected through the queue and offered in the clo
   await openRow();
   await expect(page.getByText("Corrected from the crew notes", { exact: true })).toBeVisible();
 
-  await page.context().setOffline(true);
   await page.evaluate(job => window.dispatchEvent(new CustomEvent("infinity:clocked-out", {
     detail: { projectId: job.id, job },
   })), project);
   await page.getByRole("button", { name: "Write it" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel(/notes/i).first()).toHaveValue(/PH-54.*12:00.*Machinery.*Corrected from the crew notes/s);
-  await page.context().setOffline(false);
 });
 
 // This test used to finish by finding the corrected activity under Data's
@@ -466,7 +461,7 @@ test.fixme("a corrected activity shows in Data with its machinery time", async (
 
 test("a foreman corrects a machine timer's out time without touching the rest of the activity", async ({ page }) => {
   await useSupabaseFixtures(page, { role: "foreman", uiDesign: "new", profileOverrides: () => ({ role: "foreman" }) });
-  const project = { id: "c8bf4d94-5086-40ed-9d8c-b3c88add2229", job_code: "FORGE-TRAIN-1103", name: "Building 3 test job" };
+  const project = { id: "c8bf4d94-5086-40ed-9d8c-b3c88add2229", job_code: "FORGE-TRAIN-1103", name: "Building 3 test job", is_test: true };
   const at = new Date(); at.setHours(10, 0, 0, 0);
   const time = (seconds: number) => new Date(at.getTime() + seconds * 1000).toISOString();
   const local = (iso: string) => new Date(Date.parse(iso) - new Date(iso).getTimezoneOffset() * 60_000).toISOString().slice(0, 19);

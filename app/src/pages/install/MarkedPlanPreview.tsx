@@ -17,6 +17,9 @@ import { isUnitKind, unitKindLabel } from "../../lib/install/unitDetails";
 import { formatInchesMm, MM_PER_INCH } from "../../lib/install/dimensionEntry";
 import { fileStamp, continuesDraft, loadImportDraft, saveImportDraft } from "../../lib/install/importDraft";
 import { refreshUnitDetails, saveUnitDetails } from "../../lib/install/unitDetailsApi";
+import { estimateFacts } from "../../lib/install/materialSync";
+import { materialSize, withEstimates } from "../../lib/install/unitMaterials";
+import type { UnitDetails } from "../../lib/install/unitDetails";
 import { knownPlanId, keepImportPlan, pinImportedUnit } from "../../lib/install/unitImportMap";
 import { UnitBuilderFile } from "./UnitBuilderFile";
 import { supplierMarks } from "../../lib/install/supplierCad";
@@ -484,6 +487,9 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
       ...manual.flatMap(row => row.source ? [[row.key, row.source] as const] : []),
     ]);
     let unpinned = 0;
+    // Every imported unit gets its first materials estimate as it is saved.
+    const facts = await estimateFacts(client, projectId);
+    const estimated = (details: UnitDetails) => withEstimates(details, materialSize({ unit_details: details, window_types: null }), facts);
     if (units.length && file && result && keptPlan.current?.file !== file) {
       pinned.current.clear();
       await keepImportPlan(projectId, file, result.pdf.numPages)
@@ -497,7 +503,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
         const receipt = receipts.current.get(fill.key) ?? { id: fill.unitId, editId: crypto.randomUUID(), code: fill.code };
         receipts.current.set(fill.key, receipt);
         const write = { id: fill.unitId, editId: receipt.editId, projectId, create: false, code: fill.code,
-          details: fill.details, previousCode: fill.code, previousDetails: fill.previousDetails, reason: fill.reason };
+          details: estimated(fill.details), previousCode: fill.code, previousDetails: fill.previousDetails, reason: fill.reason };
         const applied = await saveUnitDetails(write);
         receipts.current.delete(fill.key);
         setFilled(old => ({ ...old, [fill.key]: fill.unitId }));
@@ -508,10 +514,10 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
         const receipt = receipts.current.get(unit.key) ?? { id: crypto.randomUUID(), editId: crypto.randomUUID(), code: unit.code };
         receipts.current.set(unit.key, receipt);
         const spot = spots.get(unit.key);
-        const details = plansetId && spot ? { ...unit.details, drawingSource: {
+        const details = estimated(plansetId && spot ? { ...unit.details, drawingSource: {
           plansetId, sheet: spot.sheet, x: spot.x, y: spot.y, arc: unit.arc, divisions: unit.divisions,
           courtyard: unit.courtyard, conflict: drawingConflicts[unit.key],
-        } } : unit.details;
+        } } : unit.details);
         const write = { id: receipt.id, editId: receipt.editId, projectId, create: true, code: receipt.code,
           details, previousCode: null, previousDetails: {}, reason: unit.reason };
         const applied = await saveUnitDetails(write);
@@ -583,7 +589,6 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
   }, [reviewingKey]);
   const needPlan = <div className="ub-empty">
     <h2>Add the marked plans first</h2>
-    <p>Openings come from the marked plans. Once they are read, they appear here to match and verify.</p>
     <div className="ub-actions">
       <button type="button" data-variant="primary" onClick={() => onStep("plan")}>Go to marked plans</button>
     </div>
@@ -638,7 +643,6 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     <div className="ub-step-body" hidden={step !== "plan"}>
       <div className="ub-step-title">
         <h2>Marked plans</h2>
-        <p>The marked plan says where each unit goes: one opening for every mark, floor by floor.</p>
       </div>
       <UnitBuilderFile projectId={projectId} label="Marked floor plan PDF" hint="Drop the marked floor plan here, or choose it." file={file} inputRef={input}
         status={error ? "Could not be read" : !result ? "Reading the plan…"
@@ -683,7 +687,6 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     <div className="ub-step-body" hidden={step !== "match"}>
       <div className="ub-step-title">
         <h2>Match</h2>
-        <p>Each opening on the plan needs its shop drawing. Clear matches are done for you; look at the rest.</p>
       </div>
       {!result ? needPlan : <>
         {aiRun ? <div className="ub-ai-run">
@@ -691,8 +694,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
             <button type="button" data-variant="ghost" onClick={() => { stopAi.current = true; setAiRun(now => now && { ...now, queued: [] }); }}>Stop</button></div>
           <div className="ub-bar" aria-hidden="true"><span style={{ width: `${Math.max(4, aiRun.done / aiRun.total * 100)}%` }}/></div>
         </div> : unclearForAi.length > 0 && drafts.length > 0 && <div className="ub-suggest">
-          <div><strong>{unclearForAi.length === 1 ? "1 opening has" : `${unclearForAi.length} openings have`} no clear drawing</strong>
-            <small>AI can compare them with the drawings and pick a match. Check what it picks.</small></div>
+          <div><strong>{unclearForAi.length === 1 ? "1 opening has" : `${unclearForAi.length} openings have`} no clear drawing</strong></div>
           <button type="button" onClick={() => void askAiForUnclear()}><Sparkles size={16} aria-hidden="true"/>Ask AI about {unclearForAi.length === 1 ? "it" : `all ${unclearForAi.length}`}</button>
         </div>}
 
@@ -850,7 +852,6 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     <div className="ub-step-body" hidden={step !== "review"}>
       <div className="ub-step-title">
         <h2>Finish</h2>
-        <p>Check the totals, then save the units to the job. Nothing is saved until you do.</p>
       </div>
       {!result ? needPlan : <>
         <dl className="ub-tiles">
@@ -880,19 +881,18 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
         {disagreeing.length > 0 && <p className="ub-alert" data-tone="warn">The drawings disagree for {disagreeing.join(", ")}. See Map preview below. If you save now, the note stays with each new unit.</p>}
         {toFinish.leftOut.length > 0 && <details className="ub-disclosure" open>
           <summary>{toFinish.leftOut.length === 1 ? "1 opening will be left out" : `${toFinish.leftOut.length} openings will be left out`}</summary>
-          <p>A unit needs a type. Match these to a drawing, set the type in Shop CAD, or add them by hand later.</p>
-          <div className="ub-actions">
+                    <div className="ub-actions">
             {toFinish.leftOut.some(row => row.why === "no-definition") && <button type="button" onClick={() => { setFilter("attention"); onStep("match"); }}>Match them</button>}
             {toFinish.leftOut.some(row => row.why === "type-unclear") && <button type="button" onClick={() => onStep("cad")}>Set types in Shop CAD</button>}
           </div>
           <ul className="ub-rows">{toFinish.leftOut.map(row => <li key={row.key}>
             <span className="ub-row-main"><strong>{row.mark}</strong>
-              <small>{row.floor ?? "Floor unclear"} · {row.why === "no-definition" ? "No drawing" : "Matched, but its type is not set"}</small></span>
+              <small>{row.floor ?? "--"} · {row.why === "no-definition" ? "No drawing" : "Matched, but its type is not set"}</small></span>
           </li>)}</ul>
         </details>}
         {toFinish.fills.length > 0 && <details className="ub-disclosure" open>
           <summary>{toFinish.fills.length} existing {toFinish.fills.length === 1 ? "unit" : "units"} to compare</summary>
-          <p>Each stays the same unit, with its number, work history, flags and photos. Only what it is missing is filled in. Where the drawings say something different, the unit keeps its own value unless you tick the drawing’s.</p>
+          <p>Saved values stay unless you tick the drawing’s.</p>
           <ul className="ub-rows">{toFinish.fills.map(fill => <li key={fill.key}>
             <span className="ub-row-main"><strong>{fill.code}</strong>
               <small>{fill.filled.length ? `Fills in ${fill.filled.map(field => fillWords[field]).join(", ")}` : "Nothing to fill in unless you tick a difference"}</small></span>
@@ -923,7 +923,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
           {finishing ? <p role="status" className="ub-progress">Saving to the job… {finishing.done} of {finishing.total}</p>
             : confirming ? <>
               <div><strong>{finishWords[0]?.toUpperCase()}{finishWords.slice(1)} {unitWord} on this job?</strong>
-                <small>The crew will see them in Plan and Workday. A unit can be edited or removed afterwards, one at a time.</small>
+                <small>The crew will see them in Plan and Workday.</small>
                 {toFinish.units.length > 0 && <label className="ub-difference">
                   <input type="checkbox" checked={placeNow} onChange={event => setPlaceNow(event.target.checked)}/>
                   Put new units on the map too
@@ -934,8 +934,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
               </div>
             </> : <>
               <div><strong>{writes ? `Finish: ${finishWords} ${unitWord} on the job` : toFinish.linked.size ? "No changes to save" : "Nothing to add yet"}</strong>
-                <small>{writes ? "New units are numbered by plan mark, such as 6-1 and 6-2."
-                  : toFinish.linked.size ? "Everything here is already on the job." : "Match openings to drawings first."}</small></div>
+                {!writes && <small>{toFinish.linked.size ? "Everything here is already on the job." : "Match openings to drawings first."}</small>}</div>
               <div className="ub-actions">
                 <button type="button" data-variant="primary" disabled={!writes || !!cadBusy} onClick={() => setConfirming(true)}>
                   {finishError ? "Try again" : "Finish"}</button>

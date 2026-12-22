@@ -22,13 +22,16 @@ import { matchOption, optionsWith, UNIT_MATERIALS, unitConfigurations } from "..
 import { formatApiError } from "../../lib/errors";
 import { isSupervisorPlus, type ProjectOpening } from "../../lib/install/types";
 import { UNIT_KINDS, unitFloor, unitKindLabel, unitSizeLabel, unitSourceMark, type UnitDetailsWrite } from "../../lib/install/unitDetails";
-import { indexSpecsByMark } from "../../lib/install/specs";
+import { indexSpecsByMark, specForOpeningCode } from "../../lib/install/specs";
 import { unitDefinitionDiagram } from "../../lib/install/unitDefinitionDiagram";
 import { catalogByMarkFrom, resolveMarkConfig } from "../../lib/modelstudio/fromProject";
 import { listStudioUnits, unitSvg } from "../../lib/modelstudio/units";
 import { MarkedPlanPreview, type PlanSummary } from "./MarkedPlanPreview";
 import { UnitBuilderFile } from "./UnitBuilderFile";
 import { JobUnitBuilderForm } from "./JobUnitBuilderForm";
+import { JobSummary } from "../../components/install/JobSummary";
+import { countStages, useUnitStages } from "../../lib/install/unitStage";
+import { AgendaUnitDetails } from "../work/AgendaUnitDetails";
 import { JobScopes } from "../../components/work/JobScopes";
 import { UnitFlagMark } from "../../components/work/UnitFlag";
 import { useFlaggedUnits } from "../../lib/jobScopes";
@@ -39,9 +42,11 @@ import { clearImportDraft, continuesDraft, fileStamp, loadImportDraft, saveImpor
 import { drawSharpCrop } from "./drawingCrop";
 import "./cadImportPreview.css";
 
+const STAGE_WORDS = { done: "Done", started: "In progress", waiting: "Not started" };
+
 type Stage = "cad" | "plan" | "match" | "review";
 
-const inches = (mm: number | null) => mm ? formatInchesMm(mm) : "—";
+const inches = (mm: number | null) => mm ? formatInchesMm(mm) : "--";
 
 /** `embedded`: shown as the job's Units tab, under the job's own header, so
  * it brings no page frame or job code of its own. */
@@ -68,6 +73,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const map = useMapRun(projectId);
   const canBuildMap = isSupervisorPlus(useEffectiveRole().effectiveRole);
   const [form, setForm] = useState<{ opening?: ProjectOpening; copy?: ProjectOpening; cad?: CadUnitDraft }>();
+  const [infoId, setInfoId] = useState<string>();
   const [target, setTarget] = useState("");
   const [resolved, setResolved] = useState<string[]>([]);
   const [deferred, setDeferred] = useState<string[]>([]);
@@ -77,13 +83,14 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const [checked, setChecked] = useState<string[]>([]);
   const [batchField, setBatchField] = useState<"floor" | "material" | "inset">("floor");
   const [batchValue, setBatchValue] = useState("");
-  const rows = (openings.data ?? []).filter(row => !row.removed_at);
+  const rows = useMemo(() => (openings.data ?? []).filter(row => !row.removed_at), [openings.data]);
   // Removed units count too: a removed unit keeps its number in the job's history.
   const existingCodes = useMemo(() => (openings.data ?? []).map(row => row.opening_code), [openings.data]);
   // What Finish may fill in instead of adding again: the units on the job now.
   const existingUnits = useMemo(() => (openings.data ?? []).filter(row => !row.removed_at).map(row => ({
     id: row.id, code: row.opening_code, mark: row.unit_details?.sourceMark ?? null, details: row.unit_details ?? {}, hasSize: !!unitSizeLabel(row),
   })), [openings.data]);
+  const stages = useUnitStages(projectId, rows);
   const placeholders = rows.filter(row => row.unit_details?.placeholder === true);
   const defined = rows.filter(row => row.unit_details?.placeholder !== true);
   // Saved units and the map are separate: a unit is done whether or not it has a place yet.
@@ -393,11 +400,14 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const locked = busy || !!form;
 
   return <div className={embedded ? "cad-import" : "page cad-import"}>
+    {defined.length > 0 && <JobSummary projectId={projectId} openings={defined} stages={stages} ready={specs.isSuccess} specOf={row => {
+      const mark = unitSourceMark(row);
+      return mark ? specForOpeningCode(specIndex, mark) : null;
+    }}/>}
     <header className="ub-head">
       <div>
         {project && !embedded && <p className="ub-eyebrow">{project.job_code}</p>}
         {embedded ? <h2>Unit Builder</h2> : <h1>Unit Builder</h1>}
-        <p className="ub-lede">Establish the windows and doors on this job. Import them from the drawings, or add them by hand.</p>
       </div>
       <div className="ub-head-actions">
         <span className="ws-scopes-anchor"><JobScopes projectId={projectId} es={false} /></span>
@@ -428,6 +438,9 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
         setNotice("Changes saved to the job.");
       }}/>}
 
+    {infoId && <AgendaUnitDetails unit={{ id: infoId, label: "", projectId, crewIds: [] }} profileId="" localSessions={[]}
+      openingRow={rows.find(row => row.id === infoId)} onClose={() => setInfoId(undefined)}/>}
+
     {viewing && <DrawingCompare target={viewing} onClose={() => setViewing(undefined)}/>}
 
     <div className="ub-view" hidden={view !== "units"}>
@@ -437,7 +450,6 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
           <TriangleAlert size={18} aria-hidden="true"/>
           <div>
             <h2>Workday placeholders <span className="ub-count" data-tone="warn">{pending.length}</span></h2>
-            <p>Units the crew recorded in the field before they were defined. Defining one keeps its assignments and recorded work.</p>
           </div>
         </div>
         {!!pending.length && <ul className="ub-rows">{pending.map(row => <li key={row.id}>
@@ -459,13 +471,12 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
 
       {defined.length > 0 && outlines.isSuccess && <section className="ub-card ub-handoff" aria-label="Map">
         <div><strong>{map.running || (tracedByHand ? "This job has a map" : onMap ? `${onMap} of ${defined.length} units are on the map` : "These units are not on a map yet")}</strong>
-          <small>{map.running ? "Keep this page open. Your saved units do not change."
+          {(map.running || map.reports.built === "no-plan" || map.reports.built === "no-marks") && <small>{map.running ? "Keep this page open."
             : map.reports.built === "no-plan" ? "This job has no plan PDF. Add the marked plan under Plansets, then try again."
-            : map.reports.built === "no-marks" ? "No unit marks were found on this job’s plan. Check that the marked plan is under Plansets."
-            : "Building the map uses the units and drawings already saved. It does not add or change units."}</small>
+            : "No unit marks were found on this job’s plan. Check that the marked plan is under Plansets."}</small>}
           {map.error && <p role="alert" className="ub-alert">{map.error}</p>}</div>
         <div className="ub-actions">
-          {!!outlines.data.length && <Link className="ub-btn" to={`/projects/${projectId}?tab=maps-interactive`}>Open map</Link>}
+          {!!outlines.data.length && <Link className="ub-btn" to={`/projects/${projectId}?tab=maps-interactive`}>{canBuildMap && !tracedByHand ? "Set up map" : "Open map"}</Link>}
           {canBuildMap && !tracedByHand && onMap < defined.length && <button type="button" data-variant="primary" disabled={locked || !!map.running}
             onClick={() => { setNotice(""); void runMapSteps(client, projectId, outlines.data.length ? [mapWork.build] : [mapWork.build, mapWork.fitIfNeeded]); }}>
             {outlines.data.length ? `Place the other ${defined.length - onMap}` : "Build map from saved units"}</button>}
@@ -477,7 +488,6 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
           : !defined.length ? <div className="ub-empty">
             <SquareDashed size={28} aria-hidden="true"/>
             <h2>No units on this job yet</h2>
-            <p>Start from the shop CAD and marked plans, or define the first unit by hand.</p>
             <div className="ub-actions">
               <button type="button" data-variant="primary" onClick={() => setView("import")}>Import from drawings</button>
               <button type="button" disabled={locked} onClick={() => setForm({})}>Define a unit by hand</button>
@@ -512,7 +522,7 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
               <FloorIndex floors={floors.map(([floor]) => floor)}>
                 {current => floors.map(([floor, units], index) => <section key={floor} className="jp-unit-stage"
                   aria-label={floor} data-current-floor={index === current}>
-                  <h3>{floor} <span>{units.length}</span>
+                  <h3>{floor === "Floor unspecified" ? "--" : floor} <span>{stages ? `${countStages(units.map(row => row.id), stages).done} of ${units.length} done` : units.length}</span>
                     <button type="button" className="jp-select-floor" disabled={locked || units.every(row => checked.includes(row.id))}
                       onClick={() => setChecked(old => [...new Set([...old, ...units.map(row => row.id)])])}>Select all</button>
                   </h3>
@@ -527,19 +537,21 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
                     const isChecked = checked.includes(row.id);
                     // The same tile the Plan and Workday draw, with this screen's own
                     // lines: what the unit is, and its size where the others show status.
-                    return <UnitTile key={row.id} code={row.opening_code} codeExtra={flaggedUnits.has(row.id) && <UnitFlagMark />}
+                    return <UnitTile key={row.id} code={row.opening_code} codeExtra={<>{stages && <i className="stage-dot" role="img" data-stage={stages.get(row.id)} title={STAGE_WORDS[stages.get(row.id) ?? "waiting"]}
+                        aria-label={STAGE_WORDS[stages.get(row.id) ?? "waiting"]} />}{flaggedUnits.has(row.id) && <UnitFlagMark />}</>}
                       picture={diagram ? <img alt="" src={`data:image/svg+xml,${encodeURIComponent(diagram)}`}/> : <SquareDashed size={26}/>}
                       status={unitSizeLabel(row) ?? undefined} statusTitle={basis}
                       card={{ role: "article", "aria-label": `Unit ${row.opening_code}`, "data-selected-unit": isChecked }}
                       pick={{ "data-included": isChecked, "aria-pressed": isChecked, "aria-label": `Select unit ${row.opening_code}`,
                         disabled: locked, onClick: () => setChecked(old => isChecked ? old.filter(id => id !== row.id) : [...old, row.id]) }}
+                      info={{ "aria-label": `Details for unit ${row.opening_code}`, onClick: () => setInfoId(row.id) }}
                       after={<div className="cad-builder-unit-actions">
                         <button type="button" disabled={locked} aria-label={`Edit ${row.opening_code}`}
                           onClick={() => setForm({ opening: row })}><Pencil size={13} aria-hidden="true"/>Edit</button>
                         <button type="button" disabled={locked} aria-label={`Copy ${row.opening_code}`}
                           onClick={() => setForm({ copy: row })}><Copy size={13} aria-hidden="true"/>Copy</button>
                       </div>}>
-                      <small>{details?.configuration || row.window_types?.name || (details?.kind ? unitKindLabel(details.kind) : "Type unspecified")}</small>
+                      <small>{details?.configuration || row.window_types?.name || (details?.kind ? unitKindLabel(details.kind) : "--")}</small>
                     </UnitTile>;
                   })}</div>
                 </section>)}
@@ -570,13 +582,12 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
             setStage("cad");
           }}><RotateCcw size={14} aria-hidden="true"/>Start over</button>
         </div>
-        <p className="ub-note">Nothing is added to the job until you finish the last step. Your progress is saved on this device.
-          {!file && !plan.loaded && savedDraft && ` You have an unfinished import (${[savedDraft.cad?.files.map(row => drawingName(row.name)).join(" + "), savedDraft.plan && drawingName(savedDraft.plan.file.name)].filter(Boolean).join(", ")}). Choose the same files to continue, or Start over.`}</p>
+        {!file && !plan.loaded && savedDraft && <p className="ub-note">
+          {`You have an unfinished import (${[savedDraft.cad?.files.map(row => drawingName(row.name)).join(" + "), savedDraft.plan && drawingName(savedDraft.plan.file.name)].filter(Boolean).join(", ")}). Choose the same files to continue, or Start over.`}</p>}
 
         <div className="ub-step-body" hidden={stage !== "cad"}>
           <div className="ub-step-title">
             <h2>Shop CAD</h2>
-            <p>The manufacturer’s drawings say what each unit is: its type, size, configuration and material.</p>
           </div>
           <UnitBuilderFile projectId={projectId} label="Shop CAD PDF" hint="Choose or drop one or more supplier PDFs." file={file} inputRef={fileInput}
             disabled={!!form || !!reading}

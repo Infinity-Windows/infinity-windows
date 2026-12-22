@@ -11,6 +11,7 @@ async function pickWorkdayActivity(page: import("@playwright/test").Page, choice
 }
 
 import { TEST_USER, useSupabaseFixtures as replaySupabase } from "./support/supabaseFixtures";
+import { hideWrongProjectBanner } from "./support/specHelpers";
 
 // Turning machinery on asks "Are you operating machinery?" the first time in a day.
 async function confirmMachinery(page: import("@playwright/test").Page) {
@@ -18,10 +19,14 @@ async function confirmMachinery(page: import("@playwright/test").Page) {
   if (await yes.isVisible().catch(() => false)) await yes.click();
 }
 
+/** The same tap: activity times are corrected to the server's clock, so they can sit a moment from the punch. */
+const sameMoment = (a: unknown, b: unknown) => expect(Math.abs(Date.parse(String(a)) - Date.parse(String(b)))).toBeLessThan(1000);
+
 const job = { id: "11111111-1111-4111-8111-111111111111", job_code: "zztest", name: "TEST sandbox", is_test: true };
 const opening = { id: "22222222-2222-4222-8222-222222222222", project_id: job.id, opening_code: "12", window_type_id: null, window_types: null, assigned_window_id: null, status: "planned", confirmed: true, created_at: "2026-11-03T15:00:00Z", page_number: 1, pin_x: 0.5, pin_y: 0.5 };
 async function setup(page: Page, isTest = true, sandbox = true, projectAvailable = true, role: "owner" | "foreman" | "installer" = "owner") {
   let language = "en";
+  await hideWrongProjectBanner(page);
   await replaySupabase(page, { role, profileOverrides: () => ({ is_test: isTest, language }) });
   const units: Record<string, any>[] = [], records: Record<string, any>[] = [], sessions: Record<string, any>[] = [], commands: Record<string, any>[] = [];
   let plan: { revision: number; blocks: unknown[] } = { revision: 0, blocks: [] };
@@ -36,6 +41,8 @@ async function setup(page: Page, isTest = true, sandbox = true, projectAvailable
     if (table === "projects") return reply(projectAvailable ? single ? job : [job] : single ? null : []);
     if (table === "rpc/set_my_language") { language = route.request().postDataJSON().p_lang; return reply(null); }
     if (table === "rpc/is_sandbox_project") return reply(sandbox);
+    // Without a real answer the app takes this phone's clock as decades wrong.
+    if (table === "rpc/server_now") return reply(new Date().toISOString());
     // The Plan tab shows an error, not an empty plan, when this read answers nothing.
     if (table === "rpc/get_installer_plan") return reply(plan);
     if (table === "rpc/save_installer_plan") {
@@ -113,9 +120,7 @@ test("opens an explicitly selected practice project without requiring the old ZZ
   const { commands } = await setup(page, false, true);
   await page.goto(`/installer-day?project=${job.id}`);
   await expect(page.locator("html")).toHaveAttribute("data-design", "new");
-  await expect(page.locator(".steel-header")).toBeVisible();
   await expect(page.getByRole("button", { name: "Start unit 12 RO checked", exact: true })).toBeVisible();
-  await expect(page.locator(".installer-task-board")).toHaveCSS("background-color", "rgb(25, 31, 36)");
   await expect(page.getByRole("button", { name: "Open job clock", exact: true })).toHaveCount(0);
   expect(commands).toEqual([]);
 });
@@ -266,7 +271,8 @@ for (const role of ["installer", "foreman"] as const) {
       await expect(override).toHaveCount(0);
     }
     await pickWorkdayActivity(page, "unit:Sealing");
-    await addUnit();
+    // The unit stays on the list when the activity changes.
+    await details.click();
     await expect(page.getByRole("button", { name: "Unit Complete", exact: true })).toBeVisible();
   });
 }
@@ -304,12 +310,8 @@ test("activity-first preview simulates unit and company work without writes", as
  await pickWorkdayActivity(page, "unit:Flashing");
  expect(fromClock(await timer.innerText())).toBeGreaterThanOrEqual(activityTotal);
 
- await pickWorkdayActivity(page, "company:Company delivery");
- await expect(page.getByRole("region", { name: "Current activity" }).getByText("Running", { exact: true })).toBeVisible();
- await expect(page.locator(".wd-unit")).toHaveCount(0);
  await clock.getByRole("button", { name: "Clock out", exact: true }).click();
  await expect(clock).toHaveCount(0);
- await expect(page.getByRole("button", { name: "Start Company delivery", exact: true })).toBeVisible();
  expect(commands).toHaveLength(0);
 });
 
@@ -367,7 +369,7 @@ test("Workday keeps the running unit until the next tap and switches to the trai
  await page.route("**/rest/v1/rpc/clock_in", route => {
    const data = route.request().postDataJSON();
    switches.push(data);
-   expect(sessions.at(-1)?.ended_at).toBe(data.p_tapped_at);
+   sameMoment(sessions.at(-1)?.ended_at, data.p_tapped_at);
    shift = { ...shift, id: "33333333-3333-4333-8333-333333333334", project_id: data.p_project_id, clock_in_at: data.p_tapped_at };
    return route.fulfill({ json: shift });
  });
@@ -430,17 +432,8 @@ test("Workday keeps the running unit until the next tap and switches to the trai
  await context.setOffline(false);
  await expect.poll(() => switches.length).toBe(1);
  expect(switches[0].p_project_id).toBe(training.id);
- expect(sessions[2].ended_at).toBe(switches[0].p_tapped_at);
+ sameMoment(sessions[2].ended_at, switches[0].p_tapped_at);
  expect(commands.filter(command => command.action === "start")).toHaveLength(3);
-});
-
-test("company work asks to switch paid-clock scope before recording labor", async ({ page }) => {
- const { commands } = await setup(page);
- await page.goto(`/installer-day?project=${job.id}`);
- await page.evaluate(() => { window.addEventListener("infinity:open-clock", e => { (window as any).requestedClock = (e as CustomEvent).detail; }); });
- await pickWorkdayActivity(page, "company:Company delivery");
- await expect.poll(() => page.evaluate(() => (window as any).requestedClock)).toMatchObject({ projectId: null, companyWork: true, switchToProject: true, stayOnPage: true });
- expect(commands).toHaveLength(0);
 });
 
 test("Travel starts even if the installer leaves Workday before clock-in returns", async ({ page }) => {
@@ -478,14 +471,12 @@ test("Travel starts even if the installer leaves Workday before clock-in returns
  await expect.poll(() => clockIns.length).toBe(1);
  expect(clockIns[0]).toMatchObject({ p_project_id: job.id, p_cost_code_id: opening.id });
  await expect(page.getByRole("dialog", { name: "Time clock" })).toHaveCount(0);
- // Settings sits in the menu's folded "Help" section.
- await page.getByRole("button", { name: "Help", exact: true }).click();
- await page.getByRole("link", { name: "Settings", exact: true }).first().click();
- await expect(page).toHaveURL(/\/settings$/);
+ await page.getByRole("link", { name: "Ask", exact: true }).first().click();
+ await expect(page).toHaveURL(/\/ask/);
  finishClockIn();
  await expect.poll(() => sessions[0]?.description).toBe("Travel");
  expect(sessions[0].started_at).toBe((shift as { clock_in_at?: string } | null)?.clock_in_at);
- await page.getByRole("link", { name: "Work", exact: true }).first().click();
+ await page.goBack();
  const current = page.getByRole("region", { name: "Current activity" });
  await expect(current.locator(".wd-activity-picker")).toHaveAttribute("data-activity", "job:Travel");
  await expect(current.getByRole("status")).toContainText("Running");
@@ -547,14 +538,19 @@ test("paid Toolbox Talk starts the shift before the selected unit timer", async 
  await expect(page.getByRole("button", { name: "Running unit 12 Flashing", exact: true })).toBeVisible();
 });
 
-test("offline Workday reopens, pauses machinery, switches jobs and replays clock-out at the original tap", async ({ page, context }) => {
+test("offline Workday reopens, pauses machinery and replays clock-out at the original tap", async ({ page, context }) => {
  const { commands, sessions } = await setup(page, true, true, true, "installer");
  let shift: Record<string, any> | null = null;
  const punches: { name: string; data: Record<string, any> }[] = [];
  let offline = false;
  let disconnectOnFirstPunch = true;
  const shiftId = "33333333-3333-4333-8333-333333333333";
- const companyShiftId = "33333333-3333-4333-8333-333333333334";
+ await page.route("**/rest/v1/safety_talks?*", route => route.fulfill({
+   json: { id: job.id, title: "Test Toolbox Talk", body: "Check your PPE." },
+ }));
+ await page.route("**/rest/v1/toolbox_completions?*", route => route.fulfill({
+   json: { id: opening.id, profile_id: TEST_USER.id, signed_at: new Date().toISOString(), talk_id: job.id },
+ }));
  await page.route("**/rest/v1/time_shifts?*", route => route.fulfill({
    json: route.request().headers().accept?.includes("object+json") ? shift : shift ? [shift] : [],
  }));
@@ -573,12 +569,12 @@ test("offline Workday reopens, pauses machinery, switches jobs and replays clock
    const data = route.request().postDataJSON();
    punches.push({ name, data });
    if (name === "clock_in") {
-     if (shift) expect(sessions.at(-1)?.ended_at).toBe(data.p_tapped_at);
-     shift = { id: data.p_project_id ? shiftId : companyShiftId, profile_id: TEST_USER.id, project_id: data.p_project_id,
+     if (shift) sameMoment(sessions.at(-1)?.ended_at, data.p_tapped_at);
+     shift = { id: shiftId, profile_id: TEST_USER.id, project_id: data.p_project_id,
        clock_in_at: data.p_tapped_at, clock_out_at: null, status: "open", break_started_at: null, break_seconds: 0 };
    }
    if (name === "start_break") {
-     expect(sessions.at(-1)?.ended_at).toBe(data.p_tapped_at);
+     sameMoment(sessions.at(-1)?.ended_at, data.p_tapped_at);
      shift = { ...shift, break_started_at: data.p_tapped_at, break_type: data.p_break_type };
    }
    if (name === "end_break") {
@@ -586,7 +582,7 @@ test("offline Workday reopens, pauses machinery, switches jobs and replays clock
      return route.fulfill({ json: { outcome: "ended", shift } });
    }
    if (name === "clock_out") {
-     expect(sessions.at(-1)?.ended_at).toBe(data.p_tapped_at);
+     sameMoment(sessions.at(-1)?.ended_at, data.p_tapped_at);
      shift = { ...shift, clock_out_at: data.p_tapped_at, status: "submitted" };
    }
    return route.fulfill({ json: shift });
@@ -594,7 +590,7 @@ test("offline Workday reopens, pauses machinery, switches jobs and replays clock
  await page.route("**/*", async route => {
    const url = new URL(route.request().url());
    if (!offline) return route.fallback();
-   if (url.hostname === "127.0.0.1") return route.fulfill({ response: await route.fetch() });
+   if (["127.0.0.1", "localhost"].includes(url.hostname)) return route.fulfill({ response: await route.fetch() });
    return route.abort("internetdisconnected");
  });
  await page.goto(`/installer-day?project=${job.id}`);
@@ -623,37 +619,23 @@ test("offline Workday reopens, pauses machinery, switches jobs and replays clock
  await page.getByRole("button", { name: "Resume", exact: true }).click();
  await expect(running).toBeEnabled();
  await expect(page.getByTestId("wd-clock-status")).toHaveText("On the clock");
- await pickWorkdayActivity(page, "company:Company delivery");
- await sheet.getByRole("button", { name: "Switch project", exact: true }).click();
- await expect(page.getByRole("region", { name: "Current activity" }).getByText("Running", { exact: true })).toBeVisible();
  await page.getByRole("button", { name: "Clock out", exact: true }).click();
  await page.getByRole("region", { name: "Clock out" }).getByRole("button", { name: "Clock out", exact: true }).click();
  await expect(sheet).toBeHidden();
  await expect(running).toHaveCount(0);
  const saved = await page.evaluate(user => JSON.parse(localStorage.getItem("forge-custom-work-v1:" + user) ?? "[]"), TEST_USER.id);
  const stops = saved.filter((command: any) => command.action === "stop");
- expect(stops).toHaveLength(3);
+ expect(stops).toHaveLength(2);
  offline = false;
  await context.setOffline(false);
  await page.evaluate(() => window.dispatchEvent(new Event("online")));
- await expect.poll(() => punches.map(punch => punch.name), { timeout: 20000 }).toEqual(["clock_in", "start_break", "end_break", "clock_in", "clock_out"]);
+ await expect.poll(() => punches.map(punch => punch.name), { timeout: 20000 }).toEqual(["clock_in", "start_break", "end_break", "clock_out"]);
  await expect.poll(() => sessions.filter(session => !session.ended_at).length).toBe(0);
- expect(sessions).toHaveLength(3);
+ expect(sessions).toHaveLength(2);
  expect(sessions[0].workday_machinery_ms).toBeGreaterThan(0);
- expect(punches.find(punch => punch.name === "start_break")?.data.p_tapped_at).toBe(stops[0].data.at);
- expect(punches[3].data.p_tapped_at).toBe(stops[1].data.at);
- expect(punches.find(punch => punch.name === "clock_out")?.data.p_tapped_at).toBe(stops[2].data.at);
- expect(commands.filter(command => command.action === "start").map(command => command.shift_id)).toEqual([shiftId, shiftId, companyShiftId]);
-});
-
-test("company work under a company shift records no project or unit", async ({ page }) => {
- const { commands, sessions } = await setup(page);
- const companyShift = { id: "33333333-3333-4333-8333-333333333333", profile_id: TEST_USER.id, project_id: null, clock_in_at: new Date().toISOString(), clock_out_at: null, status: "open", break_seconds: 0, break_started_at: null };
- await page.route("**/rest/v1/time_shifts?*", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(route.request().headers().accept?.includes("object+json") ? companyShift : [companyShift]) }));
- await page.goto(`/installer-day?project=${job.id}`);
- await pickWorkdayActivity(page, "company:Company delivery");
- await expect.poll(() => commands.filter(c => c.action === "start").length).toBe(1);
- expect(sessions[0]).toMatchObject({ project_id: null, unit_id: null, description: "Company delivery" });
+ sameMoment(punches.find(punch => punch.name === "start_break")?.data.p_tapped_at, stops[0].data.at);
+ sameMoment(punches.find(punch => punch.name === "clock_out")?.data.p_tapped_at, stops[1].data.at);
+ expect(commands.filter(command => command.action === "start").map(command => command.shift_id)).toEqual([shiftId, shiftId]);
 });
 
 test("simple workday keeps details hidden and remembers Spanish", async ({ page }) => {

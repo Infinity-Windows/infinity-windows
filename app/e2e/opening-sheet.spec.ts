@@ -636,7 +636,7 @@ test("Rough opening: numbers within range save with no framing issue", async ({
     .filter({ hasText: "Width?" })
     .locator('input[type="number"]')
     .nth(0)
-    .fill("36.25");
+    .fill("23.75");
 
   await page
     .getByRole("group", { name: "Height?" })
@@ -646,8 +646,9 @@ test("Rough opening: numbers within range save with no framing issue", async ({
     .locator(".ro-check")
     .filter({ hasText: "Height?" })
     .locator('input[type="number"]');
-  await heightInputs.nth(0).fill("48.25");
-  await heightInputs.nth(1).fill("48.3");
+  // The unit's own spec (23½" × 95½") decides the fit, not its catalog type.
+  await heightInputs.nth(0).fill("95.75");
+  await heightInputs.nth(1).fill("95.8");
 
   await page
     .getByRole("button", { name: "Save rough opening", exact: true })
@@ -656,8 +657,8 @@ test("Rough opening: numbers within range save with no framing issue", async ({
   await expect.poll(() => saves.length).toBe(1);
   expect(saves[0]).toMatchObject({
     p_opening_id: str(o.id),
-    p_width_in: 36.25,
-    p_height_in: 48.25,
+    p_width_in: 23.75,
+    p_height_in: 95.75,
   });
   expect((saves[0].p_check as Json).judgments).toEqual({
     square: "good",

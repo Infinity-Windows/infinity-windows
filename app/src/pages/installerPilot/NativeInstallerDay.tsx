@@ -906,7 +906,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
                   if (!scroller || !section) return;
                   scroller.scrollTop += section.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
                   setVisibleFloor(floor);
-                }}>{floor === unspecified ? "—" : floor.replace(/^Level\s+/i, "L")}</button>)}
+                }}>{floor === unspecified ? "--" : floor.replace(/^Level\s+/i, "L")}</button>)}
             </nav>}
             <div className="wd-inventory-floors" ref={inventoryScroll} onScroll={event => {
               const scroller = event.currentTarget;
@@ -919,7 +919,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
               setVisibleFloor(floors[index]?.[0]);
             }}>
             {floors.map(([floor, units]) => <section key={floor} aria-label={floor}>
-              <h3>{floor}</h3>
+              <h3>{floor === unspecified ? "--" : floor}</h3>
               <div className="wd-inventory-grid unit-tiles">{units.map(unit => {
                 const done = unitState.done(unit.id, picked.activity);
                 const pending = pendingUnits.includes(unit.id);
@@ -967,7 +967,7 @@ function DayView({ sandbox, person, day, actions, preview, previewClock, planBlo
         {/* The same order as the unit dialog in the Plan: the unit, then who is
             on this activity and how far along it is. */}
         <UnitCompletion complete={Boolean(detailComplete)} />
-        <UnitDetailsPanel key={detailOpening.id} projectId={sandbox.id} opening={detailOpening} />
+        <UnitDetailsPanel key={detailOpening.id} projectId={sandbox.id} opening={detailOpening} onView={other => setInfoUnit(other.id)} />
         <UnitActivityFacts status={isDone(detailOpening) ? "complete" : unitState.status(detailOpening.id, picked.activity)}
           lastDone={unitState.lastDone(detailOpening.id)}
           leadId={leadFor(detailOpening.id)} crewIds={unitState.crew(detailOpening.id, picked.activity).crewIds} profileId={person}>

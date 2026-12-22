@@ -39,7 +39,6 @@
 .ub-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
 .ub-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 .ub-head :is(h1, h2) { font-size: 28px; line-height: 1.1; }
-.ub-lede { margin-top: 4px; max-width: 60ch; color: var(--muted); font-size: 14px; }
 .ub-head-actions, .ub-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ub-actions { justify-content: flex-end; }
 .ub-view, .ub-step-body { display: grid; gap: 14px; min-width: 0; }
@@ -134,6 +133,8 @@
   justify-items: stretch; padding: 0; min-height: 64px; overflow: hidden; border: 0; border-radius: 0;
 }
 .cad-builder-inventory .jp-unit-caption small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Edit and Copy run along the bottom here, so the details icon takes the top corner. */
+.job-planner.cad-builder-inventory .jp-unit-options .jp-unit-info-trigger { top: 0; bottom: auto; }
 .cad-builder-unit-actions { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border); }
 .cad-import .cad-builder-unit-actions button {
   min-height: 34px; padding: 4px; border: 0; border-radius: 0; background: transparent; color: var(--text-secondary);

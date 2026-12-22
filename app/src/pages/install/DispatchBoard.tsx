@@ -336,7 +336,7 @@ export function DispatchBoard({ projectId }: { projectId: string }) {
           <div>
             <strong>{o.opening_code}</strong>{" "}
             <span className="muted">
-              {o.window_types?.type_code ?? "type?"}
+              {o.window_types?.type_code ?? "--"}
               {o.window_types?.difficulty_rating
                 ? ` · ${"★".repeat(o.window_types.outcome_difficulty ?? o.window_types.difficulty_rating)}`
                 : ""}

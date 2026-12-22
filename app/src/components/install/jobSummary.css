@@ -1,0 +1,26 @@
+.job-summary { border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+.job-summary summary { display:flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; font-size:14px; list-style:none; cursor:pointer; }
+.job-summary summary::-webkit-details-marker { display:none; }
+.job-summary summary .stage-dot { margin:0; }
+.job-summary summary span { color:var(--muted); }
+.job-summary .job-summary-more { margin-left:auto; text-align:right; }
+.job-summary summary svg { flex:none; color:var(--muted); }
+.job-summary[open] summary svg { transform:rotate(180deg); }
+.job-summary-body { display:grid; gap:18px; padding:14px; border-top:1px solid var(--border); }
+@media (min-width:900px) { .job-summary-body { grid-template-columns:minmax(220px,1fr) minmax(0,2fr); gap:32px; } }
+@media (max-width:420px) { .job-summary .job-summary-more { display:none; } .job-summary summary svg { margin-left:auto; } }
+.job-summary-body > div { display:grid; align-content:start; gap:10px; min-width:0; }
+.cad-import .job-summary h2 { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 10px; margin:0; font-size:16px; }
+.job-summary h2 span { color:var(--muted); font-size:14px; font-weight:500; }
+.cad-import .job-summary p { margin:0; color:var(--muted); font-size:13px; }
+.job-summary p:empty { display:none; }
+.job-summary-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; }
+.cad-import .job-summary-head button { display:inline-flex; align-items:center; gap:7px; font-size:14px; }
+.job-summary-bar { display:flex; gap:2px; height:10px; overflow:hidden; border-radius:5px; }
+.job-summary-bar i { flex:0 1 0; background:color-mix(in srgb, #8494a0 35%, transparent); }
+.job-summary-bar i[data-stage="started"] { background:#f2bd1d; }
+.job-summary-bar i[data-stage="done"] { background:#2fa463; }
+.job-summary dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(88px,1fr)); gap:10px 14px; margin:0; }
+.job-summary dt { color:var(--muted); font-size:13px; }
+.job-summary dd { margin:0; font-size:17px; font-weight:700; white-space:nowrap; }
+.job-summary dd small { color:var(--muted); font-size:13px; font-weight:500; }

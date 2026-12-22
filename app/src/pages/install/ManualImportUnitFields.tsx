@@ -34,13 +34,13 @@ export function ManualImportUnitFields({ value, onChange, onValidChange }: {
           const basis = event.target.value;
           onChange({ ...value, basis: basis === "unit" || basis === "rough" || basis === "drawing" ? basis : null });
         }}>
-          <option value="">Unspecified</option><option value="unit">Outside frame</option>
+          <option value="">--</option><option value="unit">Outside frame</option>
           <option value="rough">Rough opening</option><option value="drawing">Drawing size</option>
         </select></label>
         <label>Inset/outset <select value={value.inset ?? ""} onChange={event => {
           onChange({ ...value, inset: SET_DEPTHS.find(depth => depth === event.target.value) ?? null });
         }}>
-          <option value="">Unspecified</option><option value="inset">Inset</option>
+          <option value="">--</option><option value="inset">Inset</option>
           <option value="outset">Outset</option><option value="unknown">Unknown</option>
         </select></label>
       </div>

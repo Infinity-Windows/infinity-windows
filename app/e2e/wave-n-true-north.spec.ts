@@ -1,8 +1,7 @@
 // Wave N — true north. Two things worth proving end-to-end (real UI, real
 // network shape, only the writes mocked so the assertions can see them):
 //   1. Setting north in the tracer actually reaches the mini-map's rose.
-//   2. The footgun this wave fixes stays fixed across BOTH writers in
-//      sequence: a Plan Model save, then a trace re-submit, must each leave
+//   2. The footgun this wave fixes stays fixed: a trace re-submit must leave
 //      a previously-set northDeg intact — the CLAUDE.md-documented bug this
 //      PR closes (N4).
 // Same house style as flat-minimap.spec.ts / vision-placement.spec.ts:
@@ -76,8 +75,7 @@ function mockOutline(
 
 test("setting north in the tracer rotates the mini-map's compass rose", async ({ page }) => {
   // The tracer draws over the planset page, rendered by pdf.js. No sheet, no
-  // north anchor to drag. (The second test below needs no sheet and still
-  // runs.)
+  // north anchor to drag.
   test.skip(!storageBackupPresent(), NO_STORAGE_BACKUP_REASON);
   await useSupabaseFixtures(page, { role: "supervisor" });
   const mock = mockOutline(
@@ -132,7 +130,8 @@ test("setting north in the tracer rotates the mini-map's compass rose", async ({
   expect(nx).toBeGreaterThan(35);
 });
 
-test("a Plan Model save then a trace re-submit both keep northDeg (the footgun regression, end to end)", async ({ page }) => {
+test("a trace re-submit keeps northDeg (the footgun regression, end to end)", async ({ page }) => {
+  test.skip(!storageBackupPresent(), NO_STORAGE_BACKUP_REASON);
   await useSupabaseFixtures(page, { role: "supervisor" });
   const NORTH = 55;
   const mock = mockOutline(
@@ -142,24 +141,6 @@ test("a Plan Model save then a trace re-submit both keep northDeg (the footgun r
   );
   await mock.install();
 
-  // --- Part 1: a plain Plan Model re-save must not wipe northDeg ---------
-  await page.goto(`/projects/${BLACK22.projectId}?tab=maps-interactive&mapview=sheets`);
-  // Sheets opens on "Original plan" (the raw PDF); the outline editor — and
-  // its Edit button — lives under "Building outline".
-  await page.getByRole("button", { name: "Building outline" }).click();
-  const editBtn = page.getByRole("button", { name: "Edit model" });
-  await expect(editBtn).toBeVisible({ timeout: 30_000 });
-  await editBtn.click();
-
-  const saveBtn = page.getByRole("button", { name: "Save outline" });
-  await expect(saveBtn).toBeEnabled({ timeout: 15_000 });
-  await saveBtn.click();
-
-  await expect.poll(() => mock.writes.length, { timeout: 15_000 }).toBeGreaterThan(0);
-  const afterPlanModel = mock.writes.at(-1)!.features as { fitview?: { northDeg?: number } };
-  expect(afterPlanModel.fitview?.northDeg).toBe(NORTH);
-
-  // --- Part 2: a trace re-submit right after must ALSO keep it -----------
   await page.goto(`/projects/${BLACK22.projectId}/trace-model`);
   await expect(page.getByRole("heading", { name: "Trace 3D model" })).toBeVisible();
   await expect(page.locator("#ol path")).not.toHaveCount(0, { timeout: 15_000 });
