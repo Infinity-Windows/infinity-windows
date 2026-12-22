@@ -60,9 +60,9 @@ export function UnitExplorer({ setPickedId, setLevel, initialFocus, draft, ...pr
         <button type="button" onClick={() => select("")}>Close</button>
       </div>
       {picture && !details?.lean && !details?.cornerDeg && <img src={"data:image/svg+xml," + encodeURIComponent(picture)} alt="Unit schematic"/>}
-      <p>Sheet {unit.page_number} · {details?.floor ? /level/i.test(details.floor) ? details.floor : "Level " + details.floor : details?.planFloor ?? "Floor not set"} · {details?.configuration || details?.kind || "Type not set"}
+      <p>Sheet {unit.page_number} · {details?.floor ? /level/i.test(details.floor) ? details.floor : "Level " + details.floor : details?.planFloor ?? "--"} · {details?.configuration || details?.kind || "--"}
         {details?.lean && " · Angled side"}{details?.cornerDeg ? " · Corner, side lengths estimated" : ""}</p>
-      <p>{widthIn && heightIn ? [widthIn, heightIn].map(n => formatInchesMm(n * 25.4)).join(" × ") : "Size not set · shown at a standard size"}
+      <p>{widthIn && heightIn ? [widthIn, heightIn].map(n => formatInchesMm(n * 25.4)).join(" × ") : "--"}
         {source === "catalog" && " · Size from the catalog, check it"}</p>
       {details?.previewConflict && <p className="ue-flag">The drawing size and rough opening disagree. Check the size before saving.</p>}
       {!isDraft && (unit.condition === "damaged" || unit.flagged_at || unit.flag_kind || unit.flag_note) && <p className="ue-flag">

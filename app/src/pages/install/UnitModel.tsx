@@ -8,6 +8,9 @@ import { fitviewCalibration, DEFAULT_LONG_SIDE_M, DEFAULT_WALL_HEIGHT_M } from "
 import { nearestPointOnOutline } from "../../lib/install/cad";
 import { edgeFacing, faceU, type FaceDir, type FaceReading } from "../../lib/install/elevationRead";
 import type { PlanOutline, ProjectOpening } from "../../lib/install/types";
+import type { UnitStages } from "../../lib/install/unitStage";
+import { onSheet, type Floor } from "../../lib/install/mapFloors";
+export { floorsOf, onSheet } from "../../lib/install/mapFloors";
 
 /**
  * The job as a building you can turn and tap, with the toolbox that says
@@ -20,18 +23,15 @@ import type { PlanOutline, ProjectOpening } from "../../lib/install/types";
  * WebGL through three.js, which the Studio already ships, so it runs the same
  * on an iPhone and an Android phone.
  */
-export const onSheet = (opening: ProjectOpening, outline: PlanOutline) =>
-  opening.planset_id === outline.planset_id && opening.page_number === outline.page_number &&
-  opening.pin_x != null && opening.pin_y != null && !opening.unit_details?.placeholder;
-
 const INCH = .0254;
 const SILL = .9;
 const COLORS = { open: 0x4f9dde, assigned: 0xe0a030, installed: 0x3fae6b, picked: 0xff6a2b };
+/** [the other units, the picked one]: only a unit nobody has started turns orange. */
+const STAGE_COLORS = { waiting: [0x8494a0, 0xff6a2b], started: [0xf2bd1d, 0xf2bd1d], done: [0x2fa463, 0x2fa463] };
 /** A face's elevation, cut from its sheet: the picture and the part of the sheet (0 to 1) it shows. */
 type Skin = { url: string; crop: { left: number; top: number; right: number; bottom: number } };
 export type Skins = Partial<Record<FaceDir, Skin>>;
 
-type Floor = { outline: PlanOutline; level: number };
 import { currentMeasurement, planEndsAgree, type Measurements } from "../../lib/install/placementTolerance";
 import { currentCourtyard, type Courtyard } from "../../lib/install/courtyard";
 type Fitview = { measured?:Measurements; estimates?:Measurements; divisions?: Record<string, { upMm?: number[]; acrossMm?: number[] }>; sillById?: Record<string, number>; sillsM?: Record<string, number>; along?: Record<string, number>; faces?: Partial<Record<FaceDir, FaceReading>>; inside?: string[] };
@@ -89,26 +89,12 @@ export function sillPlacement(unit: ProjectOpening, outline: PlanOutline, openin
   return { height, sill, source, projection, clipped: Math.abs(requested - sill) > .0005 };
 }
 
-/** Which storey each outlined sheet is: the floor its units say, else sheet order. */
-export function floorsOf(outlines: readonly PlanOutline[], openings: readonly ProjectOpening[]): Floor[] {
-  return outlines.map(outline => {
-    const votes = new Map<number, number>();
-    for (const opening of openings) {
-      if (!onSheet(opening, outline)) continue;
-      const floor = Number(opening.unit_details?.floor?.match(/-?\d{1,3}/)?.[0]);
-      if (Number.isFinite(floor)) votes.set(floor, (votes.get(floor) ?? 0) + 1);
-    }
-    const level = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
-    return { outline, level: level ?? 1000 + outline.page_number };
-  }).sort((a, b) => a.level - b.level);
-}
-
 const tone = (opening: ProjectOpening) =>
   opening.status === "installed" ? COLORS.installed : opening.status === "assigned" || opening.assigned_to ? COLORS.assigned : COLORS.open;
 
 export type Placed = (floor: number, at: { x: number; y: number }, inside: boolean) => void;
 
-export function Model({ floors, openings, skins, pickedId, onPick, placing, onPlace, level, focus }: {
+export function Model({ floors, openings, skins, pickedId, onPick, placing, onPlace, level, focus, card, stages, onFailed }: {
   floors: readonly Floor[];
   /** The elevation each face wears, once drawn. */
   skins: Skins;
@@ -121,6 +107,12 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
   onPlace: Placed;
   /** One storey shown alone, by index, so its inside can be seen and tapped. */
   level: number | null;
+  /** Drawn for one unit's card: the level shown is see-through with the picked
+   * unit lit, the levels beside it are faint, and a tap only looks. */
+  card?: boolean;
+  /** A card's colors: how far along each unit is. */
+  stages?: UnitStages;
+  onFailed?: () => void;
 }) {
   const aim = useRef<(id?: string) => void>(undefined);
   const host = useRef<HTMLDivElement>(null);
@@ -130,8 +122,13 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
   const whole = useRef<THREE.Object3D[]>([]);
   // The view is kept through a rebuild, so placing a unit does not throw the camera back.
   const view = useRef<{ position: THREE.Vector3; target: THREE.Vector3 }>(undefined);
-  const live = useRef({ placing, onPlace, onPick, level });
-  live.current = { placing, onPlace, onPick, level };
+  const live = useRef({ placing, onPlace, onPick, level, pickedId });
+  live.current = { placing, onPlace, onPick, level, pickedId };
+  // A card stays open all day on a phone, so it is only redrawn when something changed.
+  const stale = useRef(true);
+  const aimed = useRef<{ id: string }>(undefined);
+  const frameFloor = useRef<() => void>(undefined);
+  useEffect(() => { stale.current = true; });
 
   useEffect(() => {
     const node = host.current;
@@ -141,6 +138,7 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch {
       setFailed(true);
+      onFailed?.();
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -234,6 +232,9 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
       const group = new THREE.Group();
       scene.add(group);
       groups.current.push(group);
+      // A card fades each level by itself, so each needs its own paint.
+      const paint = card ? { wall: wall.clone(), plate: plate.clone(), line: line.clone() } : { wall, plate, line };
+      if (card) { paint.wall.opacity = .2; paint.plate.opacity = .3; paint.line.color.setHex(0x9fb0bd); paint.line.opacity = .75; }
       const inside = new Set(read(outline).inside ?? []);
       const court = currentCourtyard(read(outline).courtyard,openings.filter(o=>onSheet(o,outline)),[...inside]);
       const drawnAt = read(outline).along ?? {};
@@ -248,9 +249,9 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         if (skin) shape.setAttribute("uv", new THREE.Float32BufferAttribute([...skin.uv(ua, y0), ...skin.uv(ub, y0), ...skin.uv(ub, to), ...skin.uv(ua, to)], 2));
         if (!cut) shape.setIndex([0, 1, 2, 0, 2, 3]);
         shape.computeVertexNormals();
-        const mesh = new THREE.Mesh(shape, skin?.material ?? wall);
+        const mesh = new THREE.Mesh(shape, skin?.material ?? paint.wall);
         mesh.userData = { floor: index, wall: true };
-        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(shape), line));
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(shape), paint.line));
         group.add(mesh);
         pickable.push(mesh);
       };
@@ -315,7 +316,7 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         const flat = new THREE.ShapeGeometry(slabShape);
         flat.rotateX(-Math.PI / 2);
         flat.translate(0, height, 0);
-        const mesh = new THREE.Mesh(flat, plate);
+        const mesh = new THREE.Mesh(flat, paint.plate);
         mesh.userData = { floor: index };
         if (kind === "floor") { group.add(mesh); pickable.push(mesh); } else { scene.add(mesh); whole.current.push(mesh); }
       };
@@ -350,8 +351,8 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
             face.setAttribute("position", new THREE.Float32BufferAttribute([a.x, low, a.y, b.x, low, b.y, b.x, high, b.y, a.x, high, a.y], 3));
             face.setIndex([0, 1, 2, 0, 2, 3]);
             face.computeVertexNormals();
-            const mesh = new THREE.Mesh(face, wall);
-            mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(face), line));
+            const mesh = new THREE.Mesh(face, paint.wall);
+            mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(face), paint.line));
             scene.add(mesh);
             whole.current.push(mesh);
           }
@@ -587,8 +588,45 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
       camera.updateProjectionMatrix();
     };
     size();
+    frameFloor.current = () => {
+      // Step back or in until the floor shown fills the frame, from
+      // whichever side it is being looked at. The floors beside it stay in view, faint.
+      const box = new THREE.Box3();
+      const floor = groups.current[live.current.level ?? 0];
+      if (floor) box.expandByObject(floor);
+      if (box.isEmpty()) return;
+      controls.minDistance = 0;
+      controls.maxDistance = Infinity;
+      const side = camera.position.clone().sub(controls.target);
+      box.getCenter(controls.target);
+      camera.position.copy(controls.target).add(side);
+      controls.update();
+      for (let pass = 0; pass < 5; pass++) {
+        camera.updateMatrixWorld();
+        let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+        for (let corner = 0; corner < 8; corner++) {
+          const spot = new THREE.Vector3(corner & 1 ? box.max.x : box.min.x, corner & 2 ? box.max.y : box.min.y, corner & 4 ? box.max.z : box.min.z).project(camera);
+          left = Math.min(left, spot.x); right = Math.max(right, spot.x); low = Math.min(low, spot.y); high = Math.max(high, spot.y);
+        }
+        const away = camera.position.clone().sub(controls.target);
+        const half = away.length() * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / camera.zoom;
+        controls.target.add(new THREE.Vector3((left + right) / 2 * half * camera.aspect, (low + high) / 2 * half, 0).applyQuaternion(camera.quaternion));
+        camera.position.copy(controls.target).addScaledVector(away, Math.max(right - left, high - low) / 2 / .88);
+        controls.update();
+      }
+    };
     aim.current = id => {
       const mesh = id ? units.get(id)?.[0] : undefined;
+      if (card) {
+        // The whole level, from the side the unit is on.
+        const from = ((mesh?.userData.out as THREE.Vector3 | undefined) ?? new THREE.Vector3(0, 0, 1)).clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), .5);
+        controls.target.set(0, total / 2, 0);
+        camera.position.copy(controls.target).addScaledVector(from, reach * 1.02);
+        camera.position.y += reach * .72;
+        controls.update();
+        frameFloor.current?.();
+        return;
+      }
       controls.reset();
       size();
       if (ghost) {
@@ -609,7 +647,7 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
       }
       controls.update();
     };
-    const watch = new ResizeObserver(size);
+    const watch = new ResizeObserver(() => { size(); if (card) aim.current?.(aimed.current?.id); stale.current = true; });
     watch.observe(node);
 
     // A tap picks; a drag turns the model. Told apart by how far the finger moved.
@@ -631,6 +669,18 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         live.current.onPlace(floor, { x: hit.point.x / scale + cx, y: (hit.point.z / scale + cz) / sheetAspect }, !hit.object.userData.wall);
         return;
       }
+      if (card) {
+        // A small window is hard to hit with a finger: the nearest one wins.
+        let best: string | undefined, near = 30;
+        for (const [id, parts] of units) for (const part of parts) {
+          if (part.userData.floor !== live.current.level) continue;
+          const spot = part.getWorldPosition(new THREE.Vector3()).project(camera);
+          const gap = Math.hypot((spot.x + 1) / 2 * frame.width + frame.left - event.clientX, (1 - spot.y) / 2 * frame.height + frame.top - event.clientY);
+          if (gap < near) { near = gap; best = id; }
+        }
+        if (best) live.current.onPick(best);
+        return;
+      }
       // The nearest wall or roof blocks a hit on the far side.
       const first = ray.intersectObjects([
         ...[...units.values()].flat().filter(shown), ...(ghost ? [] : pickable.filter(shown)),
@@ -641,20 +691,49 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
 
+    if (card) {
+      // A finger moving up or down scrolls the card; sideways turns the building.
+      renderer.domElement.style.touchAction = "pan-y";
+      controls.enableZoom = false;
+      controls.enablePan = false;
+      controls.addEventListener("change", () => { stale.current = true; });
+    }
+    const fade = () => groups.current.forEach((group, index) => {
+      const level = live.current.level ?? 0, here = index === level;
+      group.visible = Math.abs(index - level) <= 1;
+      group.traverse(object => {
+        const { material, userData } = object as THREE.Mesh;
+        for (const paint of material ? [material].flat() : []) {
+          const full = paint.userData.full ??= paint.opacity;
+          paint.transparent = true;
+          const picked = !!userData.id && userData.id === live.current.pickedId;
+          paint.opacity = userData.id ? (picked ? (here ? 1 : .75) : here ? .78 : .22) : full * (here ? 1 : .22);
+          paint.depthWrite = here && !!userData.id;
+        }
+      });
+    });
     let frame = 0;
     const draw = () => {
+      if (card) {
+        controls.update();
+        if (stale.current) { stale.current = false; fade(); renderer.render(scene, camera); }
+        frame = requestAnimationFrame(draw);
+        return;
+      }
       groups.current.forEach((group, index) => { group.visible = live.current.level === null || live.current.level === index; });
       for (const object of whole.current) object.visible = !ghost && live.current.level === null;
       controls.update();
       renderer.render(scene, camera);
       frame = requestAnimationFrame(draw);
     };
+    stale.current = true;
     draw();
     return () => {
       view.current = { position: camera.position.clone(), target: controls.target.clone() };
       cancelAnimationFrame(frame);
       watch.disconnect();
       aim.current = undefined;
+      frameFloor.current = undefined;
       controls.dispose();
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointerup", onUp);
@@ -670,11 +749,14 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
       renderer.domElement.remove();
       units.clear();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a card never becomes a map
   }, [floors, openings, skins]);
 
   useEffect(() => {
-    if (focus) aim.current?.(focus.id);
-  }, [focus, floors, openings, skins]);
+    if (focus && !(card && aimed.current === focus)) aim.current?.(focus.id);
+    aimed.current = focus;
+  }, [focus, floors, openings, skins, card]);
+  useEffect(() => { if (card) frameFloor.current?.(); }, [card, level]);
 
   // The picked unit glows; done outside the build so a tap never rebuilds the scene.
   useEffect(() => {
@@ -682,13 +764,19 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
       const opening = openings.find(row => row.id === id);
       for (const mesh of faces) {
         const material = mesh.material as THREE.MeshStandardMaterial;
+        if (card) {
+          // Its progress color either way; the picked unit is the solid, glowing one.
+          material.color.setHex(STAGE_COLORS[stages?.get(id) ?? "waiting"][id === pickedId ? 1 : 0]);
+          material.emissive.copy(material.color).multiplyScalar(id === pickedId ? .45 : 0);
+          continue;
+        }
         material.color.setHex(id === pickedId ? COLORS.picked : opening ? tone(opening) : COLORS.open);
         material.emissive.setHex(id === pickedId ? 0x662200 : 0x000000);
       }
     }
-  }, [pickedId, openings, floors, skins]);
+  }, [pickedId, openings, floors, skins, card, stages]);
 
   if (failed) return <p className="muted">This device could not draw the 3D model.</p>;
   return <div ref={host} data-testid="job-model-3d" data-placing={placing || undefined}
-    style={{ height: "clamp(260px, 46svh, 540px)", borderRadius: 12, overflow: "hidden", background: "linear-gradient(#e9eef5, #c9d1dc)", touchAction: "none", cursor: placing ? "crosshair" : undefined }}/>;
+    style={{ height: card ? "100%" : "clamp(260px, 46svh, 540px)", borderRadius: card ? 0 : 12, overflow: "hidden", background: card ? undefined : "linear-gradient(#e9eef5, #c9d1dc)", touchAction: card ? "pan-y" : "none", cursor: placing ? "crosshair" : undefined }}/>;
 }

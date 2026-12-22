@@ -122,7 +122,7 @@ import { MissingSpecNotice } from "../../components/install/MissingSpecNotice";
 // downloads first, and the details panel (with the plan and unit-state code
 // behind it) put that chunk over its budget.
 const AgendaUnitDetails = lazy(() => import("../work/AgendaUnitDetails").then(module => ({ default: module.AgendaUnitDetails })));
-import { unitSourceMark } from "../../lib/install/unitDetails";
+import { unitSourceMark, unitTypeLabel } from "../../lib/install/unitDetails";
 import { unitNominalSize } from "../../lib/install/unitSize";
 import { typeCodeLabel } from "../../lib/catalogTypes";
 import { UnitFactsCard } from "../../components/install/UnitFactsCard";
@@ -1513,7 +1513,7 @@ export function OpeningSheet() {
 
       <div className="detail-card">
         <p>
-          <strong>{typeCodeLabel(o.window_types) ?? "Type not set"}</strong>{" "}
+          <strong>{typeCodeLabel(o.window_types) ?? unitTypeLabel(o) ?? "--"}</strong>{" "}
           <span className="muted">{o.window_types?.name}</span>
           {nominalWidthIn != null && nominalHeightIn != null && (
             <span className="muted">

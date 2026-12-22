@@ -11,7 +11,7 @@ const ADD = "\u0000add";
  * It renders one control at a time, so it sits inside a <label> like the
  * input it replaces.
  */
-export function PickOrAdd({ value, options, onChange, empty = "Not set", addLabel = "Add another…", disabled }: {
+export function PickOrAdd({ value, options, onChange, empty = "--", addLabel = "Add another…", disabled }: {
   value: string | null | undefined; options: readonly string[]; onChange: (value: string) => void;
   empty?: string; addLabel?: string; disabled?: boolean;
 }) {

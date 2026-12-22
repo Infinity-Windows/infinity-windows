@@ -185,7 +185,6 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
                   <button type="button" className="button-like" onClick={()=>void run([steps.outline])}>Trace missing walls</button>
                   {outlines.length > 0 && <button type="button" className="button-like" onClick={() => void run([steps.refine])}>Adjust to the elevations</button>}
                 </div>
-                <small>Units already on the map stay where they are.</small>
               </details>
               {outlines.length > 0 && (sure
                 ? <>
@@ -216,7 +215,7 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
                 card={{ role: "article", "aria-label": `Unit ${opening.opening_code}`, "data-selected-unit": chosen }}
                 pick={{ "data-included": chosen, "aria-pressed": chosen, "aria-label": `Place unit ${opening.opening_code} on the map`,
                   disabled: !canEdit || !floors.length || Boolean(running), onClick: () => setPlacingId(chosen ? undefined : opening.id) }}>
-                <small>{opening.unit_details?.configuration || (opening.unit_details?.kind ? unitKindLabel(opening.unit_details.kind) : "Type unspecified")}{opening.unit_details?.placeholder ? " · placeholder" : ""}</small>
+                <small>{opening.unit_details?.configuration || (opening.unit_details?.kind ? unitKindLabel(opening.unit_details.kind) : "--")}{opening.unit_details?.placeholder ? " · placeholder" : ""}</small>
                 {similar && <small>Possibly the same as {similar}. Size and operation match. Check before placing.</small>}
               </UnitTile>;
             })}

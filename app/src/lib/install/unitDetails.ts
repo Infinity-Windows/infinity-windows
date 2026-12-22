@@ -54,6 +54,8 @@ export type UnitDetails = {
   lean?: [number, number] | null;
   /** The unit turns a corner of this many degrees; its width is both faces together. */
   cornerDeg?: number | null;
+  /** Amounts a person set, over the estimates in unitMaterials.ts. */
+  materials?: import("./unitMaterials").SetMaterials;
 };
 
 export function unitSourceMark(opening: ProjectOpening): string | null {
@@ -73,6 +75,13 @@ export function unitFloor(opening: ProjectOpening): string | null {
     return floor == null ? null : `Level ${floor}`;
   }
   return opening.unit_details?.planFloor ?? trainingDrawing(opening)?.location.split("·")[0].trim() ?? null;
+}
+
+/** What the unit itself says it is, for screens that used to ask only the shared
+ * window type: an imported unit has no window type and read "Type not set". */
+export function unitTypeLabel(opening: { unit_details?: UnitDetails | null }, spanish = false): string | null {
+  const details = opening.unit_details;
+  return details?.configuration || (details?.kind ? unitKindLabel(details.kind, spanish) : null);
 }
 
 export type UnitDetailsWrite = {
@@ -95,5 +104,5 @@ export function unitSizeLabel(opening: ProjectOpening): string | null {
   const format = (value: number | null | undefined) => value == null ? "" : formatInchesMm(value * MM_PER_INCH);
   const width = format(recorded ? details?.width : opening.window_types?.width_in);
   const height = format(recorded ? details?.height : opening.window_types?.height_in);
-  return width || height ? `${width || "—"} × ${height || "—"}` : null;
+  return width || height ? `${width || "--"} × ${height || "--"}` : null;
 }

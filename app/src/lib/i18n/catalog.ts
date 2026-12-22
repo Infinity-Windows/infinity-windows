@@ -650,7 +650,7 @@ export const CATALOG = {
     en: "Directions to today's job",
     es: "Cómo llegar al trabajo de hoy",
   },
-  "mywork.typeUnknown": { en: "type?", es: "¿tipo?" },
+  "mywork.typeUnknown": { en: "--", es: "--" },
   "mywork.newUnits.one": {
     en: "{count} new unit assigned to you — tap to dismiss",
     es: "{count} unidad nueva asignada a ti — toca para descartar",

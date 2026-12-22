@@ -17,6 +17,8 @@ import { refreshUnitDetails, saveUnitDetails } from "../../lib/install/unitDetai
 import { unitPicture } from "../../lib/install/unitDefinitionDiagram";
 import { optionsWith, unitConfigurations } from "../../lib/install/unitVocabulary";
 import { UnitKindIcon } from "./UnitKindIcon";
+import { UnitPlaceMap } from "./UnitPlaceMap";
+import { UnitMaterials } from "./UnitMaterials";
 import { specInsetOutsetOf } from "../../lib/install/unitFactsCard";
 import { catalogByMarkFrom, resolveMarkConfig } from "../../lib/modelstudio/fromProject";
 import { listStudioUnits, unitWidthMm } from "../../lib/modelstudio/units";
@@ -32,7 +34,7 @@ const CONFIGURATION_ES: Record<string, string> = {
   "Fixed": "Fijo", "Two fixed panels": "Dos paneles fijos", "Sliding + fixed": "Corrediza + fijo",
   "Casement": "Abatible", "Swing door": "Puerta abatible", "Sliding door": "Puerta corrediza",
 };
-const length = (inches: number | null | undefined) => inches == null ? "—" : formatInchesMm(inches * MM_PER_INCH) || "—";
+const length = (inches: number | null | undefined) => inches == null ? "--" : formatInchesMm(inches * MM_PER_INCH) || "--";
 const dimensions = (width: number | null | undefined, height: number | null | undefined) =>
   width != null || height != null ? `${length(width)} × ${length(height)}` : null;
 
@@ -165,13 +167,13 @@ export function UnitActivityFacts({ status, unavailable, lastDone, leadId, crewI
     <dd><UnitActivityStatus status={status} unavailable={unavailable} /></dd>
     <UnitLastFinished lastDone={lastDone} />
     <dt>{es ? "A cargo" : "Lead"}</dt>
-    <dd className="ws-agenda-unit-lead"><span>{leadId ? name(leadId, es ? "Responsable asignado" : "Assigned lead") : "—"}</span>{children}</dd>
+    <dd className="ws-agenda-unit-lead"><span>{leadId ? name(leadId, es ? "Responsable asignado" : "Assigned lead") : "--"}</span>{children}</dd>
     <dt>{es ? "Equipo" : "Crew"}</dt>
-    <dd>{crew.length ? crew.map(id => name(id, es ? "Instalador asignado" : "Assigned installer")).join(", ") : "—"}</dd>
+    <dd>{crew.length ? crew.map(id => name(id, es ? "Instalador asignado" : "Assigned installer")).join(", ") : "--"}</dd>
   </dl>;
 }
 
-export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline }: {
+export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline, home, onView, onEditing }: {
   projectId: string;
   opening?: ProjectOpening;
   onCreated?: (id: string) => void;
@@ -179,6 +181,11 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline 
    * queue, so the unit can be clocked on at once; without it, creating a unit
    * still needs a connection. */
   createOffline?: (write: UnitDetailsWrite) => Promise<void>;
+  /** The unit the card was opened for, when the map has moved on to another. */
+  home?: { id: string; label: string };
+  /** A tap on another unit in the map. */
+  onView?: (opening: ProjectOpening) => void;
+  onEditing?: (editing: boolean) => void;
 }) {
   const { lang } = useLanguage(), t = useT();
   const text = (en: string, es: string) => lang === "es" ? es : en;
@@ -195,7 +202,14 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline 
   const [refused, setRefused] = useState<string | null>();
   const [retryId] = useState(() => crypto.randomUUID());
   const [base, setBase] = useState<{ code: string; details: Details }>();
+  const [tab, setTab] = useState<"details" | "materials">("details");
+  const editing = !!opening && !!draft;
+  useEffect(() => { onEditing?.(editing); }, [editing, onEditing]);
   useEffect(() => {
+    // The map can swap the unit under this panel: nothing of the last one stays.
+    setPending(undefined);
+    setRefused(undefined);
+    setError("");
     if (!opening?.id) return;
     let active = true;
     let unsubscribe: (() => void) | undefined;
@@ -244,14 +258,14 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline 
   const hasSizeEdit = details.width !== undefined || details.height !== undefined;
   const basisLabel = (basis: Details["basis"]) => basis === "unit" ? text("Outside frame", "Exterior del marco")
     : basis === "rough" ? text("Rough opening", "Vano de obra")
-    : basis === "drawing" ? text("Drawing size", "Medida del plano") : text("Measurement basis unknown", "Base de medida sin especificar");
+    : basis === "drawing" ? text("Drawing size", "Medida del plano") : "";
   const recordedSize = dimensions(details.width, details.height);
   const rough = dimensions(opening?.ro_width_in, opening?.ro_height_in);
   const catalogSize = dimensions(opening?.window_types?.width_in, opening?.window_types?.height_in);
   const specSize = dimensions(spec?.width_in, spec?.height_in);
   const modelSize = config && dimensions(unitWidthMm(config) / 25.4, config.heightMm / 25.4);
   const sizes = hasSizeEdit
-    ? recordedSize ? [`${recordedSize} · ${basisLabel(details.basis)}`] : []
+    ? recordedSize ? [[recordedSize, basisLabel(details.basis)].filter(Boolean).join(" · ")] : []
     : drawing ? drawing.sizes.map(size => `${drawingSize(size)} · ${basisLabel("drawing")}`)
     : specSize ? [`${specSize} · ${text("Manufacturer spec", "Ficha del fabricante")}`]
     : catalogSize ? [`${catalogSize} · ${text("Catalog size", "Medida de catálogo")}`]
@@ -325,19 +339,25 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline 
           {/* An icon, not a text link: the link sat between the specs and the
               status rows and read as one of them (Matt, 2026-11-20). */}
           {!form && !pending && <button type="button" className="ws-agenda-unit-edit" aria-label={text("Edit unit", "Editar unidad")}
-            title={text("Edit unit", "Editar unidad")} onClick={startEdit}><Pencil size={16} aria-hidden="true" /></button>}
+            title={text("Edit unit", "Editar unidad")} onClick={startEdit}><Pencil size={16} aria-hidden="true" />{text("Edit", "Editar")}</button>}
           {!form && !pending && <UnitFlag projectId={projectId} openingId={opening.id} es={lang === "es"} />}
         </div>
-        <dl className="ws-agenda-unit-specs">
-          <dt>{text("Unit number", "Número de unidad")}</dt><dd>{number}{details.placeholder && ` · ${text("Placeholder", "Provisional")}`}</dd>
-          <dt>{text("Type", "Tipo")}</dt><dd>{typeLabel ?? "—"}{drawing && ` · ${drawing.catalog}`}</dd>
-          {details.configuration && <><dt>{text("Configuration", "Configuración")}</dt><dd>{details.configuration}</dd></>}
-          <dt>{text("Width × height", "Ancho × alto")}</dt><dd>{sizes.length ? sizes.map(size => <div key={size}>{size}</div>) : "—"}</dd>
-          <dt>{text("Floor", "Piso")}</dt><dd>{floor?.replace(/^Level /, text("Level ", "Nivel ")) ?? "—"}</dd>
-          <dt>{text("Inset/outset", "Retranqueo/saliente")}</dt><dd>{inset ? t(SET_DEPTH_KEYS[inset]) : "—"}
-            {inset && !unitInset && ` · ${text("Job default", "Valor del proyecto")}`}</dd>
-          {material && <><dt>{text("Material", "Material")}</dt><dd>{material}</dd></>}
-        </dl>
+        <div className="unit-details-tabs" role="tablist" aria-label={text("Unit", "Unidad")}>
+          {(["details", "materials"] as const).map(name => <button key={name} type="button" role="tab" aria-selected={tab === name}
+            onClick={() => setTab(name)}>{name === "details" ? text("Details", "Detalles") : text("Materials", "Materiales")}</button>)}
+        </div>
+        {!form && tab === "materials" && <UnitMaterials projectId={projectId} details={details} />}
+        {!form && tab === "details" && <dl className="ws-agenda-unit-specs">
+          {/* The dialog's title is the number; it is said here only when it is not that. */}
+          {(details.placeholder || number !== opening.opening_code) && <div><dt>{text("Unit number", "Número de unidad")}</dt><dd>{number}{details.placeholder && ` · ${text("Placeholder", "Provisional")}`}</dd></div>}
+          <div><dt>{text("Type", "Tipo")}</dt><dd>{typeLabel ?? "--"}{drawing && ` · ${drawing.catalog}`}</dd></div>
+          <div><dt>{text("Configuration", "Configuración")}</dt><dd>{details.configuration ? lang === "es" ? CONFIGURATION_ES[details.configuration] ?? details.configuration : details.configuration : "--"}</dd></div>
+          <div><dt>{text("Width × height", "Ancho × alto")}</dt><dd>{sizes.length ? sizes.map(size => <div key={size}>{size}</div>) : "--"}</dd></div>
+          <div><dt>{text("Floor", "Piso")}</dt><dd>{floor?.replace(/^Level /, text("Level ", "Nivel ")) ?? "--"}</dd></div>
+          <div><dt>{text("Material", "Material")}</dt><dd>{material || "--"}</dd></div>
+          <div><dt>{text("Inset/outset", "Retranqueo/saliente")}</dt><dd>{inset && inset !== "unknown" ? t(SET_DEPTH_KEYS[inset]) : "--"}
+            {inset && inset !== "unknown" && !unitInset && ` · ${text("Job default", "Valor del proyecto")}`}</dd></div>
+        </dl>}
       </div>
       {pending && <p role="status">{text("Unit changes waiting to sync", "Cambios pendientes de sincronizar")}</p>}
       {refused !== undefined && !pending && <p role="alert">
@@ -347,7 +367,15 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline 
       </p>}
     </>}
     {form && <form onSubmit={event => { event.preventDefault(); void save(); }}>
-      <fieldset disabled={busy}>
+      {opening && tab === "materials" && <fieldset className="unit-details-one" disabled={busy}>
+        <UnitMaterials projectId={projectId} details={form.details}
+          onChange={materials => {
+            const { materials: _before, ...rest } = form.details;
+            const next = Object.keys(materials).length ? { ...rest, materials } : rest;
+            setDraft({ ...form, details: next });
+          }} />
+      </fieldset>}
+      <fieldset disabled={busy} hidden={!!opening && tab === "materials"}>
         <div className="unit-details-select unit-details-number">
           <label htmlFor={numberId}>{text("Unit number", "Número de unidad")}</label>
           <div className="unit-details-number-entry">
@@ -383,7 +411,7 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline 
         <label>{text("Inset/outset", "Retranqueo/saliente")}<select value={form.details.inset ?? ""} onChange={event => {
           const value = SET_DEPTHS.find(depth => depth === event.target.value);
           update({ inset: value ?? null });
-        }}><option value="">—</option>{SET_DEPTHS.map(value => <option key={value} value={value}>{t(SET_DEPTH_KEYS[value])}</option>)}</select></label>
+        }}><option value="">--</option>{SET_DEPTHS.map(value => <option key={value} value={value}>{t(SET_DEPTH_KEYS[value])}</option>)}</select></label>
         <label>{text("Material", "Material")}<input value={form.details.material ?? ""} placeholder={material ?? undefined} onChange={event => update({ material: event.target.value || null })} /></label>
         {/* No Face field: the drawing import never sets one and nobody reads
             it (Matt, 2026-11-20). A value already stored is left as it is. */}
@@ -407,19 +435,20 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline 
           const options = optionsWith(unitConfigurations(form.details.kind), form.details.configuration);
           return options.length > 0 && <label>{text("Configuration", "Configuración")}
             <select value={form.details.configuration ?? ""} onChange={event => update({ configuration: event.target.value || null })}>
-              <option value="">—</option>
+              <option value="">--</option>
               {options.map(value => <option key={value} value={value}>{lang === "es" ? CONFIGURATION_ES[value] ?? value : value}</option>)}
             </select></label>;
         })()}
         {opening && <label className="unit-details-reason">{text("Reason (optional)", "Motivo (opcional)")}
           <input maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
         </label>}
-        <div className="unit-details-actions">
-          {opening && <button type="button" onClick={() => { setDraft(undefined); setError(""); }}>{text("Cancel", "Cancelar")}</button>}
-          <button type="submit">{busy ? text("Saving…", "Guardando…") : text("Save unit", "Guardar unidad")}</button>
-        </div>
       </fieldset>
+      <div className="unit-details-actions">
+        {opening && <button type="button" disabled={busy} onClick={() => { setDraft(undefined); setError(""); }}>{text("Cancel", "Cancelar")}</button>}
+        <button type="submit" data-save="true" disabled={busy}>{busy ? text("Saving…", "Guardando…") : text("Save unit", "Guardar unidad")}</button>
+      </div>
     </form>}
     {error && <p role="alert">{error}</p>}
+    {opening && tab === "details" && <UnitPlaceMap projectId={projectId} opening={opening} home={home} locked={editing} onView={onView} />}
   </div>;
 }

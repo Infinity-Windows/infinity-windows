@@ -111,6 +111,7 @@ import {
 } from "../../lib/install/openingFilter";
 import { dispatchNudge, dispatchNudgeText } from "../../lib/install/dispatchNudge";
 import { MapPinLayer } from "./MapPinLayer";
+import { unitTypeLabel } from "../../lib/install/unitDetails";
 import { UnitDetailsDialog, UnitDetailsPanel } from "../../components/install/UnitDetails";
 import { AgendaUnitDetails } from "../work/AgendaUnitDetails";
 import { AddMissedUnitSheet } from "../../components/install/AddMissedUnitSheet";
@@ -2575,7 +2576,7 @@ export function ProjectMap({ embedded = false }: { embedded?: boolean }) {
               />
               <strong>{o.opening_code}{flagged.has(o.id) && <UnitFlagMark />}</strong>
               <span className="muted">
-                {o.window_types?.type_code ?? "type?"} {o.label ?? ""}
+                {o.window_types?.type_code ?? unitTypeLabel(o) ?? "--"} {o.label ?? ""}
               </span>
               {/*
                 Who owns this opening, without having to open the row first.
