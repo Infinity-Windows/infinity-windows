@@ -10,7 +10,7 @@ import { courtyardFromDrawings } from "../../lib/install/courtyard";
 import { fitWallEvidence, pairedWallBox } from "../../lib/install/wallEvidence";
 import { comparisonAxes, checkedAxis, inCrop } from "../../lib/install/crossDrawing";
 import { recoverOpenings } from "../../lib/install/physicalOpenings";
-import { planFrames, jambErrorMm, placementCrop, suggestedFrame } from "../../lib/install/planFrames";
+import { closedDoor, planFrames, jambErrorMm, placementCrop, suggestedFrame } from "../../lib/install/planFrames";
 import { prominentFloor } from "../../lib/install/markedPlanFloor";
 import { readDrawingViews, fitDrawing } from "./drawingFit";
 
@@ -149,6 +149,9 @@ export function assembleModel(geometry: Awaited<ReturnType<typeof trace>>, pins:
       for(const o of local){
         const f=recovered.get(o.id);
         if(f)o.unit_details!.previewFrame=f;
+        const drawn=o.unit_details!.previewFrame;
+        const closed=drawn && !drawn.arc && o.unit_details!.kind!=="window" && closedDoor(page,drawn);
+        if(closed)o.unit_details!.previewFrame=closed;
       }
     }
   }

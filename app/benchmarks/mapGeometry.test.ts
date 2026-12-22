@@ -61,7 +61,7 @@ const cases = [
   { job: "Dunes", hash: "36929d31860c784558174ae100c83a010d621aedaaf7e4b02761f656f279a170",
     sheets: [{ area: 326.9, measured: 6, close: 3, projections: 0 }, { area: 448.5, measured: 13, close: 12, projections: 4 }] },
   { job: "Majestic", hash: "80c549328887995ffb75d6eabe59255140c11d138d8f86712491769d6d739daf",
-    sheets: [{ area: 520.7, measured: 13, close: 9, projections: 2 }] },
+    sheets: [{ area: 520.7, measured: 11, close: 9, projections: 2 }] },
   { job: "Mad Moose", hash: "bf0a1dd9b1a12fb9f30a4751f1ecd54a4dd55306a85430338fecb148eaba3b88",
     sheets: [{ area: 772.8, measured: 1, close: 0, projections: 0 }] },
 ];
@@ -184,7 +184,17 @@ it.skipIf(!root).each(replays)("$job • $variant perimeter", async ({ job, hash
         }
       }
       if (job === "Dunes" && sheet === 2) expect(measured["5-1"].projection?.title).toBe("LEFT ELEVATION");
-      if (job === "Majestic") expect(measured["2-1"].projection?.title).toBe("FRONT ELEVATION");
+      if (job === "Majestic") {
+        expect(measured["2-1"].projection?.title).toBe("FRONT ELEVATION");
+        // Doors drawn open must stand in their wall, not along the open panel.
+        for (const [key, vertical] of [["14-1", true], ["15-1", false]] as const) {
+          expect(measured[key], key).toBeUndefined();
+          const { frame, width } = estimates![key];
+          expect(Math.abs(Math.sin(frame.angle)) > .99, key).toBe(vertical);
+          const axis = new Vector2(Math.cos(frame.angle), Math.sin(frame.angle));
+          expect(wallCut(walls, point(frame), axis, width * .0254, 0, 2.4), key).toBeDefined();
+        }
+      }
       if (job === "Mad Moose") {
         expect(walls).toHaveLength(4);
         const spans = walls.map(w => w.a.distanceTo(w.b)).sort((a,b) => a-b);
