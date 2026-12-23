@@ -62,3 +62,17 @@ it("lists a scheduled job nobody has planned yet, and not one whose planned work
   expect(last?.querySelector("h3")?.textContent).toBe("Wed, Nov 25");
   expect(last?.querySelector(".ws-plan-meta")?.textContent).toMatch(/through Thu, Nov 26.*7:00/);
 });
+
+it("splits a multi-day plan around approval without editing the job", () => {
+  const block = { id: "a", activity: "Sealing", kind: "unit", start: "2026-12-17", end: "2026-12-19", openingIds: [], installerIds: [] };
+  const plan = { data: [{ projectId: "j", jobCode: "J", blocks: [block], unitLabels: {} }] } as unknown as UseQueryResult<PlannedJob[]>;
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(<AssignedPlan profileId="me" today={block.start} plan={plan} leave={[{
+    id: "v", profile_id: "me", start_date: "2026-12-18", end_date: "2026-12-18",
+    status: "approved", kind: "vacation", created_at: block.start, reviewed_by: null, reviewed_at: null,
+  }]} />);
+  expect(Array.from(container.querySelectorAll(".ws-plan-date"), day =>
+    [day.querySelector("time")?.dateTime, !!day.querySelector(".ws-plan-job"), !!day.querySelector(".ws-plan-away")],
+  )).toEqual([["2026-12-17", true, false], ["2026-12-18", false, true], ["2026-12-19", true, false]]);
+  expect(block.end).toBe("2026-12-19");
+});

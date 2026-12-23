@@ -42,10 +42,16 @@ export async function drawSharpCrop(pdf: PDFDocumentProxy, sheet: number, crop: 
     const context = canvas.getContext("2d")!;
     context.fillStyle = "#fff";
     context.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({
-      canvas, canvasContext: context, viewport: page.getViewport({ scale }),
+    const render=(annotationMode?:number)=>page.render({
+      canvas, canvasContext: context, viewport: page.getViewport({ scale }),annotationMode,
       transform: [1, 0, 0, 1, -crop.left * base.width * scale, -crop.top * base.height * scale],
     }).promise;
+    try { await render(); }
+    catch(error) {
+      if(!(error instanceof Error && error.message.includes("isType3Font"))) throw error;
+      canvas.width=canvas.width;
+      await render(0);
+    }
     return canvas.toDataURL("image/png");
   } finally {
     page.cleanup();

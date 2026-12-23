@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   assignOpeningsInOrder,
   getMyProfile,
@@ -31,7 +31,6 @@ import {
 import { mountFitView } from "../../lib/fitview/fitviewRenderer";
 import { jobModelFromFeatures } from "../../lib/modelstudio/projects";
 import { listScheduledMarks } from "../../lib/warehouse/warehouseCards";
-import { ProjectMap } from "./ProjectMap";
 import "../../lib/fitview/fitview.css";
 
 /**
@@ -58,44 +57,11 @@ function crewForRenderer(profiles: Profile[] | undefined) {
  * its root. Tapping "Open opening" in the detail sheet deep-links to the
  * normal opening sheet, so install work stays on the one install path.
  */
+const JobModelPanel = lazy(() => import("./JobModel3D").then(module => ({ default: module.JobModelPanel })));
+
 export function MapsInteractive({ project }: { project: Project }) {
   const projectId = project.id;
   const navigate = useNavigate();
-  // Merged tab (owner call, 2026-08-13): the model view is the showpiece,
-  // Sheets is the old 2D plan map (pins, dispatch, planset pages) — one tab,
-  // two views. ?mapview=sheets (the ?tab=map redirect) forces Sheets for
-  // deep links.
-  const [searchParams] = useSearchParams();
-  // Flat is the ONLY model view now (owner decision, 2026-08-21): the old
-  // "3D (beta)" toggle is cut — it was the iOS crash class flat replaced as
-  // the default on 2026-08-19, and a beta nobody could turn back off wasn't
-  // worth keeping around. A device that had earlier stored "3d" is
-  // sanitized back to flat below, on read, so it can never silently reopen
-  // a view that no longer exists.
-  const [mapView, setMapViewState] = useState<"flat" | "sheets">(() => {
-    if (searchParams.get("mapview") === "sheets") return "sheets";
-    if (searchParams.get("mapview") === "flat") return "flat";
-    try {
-      const stored = localStorage.getItem("infinity.mapsView");
-      if (stored === "3d") {
-        // Overwrite too, not just sanitize-on-read — otherwise this same
-        // dead value keeps surfacing on every future load.
-        localStorage.setItem("infinity.mapsView", "flat");
-        return "flat";
-      }
-      return stored === "sheets" ? "sheets" : "flat";
-    } catch {
-      return "flat";
-    }
-  });
-  const setMapView = (v: "flat" | "sheets") => {
-    setMapViewState(v);
-    try {
-      localStorage.setItem("infinity.mapsView", v);
-    } catch {
-      /* in-memory only */
-    }
-  };
   const { effectiveRole } = useEffectiveRole();
   const t = useT();
   // Editing the model is supervisor+ (stories design doc); the tab itself
@@ -148,6 +114,12 @@ export function MapsInteractive({ project }: { project: Project }) {
     return [...byPage.values()];
   }, [outlines.data, preferredOutline]);
   const outline = floorOutlines.find(row => row.page_number === modelPage) ?? preferredOutline;
+  const tracedByHand = Boolean(preferredOutline && fitviewModel(preferredOutline.features));
+  // The model you turn and tap (JobModel3D) is the whole tab now (Matt,
+  // 2026-12-01: "I just want the model, and a toolbox"). The Map / Sheets
+  // switch is gone. A job whose model was traced by hand still opens in the
+  // older viewer, because that model is not one JobModel3D can draw yet.
+  const mapView = tracedByHand ? "flat" : "model";
   // Whether a supervisor has saved a Studio (3D builder) model for this job
   // — gates the "Walk the 3D model" door to the phone-friendly viewer
   // (Studio 100x #27). A DIFFERENT thing from the fitview outline model
@@ -229,6 +201,18 @@ export function MapsInteractive({ project }: { project: Project }) {
       : job?.windows.map(window => window.id) ?? [];
     return unplacedScheduleMarks((scheduledMarks.data ?? []).map(mark => mark.mark_code), placedMarks);
   }, [job, openings.data, scheduledMarks.data, tracedPages]);
+  // Every unit on the job that the model on screen has no place for: never
+  // pinned, pinned on a sheet with no outline, or absent from a traced model.
+  // Listed under the map so a unit is never simply missing from it.
+  const unmapped = useMemo(() => {
+    if (!outline || !openings.data) return [];
+    if (fitviewModel(outline.features)) {
+      const onModel = new Set(job?.windows.map(window => normalizeMarkCode(window.id)));
+      return openings.data.filter(opening => !onModel.has(normalizeMarkCode(opening.opening_code)));
+    }
+    const pages = tracedPages.length ? tracedPages : [outline.page_number];
+    return openings.data.filter(opening => opening.pin_x == null || opening.pin_y == null || !pages.includes(opening.page_number));
+  }, [job, openings.data, outline, tracedPages]);
   const jobForRenderer = useMemo(
     () => (job ? { ...job, unplacedMarks: unplaced } : null),
     [job, unplaced],
@@ -451,49 +435,9 @@ export function MapsInteractive({ project }: { project: Project }) {
     [],
   );
 
-  const viewToggle = (
-    <div className="seg" role="group" aria-label="Map view" style={{ marginBottom: 8 }}>
-      <button
-        className={mapView === "flat" ? "button-like active-pill" : "button-like"}
-        aria-pressed={mapView === "flat"}
-        onClick={() => setMapView("flat")}
-      >
-        Map
-      </button>
-      <button
-        className={mapView === "sheets" ? "button-like active-pill" : "button-like"}
-        aria-pressed={mapView === "sheets"}
-        onClick={() => setMapView("sheets")}
-      >
-        Sheets
-      </button>
-    </div>
-  );
-
-  // The Sheets view IS the old 2D map — pins, dispatch, planset pages,
-  // re-extract. Everything the 3D model is fed by gets fixed here.
-  if (mapView === "sheets") {
-    return (
-      <div>
-        {viewToggle}
-        {hasStudioModel && (
-          <Link
-            className="button-like"
-            style={{ marginBottom: 8 }}
-            to={`/projects/${projectId}/model`}
-          >
-            Walk the 3D model
-          </Link>
-        )}
-        <ProjectMap embedded />
-      </div>
-    );
-  }
-
   if (outlines.isLoading || openings.isLoading) {
     return (
       <div>
-        {viewToggle}
         <p className="muted">Loading the model…</p>
       </div>
     );
@@ -502,19 +446,25 @@ export function MapsInteractive({ project }: { project: Project }) {
   if (!outline) {
     return (
       <div>
-        {viewToggle}
-        <div className="empty-state">
-          <h3>No building model yet</h3>
+        {openings.data?.length === 0 ? <div className="empty-state">
+          <h3>This job needs units first</h3>
           <p className="muted">
-            The interactive map builds itself from this job's traced outline.
-            Trace one from the floor plan (Sheets view) and it appears here
-            automatically.
+            The map is built from the job's units and the marked floor plan
+            they were imported from. Import the units and the map draws itself.
           </p>
-          <button className="button-like" onClick={() => setMapView("sheets")}>
-            Open Sheets to trace the outline
-          </button>
-        </div>
+          <Link className="button-like" to={`/projects/${projectId}?tab=units`}>Go to Units</Link>
+        </div> : <Suspense fallback={null}>
+          <JobModelPanel projectId={projectId} outlines={[]} openings={openings.data ?? []} specs={specs.data} canEdit={canEditModel} />
+        </Suspense>}
       </div>
+    );
+  }
+
+  if (mapView === "model") {
+    return (
+      <Suspense fallback={<p className="muted">Loading the model…</p>}>
+        <JobModelPanel projectId={projectId} outlines={floorOutlines.length ? floorOutlines : [outline]} openings={openings.data ?? []} specs={specs.data} canEdit={canEditModel} />
+      </Suspense>
     );
   }
 
@@ -523,7 +473,6 @@ export function MapsInteractive({ project }: { project: Project }) {
   return (
     <div>
       <div style={fullscreen ? { display: "none" } : undefined}>
-        {viewToggle}
         {hasStudioModel && (
           <Link
             className="button-like"
@@ -602,6 +551,21 @@ export function MapsInteractive({ project }: { project: Project }) {
         {/* Wave Y (Y3): pick who installed it, then go to that window's own
             sheet with the person already chosen. The same crew list the assign
             sheet draws, so there is one roster on this screen and not two. */}
+        {!fullscreen && unmapped.length > 0 && (
+          <details style={{ marginTop: 8 }}>
+            <summary>Other / unmapped ({unmapped.length})</summary>
+            <p className="muted" style={{ margin: "6px 0" }}>
+              On the job, but not on {floorOutlines.length > 1 ? "any floor of this model" : "this model"}.
+            </p>
+            <div className="row-gap" style={{ flexWrap: "wrap" }}>
+              {unmapped.map(opening => (
+                <Link key={opening.id} className="button-like" to={`/projects/${projectId}/opening/${opening.id}`}>
+                  {opening.opening_code}
+                </Link>
+              ))}
+            </div>
+          </details>
+        )}
         {recordFor && (
           <div className="modal-backdrop" role="dialog" aria-modal="true">
             <div className="modal-card">

@@ -871,7 +871,7 @@ function Planner({ project, account, latestSharedPlan }: {
       <FloorIndex floors={floorGroups.map(([floor]) => floor)}>
           {currentFloor => floorGroups.map(([floor, units], index) => <section key={floor} className="jp-unit-stage"
             aria-label={floor} data-current-floor={index === currentFloor}>
-            <h3>{floor} <span>{units.length}</span>
+            <h3>{floor === "Unspecified floor" ? "--" : floor} <span>{units.length}</span>
               {units.some(unit => isDisplayedComplete(unit.id)) && <span className="jp-floor-done">
                 <Check size={12} aria-hidden="true" />{units.filter(unit => isDisplayedComplete(unit.id)).length} done
               </span>}

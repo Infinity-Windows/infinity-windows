@@ -42,6 +42,11 @@ export interface SpendVerdict {
 export interface TokenUsage {
   inputTokens: number | null;
   outputTokens: number | null;
+  inputDetails?: {
+    cached_tokens?: number;
+    cache_write_tokens?: number;
+    cache_write_tokens_details?: { ttl_12h_tokens?: number };
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -67,6 +72,8 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
   // Standard CAD review requests, https://developers.openai.com/api/docs/models/gpt-6.1-terra
   "gpt-6.1-terra": { inPerToken: 1, outPerToken: 5 },
   "gpt-6-astra": { inPerToken: 10, outPerToken: 50 },
+  // Standard, uncached short-context plans. https://developers.openai.com/api/docs/models/gpt-6.3-astra
+  "gpt-6.3-astra": { inPerToken: 8, outPerToken: 40 },
   "gpt-6.1-sol": { inPerToken: 2, outPerToken: 10 },
   "gpt-4o-mini": { inPerToken: 0.15, outPerToken: 0.6 },
   "gpt-4o": { inPerToken: 2.5, outPerToken: 10 },
@@ -82,10 +89,20 @@ export function costMicros(
   model: string,
   inputTokens: number | null | undefined,
   outputTokens: number | null | undefined,
+  details?: TokenUsage["inputDetails"],
 ): number {
   const price = MODEL_PRICES[model] ?? FALLBACK_PRICE;
   const inTok = Math.max(0, Number(inputTokens) || 0);
   const outTok = Math.max(0, Number(outputTokens) || 0);
+  if (model === "gpt-6.3-astra") {
+    // Responses includes reads and writes in input_tokens. Price each token once.
+    const long = inTok > 272_000;
+    const read = Math.min(inTok, Math.max(0, details?.cached_tokens || 0));
+    const writes = Math.min(inTok - read, Math.max(0, details?.cache_write_tokens || 0));
+    const extended = Math.min(writes, Math.max(0, details?.cache_write_tokens_details?.ttl_12h_tokens || 0));
+    const input = (inTok - read - writes) * price.inPerToken + read * 0.4 + (writes + extended) * 10;
+    return Math.round(input * (long ? 2 : 1) + outTok * (long ? 60 : price.outPerToken));
+  }
   return Math.round(inTok * price.inPerToken + outTok * price.outPerToken);
 }
 
@@ -368,7 +385,7 @@ export async function settleAiSpend(
 ): Promise<void> {
   if (!client || !reservationId) return;
   const micros =
-    costMicros(model, usage?.inputTokens, usage?.outputTokens) +
+    costMicros(model, usage?.inputTokens, usage?.outputTokens, usage?.inputDetails) +
     Math.max(0, extraMicros);
   try {
     await client.rpc("ai_spend_settle", {

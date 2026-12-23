@@ -56,37 +56,11 @@
   box-sizing: border-box;
   font-size: 16px;
 }
-.time-off-dates,
-.time-off-filters {
+.time-off-dates {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   margin-block: 16px;
-}
-.time-off-filters {
-  max-width: 460px;
-}
-.time-off-counts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-block: 12px 20px;
-}
-.time-off-counts > div {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 16px;
-  border-radius: 12px;
-  background: var(--surface-2, rgba(128, 128, 128, 0.08));
-  border: 1px solid var(--line, #44342e);
-}
-.time-off-counts strong {
-  font-size: 30px;
-  font-variant-numeric: tabular-nums;
-}
-.time-off-counts small {
-  color: var(--muted);
 }
 .time-off-away {
   border-left: 3px solid #ff472f;
@@ -100,23 +74,8 @@
   padding: 16px 0;
   align-items: flex-start;
 }
-.time-off-status {
-  display: inline-block;
-  padding: 4px 9px;
-  border-radius: 20px;
-  font-size: 13px;
-  background: rgba(128, 128, 128, 0.15);
-}
-.time-off-status.is-pending {
-  color: #d99a12;
-}
 .time-off-success {
   color: #16a56a;
-}
-.time-off-history summary {
-  cursor: pointer;
-  padding-block: 12px;
-  font-weight: 600;
 }
 .time-off button {
   min-height: 44px;
@@ -134,12 +93,6 @@
   }
   .time-off-form {
     padding: 14px;
-  }
-  .time-off-counts > div {
-    padding: 12px 9px;
-  }
-  .time-off-counts span {
-    min-height: 38px;
   }
   .time-off-row {
     flex-wrap: wrap;
@@ -182,8 +135,164 @@
   }
 }
 
-.time-off-details > summary {
-  cursor: pointer;
-  font-weight: 600;
-  padding-block: 14px;
+.time-off.time-off-team { margin: 4px 0 10px; padding: 0; }
+.time-off-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 650;
+  list-style: none;
+}
+.time-off-toggle { cursor: pointer; flex-wrap: wrap; }
+.time-off-toggle::-webkit-details-marker { display: none; }
+.time-off-team details[open] > summary > svg:last-child { transform: rotate(180deg); }
+.time-off-badge {
+  background: #ffdf9b;
+  color: #593700;
+  padding: 3px 9px;
+  font-size: 13px;
+  border-radius: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.time-off-requests .time-off-row {
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+  gap: 8px;
+}
+.time-off-requests .time-off-row p { margin: 3px 0 0; color: var(--muted); }
+.time-off.time-off-personal { margin-block: 4px; padding: 0; }
+.time-off-personal .time-off-form { margin-top: 0; }
+.work-screen .ws-top.schedule-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  grid-column: 1 / -1;
+}
+.schedule-heading .ws-chip-row { justify-self: start; }
+.schedule-request {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+.schedule-request:empty { display: none; }
+.schedule-request button.button-like {
+  min-height: 48px;
+  font-size: 16px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.personal-schedule-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 12px;
+}
+.personal-schedule-heading h1, .personal-schedule-heading p { margin: 0; }
+.personal-schedule-heading p { grid-column: 2 / -1; }
+.time-off-personal { grid-column: 1 / -1; }
+@media (max-width: 640px) {
+  .schedule-heading .ws-chip-row { grid-row: 2; grid-column: 1 / -1; }
+  .personal-schedule-heading h1 { font-size: 20px; }
+}
+@media (max-width: 380px) {
+  .schedule-request button.button-like { padding-inline: 6px; gap: 4px; }
+  .personal-schedule-heading .schedule-request svg { display: none; }
+}
+.leave-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.time-off-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 9px 6px 9px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-sizing: border-box;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.leave-kind, .time-off-notice .leave-cancel { color: var(--muted); }
+.leave-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.leave-state.is-pending { color: color-mix(in srgb, var(--warn) 60%, var(--text)); }
+.leave-state.is-approved { color: color-mix(in srgb, var(--ok) 60%, var(--text)); }
+.leave-state.is-declined { color: color-mix(in srgb, var(--danger) 55%, var(--text)); }
+.time-off-notice button {
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 550;
+  text-transform: none;
+}
+.time-off-notice button:hover {
+  background: var(--card-raised);
+  color: var(--text);
+}
+.leave-decision { display: flex; margin-left: auto; }
+.time-off-notice .leave-confirm, .time-off-notice .leave-cancel:hover { color: var(--danger); }
+@media (max-width: 600px) {
+  .time-off-notice { width: 100%; gap: 4px 8px; }
+  .time-off-notice > div:first-child { flex: 1 1 160px; }
+}
+
+.leave-review {
+  display: flex;
+  gap: 8px;
+  padding-block: 6px;
+}
+.time-off .leave-review button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.time-off .leave-review button::after {
+  content: "";
+  position: absolute;
+  inset: -7px -3px;
+}
+.time-off .leave-review .leave-approve {
+  background: color-mix(in srgb, var(--ok) 12%, var(--bg));
+  border-color: color-mix(in srgb, var(--ok) 44%, var(--bg));
+  color: color-mix(in srgb, var(--ok) 48%, var(--text));
+}
+.time-off .leave-review button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 14%, var(--bg));
+  border-color: var(--danger);
+}
+.time-off .leave-review .leave-approve:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ok) 22%, var(--bg));
+  border-color: var(--ok);
 }

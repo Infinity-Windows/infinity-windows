@@ -24,7 +24,7 @@ export type AgendaUnit = {
   crewIds: string[];
 };
 
-export function AgendaUnitDetails({ unit, profileId, onClose, localSessions, localUnitComplete, openingRow, markDone, queuedMark }: {
+type CardProps = {
   unit: AgendaUnit;
   profileId: string;
   onClose: () => void;
@@ -33,7 +33,30 @@ export function AgendaUnitDetails({ unit, profileId, onClose, localSessions, loc
   openingRow?: ProjectOpening;
   markDone?: () => Promise<void>;
   queuedMark?: WorkCommand;
+};
+
+/** One unit's card, opened from Work, Workday, Plan and the job's Units. The
+ * map inside it can move on to another unit: that one is shown on its own,
+ * without the first one's activity, lead or buttons. */
+export function AgendaUnitDetails(props: CardProps) {
+  const [other, setOther] = useState<ProjectOpening>();
+  const { unit } = props;
+  const home = { id: unit.id, label: props.openingRow?.opening_code ?? unit.label };
+  return other && other.id !== unit.id
+    ? <UnitCard {...props} unit={{ id: other.id, label: other.opening_code, projectId: unit.projectId, crewIds: [] }} openingRow={undefined} seenRow={other}
+        localSessions={NONE} localUnitComplete={undefined} markDone={undefined} queuedMark={undefined} home={home} onView={setOther} />
+    : <UnitCard {...props} home={home} onView={setOther} />;
+}
+
+const NONE: readonly WorkSession[] = [];
+
+function UnitCard({ unit, profileId, onClose, localSessions, localUnitComplete, openingRow, markDone, queuedMark, seenRow, home, onView }: CardProps & {
+  /** The row the map was tapped on, shown until this unit's own read is in. */
+  seenRow?: ProjectOpening;
+  home: { id: string; label: string };
+  onView: (opening: ProjectOpening) => void;
 }) {
+  const [editing, setEditing] = useState(false);
   const { lang } = useLanguage();
   const { effectiveRole } = useEffectiveRole();
   const es = lang === "es";
@@ -51,7 +74,7 @@ export function AgendaUnitDetails({ unit, profileId, onClose, localSessions, loc
     },
   });
   const cachedOpenings = client.getQueryData<ProjectOpening[]>(["openings", unit.projectId]);
-  const row = openingRow ?? opening.data ?? cachedOpenings?.find(row => row.id === unit.id);
+  const row = openingRow ?? opening.data ?? cachedOpenings?.find(row => row.id === unit.id) ?? seenRow;
   const work = useQuery({
     queryKey: ["opening-work-progress", unit.projectId, unit.id],
     queryFn: () => listOpeningWorkProgress(unit.projectId, unit.id),
@@ -72,12 +95,12 @@ export function AgendaUnitDetails({ unit, profileId, onClose, localSessions, loc
 
   return <UnitDetailsDialog title={row?.opening_code ?? unit.label} subtitle={unit.activity && activityLabel(unit.activity, es)} onClose={onClose}>
     <UnitCompletion complete={wholeUnitComplete} />
-    {row ? <UnitDetailsPanel projectId={unit.projectId} opening={row} />
+    {row ? <UnitDetailsPanel projectId={unit.projectId} opening={row} home={home.label ? home : { ...home, label: row.opening_code }} onView={onView} onEditing={setEditing} />
       : <p>{opening.isLoading ? (es ? "Cargando…" : "Loading…") : (es ? "Unidad no disponible" : "Unit unavailable")}</p>}
     {unit.activity && <UnitActivityFacts status={statusKnown ? status : undefined} unavailable={work.isError} lastDone={state.lastDone(unit.id)}
       leadId={unit.leadId} crewIds={unit.crewIds} profileId={profileId} />}
     {!unit.activity && <UnitLastFinishedFact lastDone={state.lastDone(unit.id)} />}
-    {markDone && status !== "complete" && !queuedMark && <button type="button" disabled={marking}
+    {!editing && markDone && status !== "complete" && !queuedMark && <button type="button" disabled={marking}
       onClick={async () => {
         setMarking(true); setError("");
         try { await markDone(); } catch (error) { setError(formatApiError(error)); }

@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
 import {
-  CAD_DEFINITION_INSTRUCTIONS, CAD_REVIEW_INSTRUCTIONS, cadDefinitionContext, cadReviewContext,
-  cleanCadDefinition, type CadReviewCandidate,
+  CROSS_INSTRUCTIONS, CROSS_SCHEMA, cleanCross, crossRequest, PLACEMENT_INSTRUCTIONS, cleanPlacement, CAD_DEFINITION_INSTRUCTIONS, CAD_REVIEW_INSTRUCTIONS, ELEVATION_INSTRUCTIONS, cadDefinitionContext, cadReviewContext,
+  CAD_VISION_MODEL, PLAN_SCHEMA, PLAN_INSTRUCTIONS, cleanPlan, PLACEMENT_SCHEMA, ELEVATION_SCHEMA, CAD_DEFINITION_SCHEMA, CAD_REVIEW_SCHEMA, SHEET_SCHEMA, cleanSheet, SHEET_INSTRUCTIONS, cleanCadDefinition, cleanElevation, elevationContext, type CadReviewCandidate,
 } from '../../supabase/functions/_shared/cadReviewPrompt.mts'
 
 /**
@@ -55,11 +55,11 @@ function runCodex(codex: string, dir: string, images: string[], prompt: string) 
     const out = join(dir, 'answer.json')
     // Images first: `-i` takes several files, and anything after it that is
     // not a flag would be read as another image. The prompt goes in on stdin.
-    const model = process.env.CODEX_CAD_MODEL?.trim()
-    // Use the CLI configuration unless the dev server has a CAD-specific override.
+    const model = process.env.CODEX_CAD_MODEL?.trim() || CAD_VISION_MODEL
+    // Match the hosted default unless explicitly testing another model.
     const child = spawn(codex, [
       'exec', ...images.flatMap(file => ['-i', file]),
-      ...(model ? ['-m', model] : []),
+      '-m', model, '-c', 'model_reasoning_effort="low"',
       '-s', 'read-only', '--skip-git-repo-check', '--ephemeral', '--ignore-rules',
       '-C', dir, '--output-schema', join(dir, 'schema.json'), '-o', out,
     ], { stdio: ['pipe', 'ignore', 'pipe'] })
@@ -96,7 +96,51 @@ export function localCadReviewPlugin(): Plugin {
           let dir: string | undefined
           try {
             const body = size > 9_000_000 ? null : JSON.parse(Buffer.concat(chunks).toString('utf8'))
-            if (body?.task === 'definition') {
+            if (body?.task === 'crossDrawing') {
+              const request = crossRequest(body)
+              if (!request) return reply(400, { error: 'Invalid drawing comparison.' })
+              const cli = findCodex()
+              if (!cli) return reply(503, { error: 'Codex is unavailable.' })
+              dir = mkdtempSync(join(tmpdir(), 'forge-comparison-'))
+              const files = request.images.map((image, i) => {
+                const file = join(dir!, String(i)+(image.startsWith('data:image/png') ? '.png' : '.jpg'))
+                writeFileSync(file, Buffer.from(image.split(',')[1], 'base64'))
+                return file
+              })
+              writeFileSync(join(dir,'schema.json'), JSON.stringify(CROSS_SCHEMA))
+              const text = await runCodex(cli, dir, files, CROSS_INSTRUCTIONS+'\nContext, as JSON: '+JSON.stringify(request.context))
+              return reply(200, {...cleanCross(JSON.parse(text),request),provider:'codex-local'})
+            }
+            if (body?.task === 'placement') {
+              const image = crop(body.planCrop)
+              if (!image || typeof body.mark !== 'string' || !/^[A-Z0-9-]{1,16}$/i.test(body.mark))
+                return reply(400, { error: 'A plan crop and mark are required.' })
+              const cli = findCodex()
+              if (!cli) return reply(503, { error: 'Codex is unavailable.' })
+              dir = mkdtempSync(join(tmpdir(), 'forge-placement-'))
+              const file = join(dir, image.startsWith('data:image/png') ? 'plan.png' : 'plan.jpg')
+              writeFileSync(file, Buffer.from(image.split(',')[1], 'base64'))
+              writeFileSync(join(dir, 'schema.json'), JSON.stringify(PLACEMENT_SCHEMA))
+              const text = await runCodex(cli, dir, [file], PLACEMENT_INSTRUCTIONS +
+                '\nUse only the attached image. Do not run commands or read files.\n' + JSON.stringify({mark: body.mark}))
+              return reply(200, { ...cleanPlacement(JSON.parse(text)), provider: 'codex-local' })
+            }
+            if (body?.task === 'elevation') {
+              const image = crop(body.image)
+              const asked = elevationContext(body)
+              if (!image || !asked.marks.length) return reply(400, { error: 'An elevation image and its unit marks are required.' })
+              const cli = findCodex()
+              if (!cli) return reply(503, { error: 'Codex was not found on this computer. Install it, or set CODEX_BIN to codex.exe, then restart the dev server.' })
+              dir = mkdtempSync(join(tmpdir(), 'forge-cad-review-'))
+              const [, type, data] = /^data:image\/(png|jpeg);base64,(.+)$/.exec(image)!
+              const file = join(dir, `elevation.${type === 'png' ? 'png' : 'jpg'}`)
+              writeFileSync(file, Buffer.from(data, 'base64'))
+              writeFileSync(join(dir, 'schema.json'), JSON.stringify(ELEVATION_SCHEMA))
+              const text = await runCodex(cli, dir, [file],
+                `${ELEVATION_INSTRUCTIONS}\n\nDo not run commands or read files; answer from the image and this context only.\n\n${JSON.stringify(asked)}`)
+              return reply(200, { ...cleanElevation(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)), asked), provider: 'codex-local' })
+            }
+            if (body?.task === 'definition' || body?.task === 'sheet' || body?.task === 'planSheet') {
               const drawing = crop(body.drawing)
               if (!drawing) return reply(400, { error: 'A drawing crop is required.' })
               const cli = findCodex()
@@ -105,16 +149,17 @@ export function localCadReviewPlugin(): Plugin {
               const [, type, data] = /^data:image\/(png|jpeg);base64,(.+)$/.exec(drawing)!
               const file = join(dir, `drawing.${type === 'png' ? 'png' : 'jpg'}`)
               writeFileSync(file, Buffer.from(data, 'base64'))
-              const nullable = (kind: string) => ({ type: [kind, 'null'] })
-              writeFileSync(join(dir, 'schema.json'), JSON.stringify({
-                type: 'object', additionalProperties: false,
-                required: ['kind', 'widthMm', 'heightMm', 'configuration', 'material', 'quantity', 'itemNumber', 'reason'],
-                properties: {
-                  kind: nullable('string'), widthMm: nullable('number'), heightMm: nullable('number'),
-                  configuration: nullable('string'), material: nullable('string'), quantity: nullable('integer'),
-                  itemNumber: nullable('string'), reason: { type: 'string' },
-                },
-              }))
+              if (body.task === 'planSheet') {
+                writeFileSync(join(dir, 'schema.json'), JSON.stringify(PLAN_SCHEMA))
+                const text = await runCodex(cli, dir, [file], PLAN_INSTRUCTIONS)
+                return reply(200, { ...cleanPlan(JSON.parse(text)), provider: 'codex-local' })
+              }
+              if (body.task === 'sheet') {
+                writeFileSync(join(dir, 'schema.json'), JSON.stringify(SHEET_SCHEMA))
+                const text = await runCodex(cli, dir, [file], SHEET_INSTRUCTIONS)
+                return reply(200, { ...cleanSheet(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))), provider: 'codex-local' })
+              }
+              writeFileSync(join(dir, 'schema.json'), JSON.stringify(CAD_DEFINITION_SCHEMA))
               const text = await runCodex(cli, dir, [file],
                 `${CAD_DEFINITION_INSTRUCTIONS}\n\nDo not run commands or read files; answer from the image and this context only.\n\n${JSON.stringify(cadDefinitionContext(body))}`)
               return reply(200, { ...cleanCadDefinition(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))), provider: 'codex-local' })
@@ -139,10 +184,7 @@ export function localCadReviewPlugin(): Plugin {
               writeFileSync(file, Buffer.from(data, 'base64'))
               return file
             })
-            writeFileSync(join(dir, 'schema.json'), JSON.stringify({
-              type: 'object', additionalProperties: false, required: ['key', 'reason'],
-              properties: { key: { type: ['string', 'null'] }, reason: { type: 'string' } },
-            }))
+            writeFileSync(join(dir, 'schema.json'), JSON.stringify(CAD_REVIEW_SCHEMA))
             const context = cadReviewContext(body, candidates, evidence.map((item: { key: string }) => item.key))
             const text = await runCodex(codex, dir, files,
               `${CAD_REVIEW_INSTRUCTIONS}\n\nThe attached images are, in order: ${context.imageOrder.join(', ')}. Do not run commands or read files; answer from the images and this context only.\n\n${JSON.stringify(context)}`)

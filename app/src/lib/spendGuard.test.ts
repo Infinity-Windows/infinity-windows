@@ -16,6 +16,14 @@ import {
 // The figures asserted here are the ones docs/ask-infinity-token-free.md costed
 // the runaway on, so if a price moves the test says which number moved.
 describe("costMicros", () => {
+  it("prices standard Astra drawing reviews including cache writes and reads", () => {
+    expect(costMicros("gpt-6.3-astra", 6105, 2055, { cache_write_tokens: 6102 })).toBe(143_244);
+    expect(costMicros("gpt-6.3-astra", 1000, 0, {
+      cached_tokens: 500, cache_write_tokens: 400, cache_write_tokens_details: { ttl_12h_tokens: 100 },
+    })).toBe(6000);
+    expect(costMicros("gpt-6.3-astra", 273_000, 100)).toBe(4_374_000);
+    expect(costMicros("gpt-6-astra", 10_000, 2_000)).toBe(200_000);
+  });
   it("uses standard GPT-6.1 Terra rates for CAD reviews", () => {
     expect(costMicros("gpt-6.1-terra", 617_753, 22_324)).toBe(729_373);
   });

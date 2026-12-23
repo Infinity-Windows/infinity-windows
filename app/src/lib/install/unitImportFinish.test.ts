@@ -6,6 +6,27 @@ const opening = (key: string, mark: string, floor: string | null, draft: ImportO
   ({ key, mark, floor, sheet: 4, draft: draft ?? undefined });
 
 describe("planImportUnits", () => {
+  it("reserves the pinned clone even when an unpinned opening comes first", () => {
+    const existing = ["6-1", "6-2"].map(code => ({id: code, code, mark: "6", details: { material: "Steel" }, hasSize: false}));
+    const result = planImportUnits([opening("a", "6", null), {...opening("b", "6", null), pinnedUnitId: "6-1"}],
+      existing.map(u => u.code), existing);
+    expect(result.units).toEqual([]);
+    expect(result.fills.map(f => [f.key, f.unitId, f.details.material])).toEqual([["a", "6-2", "Steel"], ["b", "6-1", "Steel"]]);
+  });
+
+  it("fills a resumed unit once and leaves conflicting sizes alone on a later revision", () => {
+    const draft = { ...opening("r", "23", null), pinnedUnitId: "original" };
+    const original = { id: "original", code: "23-1", mark: "23", hasSize: false, details: { material: "Steel" } };
+    const saved = planImportUnits([draft], ["23-1"], [original]);
+    expect(saved.units).toEqual([]);
+    expect(saved.fills[0].details).toMatchObject({width: 40, height: 60, material: "Steel"});
+    const revision = planImportUnits([{...draft, draft: {...win, widthMm: 1270}}], ["23-1"],
+      [{...original, details: saved.fills[0].details, hasSize: true}]);
+    expect(revision.units).toEqual([]);
+    expect(revision.fills[0].filled).toEqual([]);
+    expect(revision.fills[0].details).toEqual(saved.fills[0].details);
+  });
+
   it("numbers each opening of a mark and carries the CAD definition", () => {
     const { units, leftOut } = planImportUnits([opening("b", "6", "Level 2"), opening("a", "6", "Level 1"), opening("c", "#1", "Level 1")], []);
     expect(leftOut).toEqual([]);
@@ -76,4 +97,10 @@ describe("planImportUnits", () => {
     expect(plan.fills[1].details).not.toHaveProperty("builderDeferred");
     expect(plan.units.map(row => row.code)).toEqual(["1-A-1"]);
   });
+});
+
+it("keeps a named plan floor so a rebuild cannot silently move it upstairs", () => {
+  const { units } = planImportUnits([opening("a", "6", "Main level")], []);
+  expect(units[0].details.floor).toBeUndefined();
+  expect(units[0].details.planFloor).toBe("Main level");
 });

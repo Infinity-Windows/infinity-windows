@@ -14027,16 +14027,17 @@ button.stage-chip {
 }
 .sheet-head-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-width: 0;
 }
+/* The unit number is what the page is about: the buttons wrap under it on a
+   phone, where "14-1" used to be cut down to "1". */
 .sheet-head-code {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 0 auto;
+  max-width: calc(100% - 60px);
+  overflow-wrap: anywhere;
 }
 .sheet-head .hub-tabs {
   margin: 8px 0 0;

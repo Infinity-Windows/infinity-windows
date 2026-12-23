@@ -1,3 +1,4 @@
+import { unitTypeLabel } from "../lib/install/unitDetails";
 import { VoiceTextarea } from "../components/voice/VoiceTextarea";
 import { CrewStartBar } from "../components/schedule/CrewStartBar";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -441,7 +442,7 @@ export function MyWork() {
           <span className="next-label">{t("mywork.continueInstall")}</span>
           <span className="next-code">{activeInstall.opening_code}</span>
           <span className="next-meta">
-            {activeInstall.window_types?.type_code ?? t("mywork.typeUnknown")} ·{" "}
+            {activeInstall.window_types?.type_code ?? unitTypeLabel(activeInstall) ?? t("mywork.typeUnknown")} ·{" "}
             {activeInstall.projects?.job_code ?? ""} · {areaKey(activeInstall)}
           </span>
           <span className="next-capture">
@@ -595,7 +596,7 @@ export function MyWork() {
           </span>
           <span className="next-code">{next.opening_code}</span>
           <span className="next-meta">
-            {next.window_types?.type_code ?? "type?"} ·{" "}
+            {next.window_types?.type_code ?? unitTypeLabel(next) ?? "--"} ·{" "}
             {next.projects?.job_code ?? ""} · {areaKey(next)}
           </span>
           <span className="next-ready">{readinessTag(next)}</span>
