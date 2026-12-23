@@ -24,7 +24,13 @@ const MAX_SCALE_FALLBACK = 8;
 const DOUBLE_TAP_SCALE = 3.5;
 const DOUBLE_TAP_MS = 300;
 
-export function SheetZoomViewer({ src, alt }: { src: string; alt: string }) {
+export type SheetMark = { id: string; label: string; x: number; y: number; chosen?: boolean };
+
+/** `marks` and `onTap` use the sheet's own 0–1 coordinates, the ones pins are saved in. */
+export function SheetZoomViewer({ src, alt, marks, onTap }: { src: string; alt: string; marks?: readonly SheetMark[]; onTap?: (at: { x: number; y: number }) => void }) {
+  const marksRef = useRef<HTMLDivElement | null>(null);
+  const tap = useRef(onTap);
+  useEffect(() => { tap.current = onTap; });
   const boxRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const view = useRef({ scale: 1, tx: 0, ty: 0 });
@@ -48,6 +54,13 @@ export function SheetZoomViewer({ src, alt }: { src: string; alt: string }) {
       const v = view.current;
       img.style.width = `${box.clientWidth * v.scale}px`;
       img.style.transform = `translate(${v.tx}px, ${v.ty}px)`;
+      const layer = marksRef.current;
+      if (layer) {
+        const { w, h } = contentSize();
+        layer.style.width = `${w}px`;
+        layer.style.height = `${h}px`;
+        layer.style.transform = img.style.transform;
+      }
     };
 
     /** Layout size the sheet takes at the current zoom. */
@@ -162,6 +175,7 @@ export function SheetZoomViewer({ src, alt }: { src: string; alt: string }) {
       }
     };
 
+    let tapTimer: ReturnType<typeof setTimeout> | undefined;
     const onPointerUp = (e: PointerEvent) => {
       const wasTap = pointers.current.size === 1 && movedSinceDown.current < 8;
       pointers.current.delete(e.pointerId);
@@ -169,9 +183,15 @@ export function SheetZoomViewer({ src, alt }: { src: string; alt: string }) {
       const at = Date.now();
       if (at - lastTapAt.current < DOUBLE_TAP_MS) {
         lastTapAt.current = 0;
+        clearTimeout(tapTimer);
         doubleActivate(local(e));
       } else {
         lastTapAt.current = at;
+        const p = local(e), v = view.current, { w, h } = contentSize();
+        const x = (p.x - v.tx) / w, y = (p.y - v.ty) / h;
+        // Held back until it can no longer be the first half of a double tap.
+        clearTimeout(tapTimer);
+        if (e.type === "pointerup" && x >= 0 && x <= 1 && y >= 0 && y <= 1) tapTimer = setTimeout(() => tap.current?.({ x, y }), DOUBLE_TAP_MS);
       }
     };
 
@@ -202,6 +222,7 @@ export function SheetZoomViewer({ src, alt }: { src: string; alt: string }) {
     box.addEventListener("wheel", onWheel, { passive: false });
     box.addEventListener("dblclick", onDblClick);
     return () => {
+      clearTimeout(tapTimer);
       img.removeEventListener("load", reset);
       box.removeEventListener("pointerdown", onPointerDown);
       box.removeEventListener("pointermove", onPointerMove);
@@ -215,6 +236,8 @@ export function SheetZoomViewer({ src, alt }: { src: string; alt: string }) {
   return (
     <div ref={boxRef} className="sheet-zoom" role="img" aria-label={alt}>
       <img ref={imgRef} src={src} alt="" draggable={false} />
+      {marks && <div ref={marksRef} className="sheet-zoom-marks">{marks.map(mark => <span key={mark.id} data-chosen={mark.chosen || undefined}
+        style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }}>{mark.label}</span>)}</div>}
     </div>
   );
 }
