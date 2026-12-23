@@ -27,6 +27,19 @@ describe("planImportUnits", () => {
     expect(revision.fills[0].details).toEqual(saved.fills[0].details);
   });
 
+  it("adds a slant to a unit saved square, and asks before changing one it has", () => {
+    const slanted = { ...opening("a", "9", null), draft: { ...win, lean: [-20, -20] as [number, number] } };
+    const saved = { id: "nine", code: "9-1", mark: "9", hasSize: true, details: { kind: "window" as const, width: 40, height: 60, configuration: "Fixed", material: "Aluminum" } };
+    const [fill] = planImportUnits([slanted], ["9-1"], [saved]).fills;
+    expect(fill).toMatchObject({ unitId: "nine", filled: ["shape"], differences: [], details: { ...saved.details, lean: [-20, -20] } });
+    const again = { ...saved, details: { ...saved.details, lean: [0, 15] as [number, number] } };
+    const [asked] = planImportUnits([slanted], ["9-1"], [again]).fills;
+    expect(asked.filled).toEqual([]);
+    expect(asked.differences).toEqual([{ field: "shape", existing: "left side straight, right side 15° right", cad: "left side 20° left, right side 20° left" }]);
+    expect(planImportUnits([slanted], ["9-1"], [again], new Set(["nine:shape"])).fills[0].details.lean).toEqual([-20, -20]);
+    expect(planImportUnits([slanted], ["9-1"], [{ ...saved, details: fill.details }]).covered).toEqual(["9-1"]);
+  });
+
   it("numbers each opening of a mark and carries the CAD definition", () => {
     const { units, leftOut } = planImportUnits([opening("b", "6", "Level 2"), opening("a", "6", "Level 1"), opening("c", "#1", "Level 1")], []);
     expect(leftOut).toEqual([]);

@@ -1,13 +1,13 @@
 import { drawingName } from "./drawingName";
 import { possibleSameOpening } from "../../lib/install/markHint";
 import type { ProjectMarkSpec } from "../../lib/install/specs";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SquareDashed } from "lucide-react";
 import { UnitTile } from "../../components/install/UnitTile";
 import { mergeFitviewWrite } from "../../lib/fitview/adapter";
-import { downloadPlanset, listPlansets, savePlanOutline, updateOpening, uploadPlanset } from "../../lib/install/api";
+import { downloadPlanset, listPlansets, plansetIsViewable, savePlanOutline, updateOpening, uploadPlanset } from "../../lib/install/api";
 import { formatInchesMm, MM_PER_INCH } from "../../lib/install/dimensionEntry";
 import { type FaceDir } from "../../lib/install/elevationRead";
 import { formatApiError } from "../../lib/install/errors";
@@ -22,6 +22,9 @@ import "../../components/install/unitTile.css";
 
 import { floorsOf, read, onSheet, type Placed, type Skins } from "./UnitModel";
 import { UnitExplorer } from "./UnitExplorer";
+import { MapProgress } from "../../components/install/MapProgress";
+import { PlanSheets } from "../../components/install/PlanSheets";
+import { nearestPointOnOutline } from "../../lib/install/cad";
 
 /** Elevations already drawn, kept through the remount a rebuild causes. */
 const drawnSkins = new Map<string, Skins>();
@@ -83,7 +86,11 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
   const [pickedId, setPickedId] = useState<string | undefined>(initialFocus);
   const [placingId, setPlacingId] = useState<string>();
   const [level, setLevel] = useState<number | null>(null);
-  const { running, reports, error } = useMapRun(projectId);
+  const { running, progress, reports, error } = useMapRun(projectId);
+  const [sheets, setSheets] = useState(false);
+  const mapRef = useRef<HTMLDivElement>(null);
+  // On a phone the list of unplaced units is well below the map they go on.
+  useEffect(() => { if (placingId) mapRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [placingId]);
   const [note, setNote] = useState("");
   const [sure, setSure] = useState(false);
 
@@ -116,6 +123,21 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
       setPickedId(unit.id);
     }]]);
   };
+  const floorSheets = floors.map(({ outline }) => ({ plansetId: outline.planset_id, page: outline.page_number }));
+  /** The same placement from the drawing: on the wall it was tapped by, or standing inside when it was well away from one. */
+  const placeOnSheet = ({ plansetId, page, x, y }: { plansetId: string; page: number; x: number; y: number }) => {
+    const floor = floorSheets.findIndex(row => row.plansetId === plansetId && row.page === page);
+    if (floor < 0) return;
+    const { points, page_aspect } = floors[floor].outline;
+    const hit = nearestPointOnOutline(points, { x, y }, page_aspect ?? 1);
+    // Even-odd: a tap outside the building is never "inside", however far from a wall.
+    const within = points.reduce((odd, a, i) => {
+      const b = points[(i + 1) % points.length];
+      return (a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x ? !odd : odd;
+    }, false);
+    place(floor, { x, y }, within && !!hit && hit.dist > .03);
+  };
+  const viewable = (docs.data ?? []).filter(plansetIsViewable).sort((a, b) => Number(b.kind === "building") - Number(a.kind === "building"));
   const add = async (file: File | undefined) => {
     if (!file) return;
     setNote("Adding…");
@@ -148,7 +170,7 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
 
   return (
     <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
-      {floors.length > 0 && <div style={{ flex: "1 1 420px", minWidth: 0 }}>
+      {floors.length > 0 && <div ref={mapRef} style={{ flex: "1 1 420px", minWidth: 0, scrollMarginTop: 72 }}>
         {conflicts.length > 0 && <details className="card" style={{ padding: 12 }}>
           <summary>Drawings disagree ({conflicts.length})</summary>
           {conflicts.map(o => <p key={o.id}>
@@ -158,7 +180,7 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
         </details>}
         <UnitExplorer initialFocus={initialFocus} {...{ floors, openings, skins, pickedId, level, setLevel, setPickedId }} placing={Boolean(placing)} onPlace={place} />
         {placing && <div className="card" role="status" style={{ padding: 12, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <span><strong>{placing.opening_code}</strong>: tap a wall to set it there. For a unit inside the building, show one level and tap its floor.</span>
+          <span><strong>{placing.opening_code}</strong>: tap a wall to set it there. For a unit inside the building, show one level and tap its floor. You can also tap the plan sheet below.</span>
           <button type="button" className="button-like" style={{ marginLeft: "auto" }} onClick={() => setPlacingId(undefined)}>Cancel</button>
         </div>}
         {picked && !placing && <div className="card" role="status" style={{ padding: 12, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -168,6 +190,11 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
             <Link className="button-like" to={`/projects/${projectId}/opening/${picked.id}`}>Open unit</Link>
           </span>
         </div>}
+        {viewable.length > 0 && <>
+          {!placing && <button type="button" className="button-like" style={{ marginTop: 12 }} aria-expanded={sheets} onClick={() => setSheets(open => !open)}>{sheets ? "Hide plan sheets" : "Plan sheets"}</button>}
+          {(sheets || placing) && <PlanSheets plansets={viewable} openings={openings} placing={placing} floorSheets={floorSheets} onPlace={placeOnSheet}
+            start={floorSheets[level ?? 0]}/>}
+        </>}
       </div>}
       <aside className="card" style={{ flex: "1 1 300px", maxWidth: floors.length ? 400 : undefined, padding: 12, display: "grid", gap: 14 }}>
         <section>
@@ -175,7 +202,7 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
           <p style={{ margin: "0 0 4px" }}><strong>{placedCount} of {openings.length}</strong> units on the map</p>
           <small className="muted">{outlines.length ? "Positions are estimated from the drawings. Check them before you rely on them." : "The map has not been built yet."}</small>
           {canEdit && <div className="row-gap" style={{ flexWrap: "wrap" }}>
-            {running ? <span role="status">{running}</span> : <>
+            {running ? <MapProgress label={running} progress={progress}/> : <>
               {(outlines.length === 0 || unplaced.some(opening => !opening.unit_details?.placeholder)) &&
                 <button type="button" className="button-like" onClick={() => void run(outlines.length ? [steps.build] : [steps.build, steps.fitIfNeeded])}>{outlines.length ? "Place missing units" : "Build map from saved units"}</button>}
               <details>
