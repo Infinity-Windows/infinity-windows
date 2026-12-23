@@ -21,7 +21,16 @@ const listMyPublished = vi.fn(async (_id: string, _from: string, _to: string) =>
 const listAssignments = vi.fn(async () => rows);
 
 vi.mock("../../lib/install/api", () => ({
+  getRealProfile: async () => ({ id: ME }),
   getMyProfile: async () => ({ id: ME, display_name: "E2E", role, active: true }),
+}));
+vi.mock("../../lib/installerWorkflow/sharedPlan", () => ({ readMyPlanWindow: async () => [] }));
+let leave: unknown[] = [];
+const requestTimeOff = vi.fn();
+const reviewTimeOff = vi.fn();
+vi.mock("../../lib/timeOff/api", () => ({
+  listTimeOff: async (id?: string) => leave.filter(r => !id || (r as { profile_id: string }).profile_id === id),
+  requestTimeOff, reviewTimeOff,
 }));
 vi.mock("../../lib/schedule/api", () => ({
   listMyPublished: (...a: [string, string, string]) => listMyPublished(...a),
@@ -67,6 +76,7 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let qc: QueryClient;
 beforeEach(() => {
+  leave = [];
   online = true;
   rows = [];
   fail = false;
@@ -164,4 +174,49 @@ describe("Schedule tab (K1.6)", () => {
     const el = await mount();
     expect($(el, "schedule-crew")).toBeNull();
   });
+});
+
+const vacation = { id: "v", profile_id: ME, kind: "vacation", start_date: iso(0), end_date: iso(1), created_at: iso(0) };
+it("keeps the request button and assigned work visible with pending dates", async () => {
+  leave = [{ ...vacation, status: "pending" }];
+  rows = [row("a", 0)];
+  const el = await mount();
+  expect(el.querySelector(".ws-plan-away")).toBeNull();
+  expect($(el, "schedule-start-work")).toBeTruthy();
+  expect(el.querySelector(".time-off-notice")?.textContent).toContain("Awaiting approval");
+  expect(el.querySelector(".time-off-actions")?.textContent).toContain("Request time off");
+  expect(el.querySelector(".time-off-details")).toBeNull();
+});
+it.each(["installer","foreman"])("shows only the request button for a %s without upcoming leave", async (who) => {
+  role = who;
+  leave = [{...vacation, status:"approved", start_date:iso(-1), end_date:iso(-1)}];
+  const el = await mount();
+  expect(el.querySelector(".ws-top .time-off-actions")?.textContent?.trim()).toBe("Request time off");
+  expect(el.querySelector(".time-off-personal")).toBeNull();
+  const button = (label: string) => Array.from(el.querySelectorAll<HTMLButtonElement>(".ws-top button, .time-off button"))
+    .find(item => item.textContent?.trim() === label);
+  await act(async () => button("Request time off")!.click());
+  expect(el.querySelector(".time-off-form")).toBeTruthy();
+  await act(async () => button("Request time off")!.click());
+  expect(requestTimeOff).toHaveBeenCalledWith(expect.any(String), "vacation", iso(0), iso(0));
+});
+it("blocks both approved dates even with no plan, hiding a cached assignment", async () => {
+  leave = [{ ...vacation, status: "approved" }];
+  rows = [row("a", 0)];
+  const el = await mount();
+  expect(el.querySelectorAll(".ws-plan-away")).toHaveLength(2);
+  expect(el.querySelector(".time-off-notice")?.textContent).toContain("Approved");
+  expect(el.querySelector(".time-off-actions")?.textContent).toContain("Request time off");
+  expect($(el, "schedule-start-work")).toBeNull();
+});
+it("keeps supervisor approval controls out of both personal and crew schedules", async () => {
+  role = "supervisor";
+  leave = [{ ...vacation, profile_id: "other", status: "pending" }];
+  const el = await mount();
+  expect(el.textContent).toContain("Request time off");
+  expect(el.querySelector(".time-off-notice")).toBeNull();
+  await act(async () => $(el, "schedule-crew")!.click());
+  expect(el.querySelector(".time-off")).toBeNull();
+  expect(el.querySelector('a[href="/scheduling"]')).toBeTruthy();
+  expect(reviewTimeOff).not.toHaveBeenCalled();
 });

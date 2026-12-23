@@ -4,6 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { formatApiError } from "../../lib/errors";
 import { SET_DEPTHS } from "../../lib/install/buildFacts";
 import { refreshUnitDetails, saveUnitDetails } from "../../lib/install/unitDetailsApi";
+import { estimateFacts } from "../../lib/install/materialSync";
+import { materialSize, withEstimates } from "../../lib/install/unitMaterials";
 import { isUnitKind, UNIT_KINDS, unitKindLabel, unitSourceMark, type UnitDetails, type UnitDetailsWrite } from "../../lib/install/unitDetails";
 import type { ProjectOpening } from "../../lib/install/types";
 import { DimensionFields } from "../../components/install/DimensionFields";
@@ -68,10 +70,12 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
     const conflict = numbers.find(number => existing.some(row => !row.removed_at && row.id !== opening?.id &&
       row.id !== receipts.current.get(number)?.id && row.opening_code.toLowerCase() === number.toLowerCase()));
     if (conflict) { setError(`Unit ${conflict} already exists. Choose a new number.`); return; }
-    const nextDetails = { ...details };
+    let nextDetails = { ...details };
     if (copy) {
       delete nextDetails.sourceMark;
       delete nextDetails.builderDeferred;
+      // Amounts were set for that unit, not for its copies.
+      delete nextDetails.materials;
     }
     if ((nextDetails.width || nextDetails.height) && !details.basis) { setError("Choose what the dimensions measure."); return; }
     const sourceMark = opening && unitSourceMark(opening);
@@ -82,6 +86,8 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
     setError("");
     const completed: string[] = [];
     try {
+      // A new unit gets its first materials estimate as it is saved.
+      if (!opening || placeholder) nextDetails = withEstimates(nextDetails, materialSize({ unit_details: nextDetails, window_types: null }), await estimateFacts(client, projectId));
       for (const number of numbers) {
         const receipt = receipts.current.get(number) ?? { id: opening?.id ?? crypto.randomUUID(), editId: crypto.randomUUID() };
         receipts.current.set(number, receipt);
@@ -113,7 +119,6 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
         <div>
           <h2>{title}</h2>
           {cad && <p>Using {cad.label} · Sheet {cad.sheet}. Give this opening its own unit number.</p>}
-          {placeholder && <p>This keeps the original unit and its assignments and recorded work.</p>}
           {!opening && !cad && !copy && <p>Separate several numbers with commas to create matching units at once.</p>}
         </div>
         {/* Flag this unit from its own details; the reason is kept in Job scopes. */}
@@ -132,7 +137,8 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
             ...(details.configuration && presets.includes(details.configuration) && kind !== details.kind ? { configuration: null } : {}) });
         }}><option value="">Choose type</option>{UNIT_KINDS.map(value => <option key={value} value={value}>{unitKindLabel(value)}</option>)}</select></label>
         <h3>Location</h3>
-        <label>Floor<input type="number" min="-999" max="999" step="1" value={details.floor ?? ""} onChange={event => update({ floor: event.target.value || null })}/></label>
+        <label>Floor<input type="number" min="-999" max="999" step="1" value={details.floor ?? ""} onChange={event => update({ floor: event.target.value || null })}/>
+          {!details.floor && details.planFloor && <small>{details.planFloor} on the plan. Leave blank to keep it.</small>}</label>
         <h3>Size</h3>
         <DimensionFields width={details.width == null ? null : details.width * MM_PER_INCH}
           height={details.height == null ? null : details.height * MM_PER_INCH}
@@ -142,7 +148,7 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
           update({ basis: basis === "drawing" || basis === "rough" || basis === "unit" ? basis : null });
         }}><option value="">Choose basis</option><option value="unit">Outside frame</option><option value="rough">Rough opening</option><option value="drawing">Drawing size</option></select></label>
         <label>Inset/outset<select value={details.inset ?? ""} onChange={event => update({ inset: SET_DEPTHS.find(value => value === event.target.value) ?? null })}>
-          <option value="">Unspecified</option><option value="inset">Inset</option><option value="outset">Outset</option><option value="unknown">Unknown</option>
+          <option value="">--</option><option value="inset">Inset</option><option value="outset">Outset</option><option value="unknown">Unknown</option>
         </select></label>
         <h3>Build</h3>
         <label>Material<PickOrAdd value={details.material} options={UNIT_MATERIALS} onChange={material => update({ material: material || null })}/></label>

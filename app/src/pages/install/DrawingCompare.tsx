@@ -153,7 +153,7 @@ export function DrawingCompare({ target, onClose }: { target: CompareTarget; onC
 
   const draft = cad?.draft;
   const both = !!plan && !!cad;
-  const size = (mm: number | null) => mm ? `${formatInchesMm(mm)} (${Math.round(mm)} mm)` : "—";
+  const size = (mm: number | null) => mm ? `${formatInchesMm(mm)} (${Math.round(mm)} mm)` : "--";
 
   return <dialog ref={dialog} className="ub-viewer" aria-label={target.title}
     onCancel={event => { event.preventDefault(); onClose(); }}>

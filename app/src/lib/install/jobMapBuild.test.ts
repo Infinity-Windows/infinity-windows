@@ -1,0 +1,80 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("./api", () => ({}));
+vi.mock("./pdf", () => ({}));
+vi.mock("./unitImportMap", () => ({}));
+
+import { mapGeometryPins, planJobPins, placeUnitsOnMarks, unitMark } from "./jobMapBuild";
+
+describe("placeUnitsOnMarks", () => {
+  it("puts each unit on a mark of its kind on its own floor, and says which could not be placed", () => {
+    const mark = (name: string, floor: number, x: number) => ({ mark: name, floor, sheet: floor, x, y: .5 });
+    const unit = (code: string, floor: number | null) => ({ id: code, code, mark: unitMark(code), floor });
+    const plan = placeUnitsOnMarks(
+      [unit("6-1", 1), unit("6-2", 1), unit("6-3", 2), unit("1-A-1", 2), unit("9-1", 1), unit("6-4", 1)],
+      [mark("6", 1, .2), mark("#6", 1, .1), mark("6", 2, .3), mark("1-A", 2, .4), mark("7", 1, .5)],
+    );
+    expect(plan.placements.map(row => `${row.unit.code}@${row.at.floor}:${row.at.x}`)).toEqual(["1-A-1@2:0.4", "6-1@1:0.1", "6-2@1:0.2", "6-3@2:0.3"]);
+    expect(plan.unplaced).toEqual([{ code: "6-4", why: "more-units-than-marks" }, { code: "9-1", why: "no-mark-on-plan" }]);
+    expect(plan.spareMarks).toBe(1);
+    expect(plan.sharedMarks).toBe(2);
+  });
+});
+
+it("resumes a named level without moving a manually placed clone", () => {
+  const placed = { id: "a", opening_code: "6-1", planset_id: "plan", page_number: 2,
+    pin_x: .42, pin_y: .13, unit_details: { planFloor: "Main level" } };
+  const plan = planJobPins([placed, { ...placed, id: "b", opening_code: "6-2", pin_x: null, pin_y: null }], "plan", [
+    { mark: "6", floor: "lower", sheet: 1, x: .2, y: .5 },
+    { mark: "6", floor: "main", sheet: 2, x: .6, y: .4 },
+  ]);
+  expect(plan.alreadyPlaced).toBe(1);
+  expect(plan.placements.map(({unit, at}) => [unit.id, at.sheet])).toEqual([["b", 2]]);
+});
+
+it("leaves first-floor 6-1 unplaced when only floor two has a 6", () => {
+  const result = placeUnitsOnMarks([{ id: "a", code: "6-1", mark: "6", floor: 1 }],
+    [{ mark: "6", floor: 2, sheet: 9, x: .4, y: .5 }]);
+  expect(result.placements).toEqual([]);
+  expect(result.spareMarks).toBe(1);
+  expect(result.unplaced[0].why).toBe("floor-mismatch");
+});
+
+it("reserves the pinned twin and gives the exact floor priority over an unknown floor", () => {
+  const row = { id: "a", opening_code: "6-1", planset_id: "plan", page_number: 1,
+    pin_x: .2, pin_y: .4, unit_details: { floor: "1" } };
+  const free = { ...row, pin_x: null, pin_y: null };
+  const plan = planJobPins([row, { ...free, id: "b", opening_code: "6-2", unit_details: undefined },
+    { ...free, id: "c", opening_code: "6-3" }], "plan", [
+    { mark: "6", floor: 1, sheet: 1, x: .2001, y: .4 },
+    { mark: "#6", floor: 1, sheet: 1, x: .6, y: .4 },
+    { mark: "6", floor: 2, sheet: 2, x: .2, y: .4 },
+  ]);
+  expect(plan.alreadyPlaced).toBe(1);
+  expect(plan.placements.map(({ unit, at }) => [unit.id, at.sheet, at.x])).toEqual([["c", 1, .6], ["b", 2, .2]]);
+});
+
+it("reserves original clone positions before assigning any remaining free marks", () => {
+  const row = { id: "a", opening_code: "A-1", planset_id: null, page_number: 1,
+    pin_x: null, pin_y: null, unit_details: { floor: "2" } };
+  const left = { mark: "A", sheet: 3, floor: 2, x: .23, y: .4 };
+  const right = { ...left, x: .82 };
+  const clone = { ...row, id: "b", opening_code: "A-2",
+    unit_details: { floor: "2", drawingSource: { plansetId: "plan", sheet: 3, x: .2301, y: .4 } } };
+  for (const rows of [[row, clone], [clone, row]]) {
+    const { placements } = planJobPins(rows, "plan", [right, left]);
+    expect(Object.fromEntries(placements.map(({unit, at}) => [unit.id, at.x]))).toEqual({a: .82, b: .23});
+  }
+  expect(planJobPins([row, clone], "different", [left, right]).placements[0].unit.id).toBe("a");
+  const manual = { ...row, planset_id: "plan", page_number: 3, pin_x: .23, pin_y: .4 };
+  const resumed = planJobPins([manual, clone], "plan", [left, right]);
+  expect(resumed.placements.map(({unit, at}) => [unit.id, at.x])).toEqual([["b", .82]]);
+});
+
+it("keeps unmatched marks on a partially matched sheet without making new units", () => {
+  const marks = ["A", "B", "A"].map((mark, i) => ({ mark, sheet: 1, floor: 1, x: .1 * i, y: .5 }));
+  const unit = { id: "saved", code: "A-1", floor: 1, mark: "A", source: marks[2] };
+  const { placements } = placeUnitsOnMarks([unit], marks);
+  expect(mapGeometryPins(placements, marks).map(p => p.key)).toEqual(["anchor-0", "anchor-1", "saved"]);
+  expect(placements).toHaveLength(1);
+});

@@ -1,10 +1,11 @@
+import { numberedLabel } from "./openingLabel";
 import { parsePlanMarkAnnotation } from "./planMarks";
 
 type Opening = { mark: string; floor: string | null; sheet: number; x: number; y: number };
 export type ExpectedOpening = { mark: string; floor: string; count: number };
 
 export function parsePreviewOpeningMarks(text: string) {
-  const parsed = parsePlanMarkAnnotation(text);
+  const parsed = numberedLabel(text) ?? parsePlanMarkAnnotation(text);
   if (parsed) return parsed;
   // Explicit field suffixes on a single numbered mark (Building 3 uses 1-A).
   const mark = text.trim().match(/^#?(\d{1,4}-[A-Z])$/i);
@@ -54,4 +55,16 @@ export function overlappingOpeningIndexes(rows: readonly Opening[]) {
     }
   });
   return flagged;
+}
+
+// The supplier quantity may only be visible in the drawing image. Still
+// send the assigned count so a reviewer can compare it to the printed QTY.
+export function reviewCounts(links: readonly (string|undefined)[],
+  drafts: readonly {key:string;quantity:number|null}[], current?:string) {
+  const counts=new Map<string,number>();
+  for (const key of links) if (key) counts.set(key,(counts.get(key)??0)+1);
+  return Object.fromEntries(drafts.map(d=>[d.key,{
+    expected:d.quantity && d.quantity>0 ? d.quantity : null,
+    found:Math.max(0,(counts.get(d.key)??0)-Number(d.key===current)),
+  }]));
 }

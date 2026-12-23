@@ -9,7 +9,8 @@ import { CalendarDays, ChevronRight } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useLanguage } from "../../lib/i18n";
 import type { PlannedJob } from "../../lib/installerWorkflow/sharedPlan";
-import { addDaysISO } from "../../lib/schedule/dates";
+import type { TimeOffRequest } from "../../lib/timeOff/model";
+import { addDaysISO, enumerateDays } from "../../lib/schedule/dates";
 import { coversPlanSlot, planBoundary, type PlanBlock } from "../../lib/installerWorkflow/jobPlan";
 import { ActivityIcon, activityLabel } from "../installerPilot/workdayActivities";
 import type { ScheduleAssignment } from "../../lib/schedule/types";
@@ -18,11 +19,12 @@ function JobUnits({ project, children }: { project: string; children: (flagged: 
   return children(useFlaggedUnits(project));
 }
 
-export function AssignedPlan({ profileId, today, through: lastDay, plan, scheduled = [], previewSessions, previewUnitCompletion, liveWork }: {
+export function AssignedPlan({ profileId, today, through: lastDay, plan, leave = [], scheduled = [], previewSessions, previewUnitCompletion, liveWork }: {
   profileId: string;
   today: string;
   /** The last day listed. Two weeks unless the Schedule tab has reached further. */
   through?: string;
+  leave?: readonly TimeOffRequest[];
   plan: UseQueryResult<PlannedJob[]>;
   /**
    * This person's published schedule for the same two weeks. A job on the
@@ -42,7 +44,7 @@ export function AssignedPlan({ profileId, today, through: lastDay, plan, schedul
   const es = lang === "es";
   const title = es ? "Próximos trabajos" : "Upcoming work";
   const through = lastDay ?? addDaysISO(today, 13);
-  if (plan.isError && !plan.data) return (
+  const planError = plan.isError && !plan.data && (
     <section className="ws-card" aria-label={title}>
       <p role="status">{es ? "No se pudo cargar el plan." : "Couldn’t load assigned work."}</p>
       <button className="ws-btn" onClick={() => void plan.refetch()}>{es ? "Reintentar" : "Retry"}</button>
@@ -57,9 +59,27 @@ export function AssignedPlan({ profileId, today, through: lastDay, plan, schedul
     if (!days.has(day)) days.set(day, { jobs: new Map(), booked: new Map() });
     return days.get(day)!;
   };
+  const approved = leave.filter(r => r.profile_id === profileId && r.status === "approved" && r.end_date >= today && r.start_date <= through);
+  const away = new Set<string>();
+  for (const r of approved) {
+    for (const day of enumerateDays(r.start_date, r.end_date)) {
+      if (day < today || day > through) continue;
+      away.add(day);
+      dayOf(day);
+    }
+  }
+  // Split only the display. The shared job plan and the other installers stay intact.
+  const available = (block: PlanBlock) => approved.reduce<PlanBlock[]>((parts, r) =>
+    parts.flatMap(part => {
+      if (part.end < r.start_date || part.start > r.end_date) return [part];
+      const remaining: PlanBlock[] = [];
+      if (part.start < r.start_date) remaining.push({ ...part, end: addDaysISO(r.start_date, -1), endMinute: part.dailyEndMinute, endPeriod: undefined });
+      if (part.end > r.end_date) remaining.push({ ...part, start: addDaysISO(r.end_date, 1), startMinute: undefined, startPeriod: undefined });
+      return remaining;
+    }), [block]);
   const planned = new Set<string>();
   for (const job of plan.data ?? []) {
-    for (const block of job.blocks) {
+    for (const block of job.blocks.flatMap(available)) {
       if (block.start < today) continue;
       const period = dayOf(block.start);
       if (!period) continue;
@@ -80,6 +100,7 @@ export function AssignedPlan({ profileId, today, through: lastDay, plan, schedul
   }
 
   const agenda = [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, group]) => ({ day, ...group }));
+  if (!agenda.length && planError) return planError;
   if (!agenda.length) return <section className="ws-card" aria-label={title}>
     <h2 className="ws-h2">{title}</h2>
     <p className="ws-meta">{plan.isLoading ? (es ? "Cargando…" : "Loading…")
@@ -104,10 +125,13 @@ export function AssignedPlan({ profileId, today, through: lastDay, plan, schedul
   return (
     <section className="ws-card ws-upcoming-plan" aria-label={title}>
       <h2 className="ws-h2">{title}</h2>
+      {planError}
       {agenda.map(({ day, jobs, booked }) => (
         <section className="ws-plan-date" key={day}>
           <h3 className="ws-plan-date-label"><time dateTime={day}>{day === today ? (es ? "Hoy" : "Today") : dayName(day)}</time></h3>
-          <div className="ws-plan-jobs">{[...jobs.values()].map(job => (
+          <div className="ws-plan-jobs">
+            {away.has(day) && <strong className="ws-plan-away">{es ? "Día libre aprobado" : "Approved time off"}</strong>}
+            {[...jobs.values()].map(job => (
             <section className="ws-plan-job" key={job.projectId} aria-label={job.jobCode}>
               <h4>{job.jobName || job.jobCode}</h4>
               <JobUnits project={job.projectId}>{flagged => grouped(job.blocks).map(cards => {

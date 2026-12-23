@@ -11,10 +11,11 @@ export type ImportOpening = {
   floor: string | null;
   sheet?: number;
   manualDefinition?: ManualImportDefinition;
-  draft?: Pick<CadUnitDraft, "kind" | "label" | "sheet" | "widthMm" | "heightMm" | "configuration" | "material"> & Pick<Partial<CadUnitDraft>, "itemNumber">;
+  pinnedUnitId?: string;
+  draft?: Pick<CadUnitDraft, "kind" | "label" | "room" | "sheet" | "sourceName" | "sourceSheet" | "widthMm" | "heightMm" | "configuration" | "material" | "lean" | "cornerDeg" | "divisions" | "roughWidthIn" | "arc" | "conflictingSize" | "itemNumber">;
 };
 
-export type ImportUnit = { key: string; code: string; mark: string; floor: string | null; details: UnitDetails; reason: string };
+export type ImportUnit = { key: string; code: string; mark: string; floor: string | null; courtyard?: boolean; details: UnitDetails; conflictingSize?: CadUnitDraft["conflictingSize"]; arc?: CadUnitDraft["arc"]; roughWidthIn?: number; divisions?: CadUnitDraft["divisions"]; reason: string };
 /** A unit already on the job, as the import needs to see it. */
 export type ExistingUnit = {
   id: string; code: string;
@@ -67,10 +68,13 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
   const fills: ImportFill[] = [];
   const covered: string[] = [];
   const claimed = new Set<string>();
+  // Reserve exact plan connections before pairing any remaining clones by number.
+  const reserved = new Set(openings.map(o => o.pinnedUnitId).filter(Boolean));
+  const linked = new Map<string, ExistingUnit>();
   const sameMark = (value: string | null) => value?.trim().replace(/^#/, "").toLowerCase();
   const marks = new Set(openings.map(opening => sameMark(opening.mark)));
   const pairFor = (mark: string, itemNumber?: string) => {
-    const free = existing.filter(unit => !claimed.has(unit.id)).sort((left, right) => byNumber(left.code, right.code));
+    const free = existing.filter(unit => !claimed.has(unit.id) && !reserved.has(unit.id)).sort((left, right) => byNumber(left.code, right.code));
     // The mark recorded on the unit, the number itself ("2"), then the mark
     // with its running number ("21-3").
     const find = (wanted: string | undefined) => free.find(unit => sameMark(unit.mark) === wanted) ?? free.find(unit => sameMark(unit.code) === wanted)
@@ -81,7 +85,6 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
     // 55-1 beside it.
     const item = sameMark(itemNumber ?? null);
     const pair = find(sameMark(mark)) ?? (item && !marks.has(item) ? find(item) : undefined);
-    if (pair) claimed.add(pair.id);
     return pair;
   };
   const ordered = [...openings].sort((left, right) =>
@@ -89,7 +92,14 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
   const next = new Map<string, number>();
   for (const opening of ordered) {
     const mark = opening.mark.trim().replace(/^#/, "");
-    const pair = pairFor(mark, opening.manualDefinition ? undefined : opening.draft?.itemNumber);
+    const pair = opening.pinnedUnitId
+      ? existing.find(unit => unit.id === opening.pinnedUnitId && !claimed.has(unit.id))
+      : pairFor(mark, opening.manualDefinition ? undefined : opening.draft?.itemNumber);
+    if (opening.pinnedUnitId && !pair) continue;
+    if (pair) {
+      claimed.add(pair.id);
+      linked.set(opening.key, pair);
+    }
     const kind = opening.manualDefinition?.kind ?? opening.draft?.kind ?? pair?.details.kind ?? undefined;
     if (!opening.draft && !opening.manualDefinition) {
       // Already a unit on the job, and the drawings say nothing more about it.
@@ -144,29 +154,39 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
     const code = `${mark}-${number}`;
     taken.add(code.toLowerCase());
     next.set(mark.toLowerCase(), number + 1);
-    const { widthMm, heightMm, configuration, material, label, sheet } = opening.draft ?? {};
+    const { widthMm, heightMm, configuration, material, label, sheet, lean, cornerDeg } = opening.draft ?? {};
+    // save_unit_details accepts only numeric floors. Keep named levels for map matching.
     const floor = floorNumber(opening.floor);
+    const level = floor ? { floor } : opening.floor?.trim() ? { planFloor: opening.floor.trim() } : {};
     units.push({
       key: opening.key, code, mark, floor: opening.floor,
+      ...(!opening.manualDefinition && /^courtyard$/i.test(opening.draft?.room?.trim() ?? "") ? { courtyard:true } : {}),
+      ...(!opening.manualDefinition && !widthMm && !heightMm && opening.draft?.conflictingSize ? {conflictingSize:opening.draft.conflictingSize} : {}),
+      ...(!opening.manualDefinition && opening.draft?.arc && opening.draft.widthMm === opening.draft.arc.chordMm ? {arc:opening.draft.arc} : {}),
+      ...(!opening.manualDefinition && opening.draft?.roughWidthIn ? { roughWidthIn: opening.draft.roughWidthIn } : {}),
+      ...(!opening.manualDefinition && opening.draft?.divisions ? { divisions: opening.draft.divisions } : {}),
       details: opening.manualDefinition ? {
         ...opening.manualDefinition,
         placeholder: false, kind,
-        ...(floor ? { floor } : {}),
+        ...level,
         material: opening.manualDefinition.material?.trim() || undefined,
         configuration: opening.manualDefinition.configuration?.trim() || undefined,
       } : {
         placeholder: false, kind,
-        ...(floor ? { floor } : {}),
+        ...level,
+        ...(opening.draft?.roughWidthIn ? { roughWidthIn: opening.draft.roughWidthIn } : {}),
         ...(widthMm ? { width: widthMm / MM_PER_INCH } : {}),
         ...(heightMm ? { height: heightMm / MM_PER_INCH } : {}),
         ...(widthMm || heightMm ? { basis: "drawing" as const } : {}),
         ...(configuration ? { configuration } : {}),
         ...(material ? { material } : {}),
+        ...(lean ? { lean } : {}),
+        ...(cornerDeg ? { cornerDeg } : {}),
       },
-      reason: `Imported from drawings: plan mark ${mark}${opening.sheet ? `, plan sheet ${opening.sheet}` : ""}; ${opening.manualDefinition ? "unit defined by hand" : `CAD sheet ${sheet}: ${label}`}`.slice(0, 500),
+      reason: `Imported from drawings: plan mark ${mark}${opening.sheet ? `, plan sheet ${opening.sheet}` : ""}; ${opening.manualDefinition ? "unit defined by hand" : `${opening.draft?.sourceName ? opening.draft.sourceName + ", " : ""}CAD sheet ${opening.draft?.sourceSheet ?? sheet}: ${label}`}`.slice(0, 500),
     });
   }
   // Units the drawings did not reach: nothing happens to them.
   const untouched = existing.filter(unit => !claimed.has(unit.id)).map(unit => unit.code).sort(byNumber);
-  return { units, leftOut, fills, covered, untouched };
+  return { units, leftOut, fills, covered, untouched, linked };
 }

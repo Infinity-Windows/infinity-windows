@@ -5,8 +5,12 @@ import { parseJsonLoose } from "../_shared/anthropicJson.ts";
 import { releaseAiSpend, reserveAiSpend, settleAiSpend } from "../_shared/spendGuard.ts";
 import { reportCaughtError, withSentry } from "../_shared/sentry.ts";
 
-import { CAD_VISION_MODEL as model, requestCadVision } from "../_shared/cadVision.ts";
-import { CAD_DEFINITION_INSTRUCTIONS, CAD_REVIEW_INSTRUCTIONS, cadDefinitionContext, cadReviewContext, cleanCadDefinition } from "../_shared/cadReviewPrompt.mts";
+import { planAnswer, planModel, planRequest } from "../_shared/planReview.mts";
+import { CAD_VISION_MODEL, requestCadVision, requestVision } from "../_shared/cadVision.ts";
+import {
+  CROSS_INSTRUCTIONS, cleanCross, crossRequest, PLACEMENT_INSTRUCTIONS, cleanPlacement, CAD_DEFINITION_INSTRUCTIONS, CAD_REVIEW_INSTRUCTIONS, ELEVATION_INSTRUCTIONS, cadDefinitionContext, cadReviewContext,
+  PLAN_INSTRUCTIONS, cleanPlan, cleanSheet, SHEET_INSTRUCTIONS, cleanCadDefinition, cleanElevation, elevationContext,
+} from "../_shared/cadReviewPrompt.mts";
 
 type Candidate = { key: string; label: string };
 const leadRoles = new Set(["foreman", "supervisor", "owner", "lead", "admin", "big_boss"]);
@@ -25,17 +29,24 @@ Deno.serve(withSentry("review-cad-opening", async req => {
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   if (auth.status !== "ok" || auth.user.id === "service_role" || !anon) return reply({ error: "Sign in as a foreman." }, 401);
   const body = await req.json().catch(() => null);
+  const footprint = body?.task === "footprint";
+  const images = footprint && Array.isArray(body.images) ? body.images : [];
+  if (footprint && (images.length < 1 || images.length > 4 || !images.every((image:unknown) =>
+    crop(image)?.startsWith("data:image/jpeg;")))) return reply({ error:"Invalid plan packet." },400);
+  const model = footprint ? planModel : CAD_VISION_MODEL;
   const plan = crop(body?.planCrop);
   const candidates: Candidate[] = (Array.isArray(body?.candidates) ? body.candidates : []).slice(0, 80).filter((item: Candidate) =>
     item && typeof item.key === "string" && item.key.length <= 100 && typeof item.label === "string" && item.label.length <= 80)
     .map(({key,label}: Candidate) => ({key,label}));
-  // Two questions share this function's sign-in, job and budget checks:
-  // matching a plan opening to a drawing, and reading one drawing's own
-  // definition (task "definition").
-  const drawing = body?.task === "definition" ? crop(body.drawing) : null;
-  if ((body?.task === "definition" ? !drawing : !plan || !candidates.length || typeof body.mark !== "string" || !/^[A-Z0-9-]{1,16}$/i.test(body.mark)) ||
+  const cross = body?.task === "crossDrawing" ? crossRequest(body) : null;
+  // All drawing tasks share the sign-in, job and budget checks below.
+  const isDrawing = body?.task === "definition" || body?.task === "sheet" || body?.task === "planSheet";
+  const drawing = isDrawing ? crop(body.drawing) : null;
+  const elevation = body?.task === "elevation" ? crop(body.image) : null;
+  if (!footprint && (body?.task === "crossDrawing" ? !cross : body?.task === "elevation" ? !elevation || !elevationContext(body).marks.length : isDrawing ? !drawing : !plan || (body?.task !== "placement" && !candidates.length) || typeof body.mark !== "string" || !/^[A-Z0-9-]{1,16}$/i.test(body.mark)) ||
       typeof body?.projectId !== "string" || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(body.projectId)) {
-    return reply({ error: drawing === null && body?.task === "definition" ? "A drawing crop and job are required." : "A plan crop, opening mark, job, and CAD choices are required." }, 400);
+    return reply({ error: body?.task === "elevation" ? "An elevation image, its unit marks and job are required."
+      : drawing === null && isDrawing ? "A drawing crop and job are required." : "A plan crop, opening mark, job, and CAD choices are required." }, 400);
   }
   const caller = createClient(SUPABASE_URL, anon, { global: { headers: { Authorization: req.headers.get("Authorization")! } } });
   const [profile, project] = await Promise.all([
@@ -51,7 +62,7 @@ Deno.serve(withSentry("review-cad-opening", async req => {
   const meter = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   const gate = await reserveAiSpend(meter, {
     functionName: "review-cad-opening", userId: auth.user.id,
-    spendOverride: { kind: "content", provider: "openai", model, estimateMicros: 25000 },
+    spendOverride: { kind: "content", provider: "openai", model, estimateMicros: footprint ? 650000 : 25000 },
   });
   if (!gate.allowed || !gate.reservationId) return reply({ error: "AI review budget is unavailable." }, 429);
   const evidence: { key: string; image: NonNullable<ReturnType<typeof crop>> }[] = [];
@@ -61,6 +72,43 @@ Deno.serve(withSentry("review-cad-opening", async req => {
   }
   let usage: Parameters<typeof settleAiSpend>[2] = null;
   try {
+    if (footprint) {
+      const reading = await requestVision(planRequest(images));
+      usage = reading.usage;
+      if (!reading.text) return reply({error:"Plan review unavailable."},502);
+      return reply({floors:planAnswer(parseJsonLoose(reading.text),images.length)});
+    }
+    if (cross) {
+      const reading = await requestCadVision(CROSS_INSTRUCTIONS, cross.context, cross.images);
+      usage = reading.usage;
+      if (!reading.text) throw new Error("Drawing comparison failed");
+      return reply({ ...cleanCross(parseJsonLoose(reading.text) as Record<string, unknown> | null,cross),provider:"openai" });
+    }
+    if (body.task === "placement" && plan) {
+      const reading = await requestCadVision(PLACEMENT_INSTRUCTIONS, { mark: body.mark }, [plan]);
+      usage = reading.usage;
+      if (!reading.text) throw new Error(`OpenAI review failed: ${reading.failure}`);
+      return reply({ ...cleanPlacement(parseJsonLoose(reading.text) as Record<string, unknown> | null), provider: "openai" });
+    }
+    if (elevation) {
+      const asked = elevationContext(body);
+      const reading = await requestCadVision(ELEVATION_INSTRUCTIONS, asked, [elevation]);
+      usage = reading.usage;
+      if (!reading.text) throw new Error(`OpenAI review failed: ${reading.failure}`);
+      return reply({ ...cleanElevation(parseJsonLoose(reading.text) as Record<string, unknown> | null, asked), provider: "openai" });
+    }
+    if (drawing && body.task === "planSheet") {
+      const reading = await requestCadVision(PLAN_INSTRUCTIONS, {}, [drawing]);
+      usage = reading.usage;
+      if (!reading.text) throw new Error("Plan review failed");
+      return reply({ ...cleanPlan(parseJsonLoose(reading.text) as Record<string, unknown> | null), provider: "openai" });
+    }
+    if (drawing && body.task === "sheet") {
+      const reading = await requestCadVision(SHEET_INSTRUCTIONS, {}, [drawing]);
+      usage = reading.usage;
+      if (!reading.text) throw new Error("Sheet review failed");
+      return reply({ ...cleanSheet(parseJsonLoose(reading.text) as Record<string, unknown> | null), provider: "openai" });
+    }
     if (drawing) {
       const reading = await requestCadVision(CAD_DEFINITION_INSTRUCTIONS, cadDefinitionContext(body), [drawing]);
       usage = reading.usage;

@@ -79,6 +79,9 @@ export const INCLUDED_UPDATE_IDS = [
   '2026-12-01-unit-sizes-from-own-plans',
   // Release 1 clean-up and access changes (20261204010000): office, foremen and above, then everyone.
   '2026-12-04-workday-for-everyone', '2026-12-04-foreman-crew-time', '2026-12-04-installer-access',
+  // Time off and importing units from drawings (20261221000000).
+  '2026-12-21-request-time-off', '2026-12-21-review-time-off', '2026-12-21-import-units-from-drawings',
+  '2026-12-22-unit-card-map-materials', '2026-12-22-job-material-totals',
 ] as const;
 export interface AppUpdate {
   id: string; published_on: string; audience: number[]; kind: 'fix' | 'improvement';

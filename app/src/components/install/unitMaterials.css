@@ -1,0 +1,8 @@
+.unit-materials ul { list-style:none; margin:0; padding:0; }
+.unit-materials li { display:grid; grid-template-columns:minmax(0,1fr) minmax(118px,auto); gap:12px; align-items:start; padding:10px 0; border-bottom:1px solid var(--border); }
+.unit-materials small { display:block; color:var(--muted); font-size:13px; }
+.unit-materials small[data-set="true"] { color:var(--stage-stored); }
+.unit-materials-entry { display:flex; align-items:center; gap:8px; font-size:14px; }
+.unit-details .unit-materials-entry input { width:78px; min-width:78px; appearance:textfield; }
+.unit-materials-entry input::-webkit-inner-spin-button { appearance:none; margin:0; }
+.ws-agenda-unit-panel .unit-materials small button { min-height:44px; margin-left:8px; padding:0; border:0; background:none; color:var(--accent); font-size:13px; text-decoration:underline; }

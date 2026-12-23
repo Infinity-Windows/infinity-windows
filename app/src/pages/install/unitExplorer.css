@@ -1,0 +1,16 @@
+.unit-explorer { color: #152f45; background: #fff; padding: 12px; border-radius: 16px; font: 15px/1.45 system-ui; overflow-wrap: anywhere }
+.unit-explorer :is(.ue-tools,.ue-title) { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:10px }
+.unit-explorer :is(button,select) { background:#eff4f8; border:0; color:#1a405d; padding:0 12px; font:600 14px system-ui; border-radius:9px; min-height:44px; cursor:pointer; max-width:100% }
+.unit-explorer button[aria-pressed=true], .ue-title button:first-of-type { background:#173d59; color:white }
+.unit-explorer select,.ue-title button:first-of-type { margin-left:auto }
+.unit-explorer p { margin:5px 0 }
+.unit-explorer small { color:#53687a; display:block; margin-top:8px }
+.ue-detail { padding:10px 2px; border-bottom:1px solid #dee6ed; display:flow-root }
+.ue-title strong { font-size:20px }
+.ue-title span { text-transform:capitalize; font-weight:600 }
+.ue-detail img { float:right; max-width:28% }
+.ue-flag { font-weight:650; color:#93421c }
+@media(max-width:520px){.unit-explorer :is(button,select){padding:0 8px;font-size:13px}.unit-explorer select{flex:1;min-width:92px;width:92px}}
+
+
+.ue-estimates summary { padding: 8px 0 12px; font-weight:600; color:#874418; cursor:pointer }

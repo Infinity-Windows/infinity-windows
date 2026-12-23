@@ -28,7 +28,7 @@ export function FloorIndex({ floors, children }: { floors: string[]; children: (
             list.scrollTop += group.getBoundingClientRect().top - list.getBoundingClientRect().top;
             updateCurrentFloor(list);
           }
-        }}>{floor.replace("Level ", "L").replace(/Unspecified floor|Floor unspecified/, "No floor")}</button>)}
+        }}>{floor.replace("Level ", "L").replace(/Unspecified floor|Floor unspecified/, "--")}</button>)}
     </nav>
     <div ref={listRef} className="jp-floor-list" onScroll={event => updateCurrentFloor(event.currentTarget)}>
       {children(currentFloor)}

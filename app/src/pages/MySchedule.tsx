@@ -27,6 +27,7 @@ function todayLocalISO(): string {
 }
 
 export function MySchedule() {
+  const [requestSlot, setRequestSlot] = useState<HTMLDivElement | null>(null);
   const t = useT();
   const today = todayLocalISO();
   const [weeks, setWeeks] = useState(6);
@@ -85,16 +86,13 @@ export function MySchedule() {
 
   return (
     <div className="page sched-mine">
-      <header className="page-header">
-        <div>
-          <h1>{t("mySchedule.title")}</h1>
-          <p className="muted" style={{ margin: 0 }}>
-            {t("mySchedule.subtitle")}
-          </p>
-        </div>
+      <header className="personal-schedule-heading">
         <BackChip fallback="/" label={t("mySchedule.home")} />
+        <h1>{t("mySchedule.title")}</h1>
+        <div className="schedule-request" ref={setRequestSlot} />
+        <p className="muted">{t("mySchedule.subtitle")}</p>
       </header>
-      <TimeOffPanel />
+      <TimeOffPanel requestSlot={requestSlot} />
 
       {connectedTrips.error && <QueryError error={connectedTrips.error} onRetry={() => void connectedTrips.refetch()} label={t("workflow.tripLinksError")} />}
       {schedule.isError && (
