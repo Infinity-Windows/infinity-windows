@@ -1,12 +1,12 @@
 -- Run after 20261222000000_unit_card_notes.sql in the rollback harness.
 do $$
 declare
-  note_ids text[] := array['2026-12-22-unit-card-map-materials', '2026-12-22-job-material-totals'];
+  note_ids text[] := array['2026-12-22-unit-card-map-materials'];
   person uuid; original text; role_name text; seen integer; expected integer;
 begin
   perform pg_temp.dry_run_as_system();
-  perform pg_temp.dry_run_check('two concise bilingual notes',
-    (select count(*) = 2 and bool_and(greatest(length(title_en), length(title_es)) <= 40
+  perform pg_temp.dry_run_check('one concise bilingual note',
+    (select count(*) = 1 and bool_and(greatest(length(title_en), length(title_es)) <= 40
         and greatest(length(body_en), length(body_es)) <= 120)
       from public.app_release_notes where id = any(note_ids)));
   person := pg_temp.dry_run_pick('foreman');
@@ -15,7 +15,7 @@ begin
     perform pg_temp.dry_run_as_system();
     update public.profiles set role = role_name where id = person and is_test;
     perform pg_temp.dry_run_act_as(person);
-    expected := case role_name when 'installer' then 1 else 2 end;
+    expected := 1;
     select count(*) into seen from public.app_release_notes where id = any(note_ids);
     perform pg_temp.dry_run_check(role_name || ' sees the expected notes', seen = expected, seen::text);
   end loop;
