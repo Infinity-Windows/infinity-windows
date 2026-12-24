@@ -28,6 +28,8 @@ import type { CadUnitDraft } from "../../lib/install/cadUnitPreview";
 import { readOpeningSpans, sharesOpeningSpan } from "../../lib/install/planOpeningLinework";
 import { ManualImportUnitFields, NO_CAD } from "./ManualImportUnitFields";
 import { PlanMatchEvidence } from "./PlanMatchEvidence";
+import { missedDoors, readDoorTags, type DoorTag } from "../../lib/install/doorTags";
+import { labelClashes, labelOf } from "../../lib/install/markHint";
 import { markedPlanElevation } from "../../lib/install/markedPlanFloor";
 import { splitCalloutsByFloorPlan } from "../../lib/install/planDetails";
 import { extractDrawingPages, extractPlanMarkCallouts, loadPdfTask } from "../../lib/install/pdf";
@@ -36,7 +38,7 @@ import { cadDraftName } from "../../lib/install/cadUnitPreview";
 type Review = { mark: string; floor: string | null; drawing: string; manualDefinition?: ManualImportDefinition };
 type ManualOpening = Review & { key: string; source?: { sheet: number; x: number; y: number } };
 type SavedPlan = { reviewed: Record<string, Review>; excluded: string[]; manual: ManualOpening[]; notOnJob: string[];
-  aiAnswers: Record<string, AiMatch>; cadWins: string[]; added: Record<string, string>; filled: Record<string, string> };
+  aiAnswers: Record<string, AiMatch>; labelAnswers: Record<string, "same" | "different" | "wrong">; cadWins: string[]; added: Record<string, string>; filled: Record<string, string> };
 type Opening = { fromAi?:boolean; key: string; x: number; y: number; mark: string; sheet: number; floor: string | null; labels: PlanDrawingLabel[] };
 type Result = { unresolved:number[]; views:string[]; elevationMarks: string[]; openings: Opening[]; repeats: number; source: string; pdf: PDFDocumentProxy; floorSheets: { floor: string; page: number }[]; nativeLabels: Record<number, PlanDrawingLabel[]>; building3: boolean };
 
@@ -90,6 +92,9 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
   // needs attention").
   const [picked, setFilter] = useState<"all" | "attention">();
   const [notOnJob, setNotOnJob] = useState<string[]>([]);
+  // Door numbers the architect printed, read after the marks are on screen.
+  const [tags, setTags] = useState<DoorTag[]>([]);
+  const [labelAnswers, setLabelAnswers] = useState<Record<string, "same" | "different" | "wrong">>({});
   const [excluded, setExcluded] = useState<string[]>([]);
   const [manual, setManual] = useState<ManualOpening[]>([]);
   const [adding, setAdding] = useState<ManualOpening & { inlineFor?: string; validDimensions?: boolean }>();
@@ -142,6 +147,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     setReviewing(undefined);
     setFilter(undefined);
     setNotOnJob([]);
+    setLabelAnswers({});
   };
 
   useEffect(() => {
@@ -205,6 +211,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
           setExcluded(saved.excluded ?? []);
           setManual(saved.manual ?? []);
           setNotOnJob(saved.notOnJob ?? []);
+          setLabelAnswers(saved.labelAnswers ?? {});
           setAiAnswers(saved.aiAnswers ?? {});
           setCadWins(saved.cadWins ?? []);
           setAdded(saved.added ?? {});
@@ -242,15 +249,30 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     };
   }, [file, projectId]);
 
+  useEffect(() => {
+    if (!result) return;
+    let gone = false;
+    void (async () => {
+      const read: DoorTag[] = [];
+      for (const sheet of new Set(result.openings.map(opening => opening.sheet))) {
+        if (gone) return;
+        const page = await result.pdf.getPage(sheet);
+        read.push(...await readDoorTags(page, result.openings.filter(opening => opening.sheet === sheet)));
+      }
+      if (!gone) setTags(read);
+    })().catch(() => undefined);
+    return () => { gone = true; setTags([]); };
+  }, [result]);
+
   // Kept as it changes. `result` arrives together with whatever was restored,
   // so a saved plan is never overwritten by an empty one. An AI answer that
   // failed is left out, so it is asked again next time.
   useEffect(() => {
     if (!result || !file) return;
-    const plan: SavedPlan & { file: { name: string; size: number } } = { file: fileStamp(file), reviewed, excluded, manual, notOnJob, cadWins, added, filled,
+    const plan: SavedPlan & { file: { name: string; size: number } } = { file: fileStamp(file), reviewed, excluded, manual, notOnJob, labelAnswers, cadWins, added, filled,
       aiAnswers: Object.fromEntries(Object.entries(aiAnswers).filter(([, answer]) => !answer.failed)) };
     saveImportDraft(projectId, { plan });
-  }, [projectId, result, file, reviewed, excluded, manual, notOnJob, aiAnswers, cadWins, added, filled]);
+  }, [projectId, result, file, reviewed, excluded, manual, notOnJob, labelAnswers, aiAnswers, cadWins, added, filled]);
 
   const openings = (result?.openings ?? []).filter(opening => !excluded.includes(opening.key));
   const drafts = supplierMarks(rawDrafts, (result?.openings ?? []).map(o=>o.mark));
@@ -284,8 +306,8 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     [...preview.map(row => ({ ...row.opening, mark: row.mark, floor: row.floor })),
       ...manual.map(row => ({ ...row, sheet: 0, x: 0, y: 0 }))], reference,
   );
-  const missingCandidates = (mark: string, floor: string): Opening[] =>
-    result?.floorSheets.filter(sheet => sheet.floor === floor).flatMap(({ page }) =>
+  const missingCandidates = ({ mark, floor, at }: { mark: string; floor: string; at?: { sheet: number; x: number; y: number } }): Opening[] =>
+    at ? [{ key: `candidate:${at.sheet}:${mark}:tag`, mark, floor, sheet: at.sheet, x: at.x, y: at.y, labels: [] }] : result?.floorSheets.filter(sheet => sheet.floor === floor).flatMap(({ page }) =>
       (result.nativeLabels[page] ?? []).filter(label => label.text.trim().toUpperCase() === mark.toUpperCase())
         .map((label, index) => ({
           key: `candidate:${page}:${mark}:${index}`, mark, floor, sheet: page, x: label.x, y: label.y, labels: [],
@@ -294,7 +316,24 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
   // An opening the count expects and the plan read did not find needs a person
   // as much as one it found and could not match, so it is counted with them
   // until it is kept, added, or marked as not on this job.
-  const missing = discrepancies.filter(row => row.found < row.count && !notOnJob.includes(openingCountKey(row.mark, row.floor)));
+  const plain = (mark: string) => mark.trim().replace(/^#/, "").toUpperCase();
+  // A plan may number its doors and the crew its openings from 1 as well, so a
+  // tag that repeats a mark is called "Door 4" and never taken for unit 4.
+  const marked = new Set(openings.map(opening => plain(opening.mark)));
+  const onJob = (mark: string) => !marked.has(plain(mark)) &&
+    existingUnits.some(unit => [unit.mark ?? "", unit.code, unit.code.replace(/-\d+$/, "")].some(name => plain(name) === plain(mark)));
+  const spots = missedDoors(tags, [
+    ...preview.map(row => ({ ...row.opening, kind: row.drawing?.kind, widthMm: row.drawing?.widthMm, heightMm: row.drawing?.heightMm })),
+    ...manual.flatMap(row => row.source ? [row.source] : []),
+  ]).map(tag => ({ ...tag, mark: marked.has(tag.mark) ? `Door ${tag.mark}` : tag.mark,
+    floor: result?.floorSheets.find(sheet => sheet.page === tag.sheet)?.floor ?? "Floor unclear" }));
+  type Missing = ExpectedOpening & { found: number; id: string; at?: { sheet: number; x: number; y: number } };
+  const expected: Missing[] = discrepancies.filter(row => row.found < row.count).map(row => ({ ...row, id: openingCountKey(row.mark, row.floor),
+    at: row.count - row.found === 1 ? spots.find(tag => openingCountKey(tag.mark, tag.floor) === openingCountKey(row.mark, row.floor)) : undefined }));
+  const missing: Missing[] = [...expected, ...spots.filter(tag => !expected.some(row => row.id === openingCountKey(tag.mark, tag.floor)) &&
+    !manual.some(row => row.floor === tag.floor && plain(row.mark) === plain(tag.mark)))
+    .map(tag => ({ mark: tag.mark, floor: tag.floor, count: 1, found: 0, id: `door:${tag.sheet}:${tag.x.toFixed(4)}:${tag.y.toFixed(4)}`, at: tag }))]
+    .filter(row => !notOnJob.includes(row.id) && !onJob(row.mark));
   const shortage = missing.reduce((total, row) => total + row.count - row.found, 0);
   // Every job: what each shop drawing says its quantity is, against the
   // openings matched to it. This replaced a check that only knew Building 3's
@@ -333,9 +372,9 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     const floor = row.floor ?? "Floor unclear";
     floorTotals.set(floor, (floorTotals.get(floor) ?? 0) + 1);
   }
-  const startManual = (mark = "", floor: string | null = null, inlineFor?: string) => {
+  const startManual = (mark = "", floor: string | null = null, inlineFor?: string, source?: ManualOpening["source"]) => {
     setReviewing(undefined);
-    setAdding({ key: crypto.randomUUID(), mark, floor, drawing: "", inlineFor });
+    setAdding({ key: crypto.randomUUID(), mark, floor, drawing: "", inlineFor, source });
   };
   const visible = preview.filter(row => filter === "all" || attention(row));
   const visibleManual = manualRows.filter(row => filter === "all" || manualNeedsAttention(row));
@@ -433,12 +472,27 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
     const id = previousId(key) ?? saved[key]?.id;
     if (id) reserved.add(id);
   }
-  const toFinish = planImportUnits(
-    ready.map(row => ({ ...row, pinnedUnitId: previousId(row.key) ?? saved[row.key]?.id })),
+  const plannedWith = (rows: typeof ready) => planImportUnits(
+    rows.map(row => ({ ...row, pinnedUnitId: previousId(row.key) ?? saved[row.key]?.id })),
     [...existingCodes, ...Object.values(added)],
     existingUnits.filter(unit => !reserved.has(unit.id)),
     new Set(cadWins),
   );
+  // Every unit the job would have after Finish, under the label it is written with.
+  const whole = plannedWith(ready);
+  const drawingOf = (key: string) => ready.find(row => row.key === key)?.draft?.key;
+  const linkedDrawing = new Map([...whole.linked].map(([key, unit]) => [unit.id, drawingOf(key)]));
+  const newMarks = new Set(whole.units.map(unit => plain(unit.mark)));
+  const clashes = labelClashes([
+    ...existingUnits.map(unit => ({ code: unit.code, mark: labelOf(unit.code, unit.mark), floor: unit.details.floor ?? unit.details.planFloor ?? null, drawing: linkedDrawing.get(unit.id) })),
+    ...whole.units.map(unit => ({ code: unit.code, mark: unit.mark, floor: unit.floor, drawing: drawingOf(unit.key) })),
+  ], new Map(drafts.flatMap(draft => draft.quantity ? [[draft.key, draft.quantity] as const] : [])));
+  // "Same window" holds back the one not on the job yet. A unit already on the job is never touched here.
+  const held = new Set(clashes.filter(clash => labelAnswers[clash.id] === "same").flatMap(clash => {
+    const fresh = clash.id.split("|").filter(mark => newMarks.has(mark) && !existingUnits.some(unit => plain(labelOf(unit.code, unit.mark)) === mark));
+    return fresh.length === 1 ? fresh : [];
+  }));
+  const toFinish = held.size ? plannedWith(ready.filter(row => !held.has(plain(row.mark)) || previousId(row.key))) : whole;
   const changes = toFinish.fills.filter(fill => fill.filled.length > 0);
   const writes = toFinish.units.length + changes.length;
   const unitWord = writes === 1 ? "unit" : "units";
@@ -776,13 +830,13 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
                 {adding?.inlineFor === row.key && manualForm}
               </div>)}
               {missingRows.map(row => {
-                const key = openingCountKey(row.mark, row.floor);
-                const candidates = missingCandidates(row.mark, row.floor);
+                const key = row.id;
+                const candidates = missingCandidates(row);
                 const showing = candidates.some(candidate => candidate.key === reviewing?.key);
                 return <div key={key} className="cad-plan-review-item" data-open={showing}>
                   <article className="cad-plan-mark cad-plan-exception" aria-label={`Missing opening ${row.mark}`}>
                     <span className="cad-plan-exception-label"><strong>{row.mark}</strong>
-                      <span className="ub-count" data-tone="warn">{row.count - row.found} not found</span>
+                      <span className="ub-count" data-tone="warn">{key.startsWith("door:") ? "door with no unit" : `${row.count - row.found} not found`}</span>
                     </span>
                     <div className="cad-plan-exception-actions">
                       {candidates.length > 0 && <select aria-label={`Plan crops for ${row.mark}`}
@@ -795,13 +849,13 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
                           Crop {index + 1} · Sheet {candidate.sheet}
                         </option>)}
                       </select>}
-                      <button type="button" aria-label={`Add ${row.mark}`} onClick={() => startManual(row.mark, row.floor, key)}>Add</button>
+                      <button type="button" aria-label={`Add ${row.mark}`} onClick={() => startManual(row.mark, row.floor, key, row.at && { sheet: row.at.sheet, x: row.at.x, y: row.at.y })}>Add</button>
                       <button type="button" data-variant="ghost" aria-label={`Mark ${row.mark} not on this job`}
-                        title="Not on this job" onClick={() => {
+                        style={{ width: "auto", padding: "0 8px" }} onClick={() => {
                           if (showing) setReviewing(undefined);
                           if (adding?.inlineFor === key) setAdding(undefined);
                           setNotOnJob(old => [...old, key]);
-                        }}><X size={16} aria-hidden="true"/></button>
+                        }}>Not on this job</button>
                     </div>
                   </article>
                   {showing && evidence}
@@ -871,7 +925,7 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
             A later import is safe too, since units already on the job are
             recognised instead of added twice. */}
         {needsAttention > 0 && <p className="ub-alert" data-tone="warn"><span>{needsAttention > missing.length && `${needsAttention - missing.length} openings still need a look. `}
-          {missing.length > 0 && `Not found on the plan: ${missing.map(row => row.mark).join(", ")}. `}
+          {missing.length > 0 && `Not in the import: ${missing.map(row => row.mark).join(", ")}. `}
           You can save the rest now and come back to these.</span>
           <button type="button" onClick={() => { setFilter(openingAttention ? "attention" : "all"); onStep("match"); }}>Review them</button></p>}
         <ul className="cad-review-floor-totals">
@@ -879,6 +933,23 @@ export function MarkedPlanPreview({ drafts: rawDrafts, cadSource, cadPdf, projec
         </ul>
         {possibleDuplicates > 0 && <p className="ub-alert" data-tone="warn">{possibleDuplicates} openings may be the same mark read twice. Check them in Match.</p>}
         {disagreeing.length > 0 && <p className="ub-alert" data-tone="warn">The drawings disagree for {disagreeing.join(", ")}. See Map preview below. If you save now, the note stays with each new unit.</p>}
+        {clashes.map(({ id, codes: [left, right], why }) => {
+          const answer = labelAnswers[id], names = [left, right].map(list => list.length > 3 ? `${list.slice(0, 3).join(", ")} and ${list.length - 3} more` : list.join(", "));
+          const settled = existingUnits.filter(unit => [...left, ...right].includes(unit.code));
+          const row = preview.find(item => id.split("|").includes(plain(item.mark)));
+          return <div key={id} className="ub-alert" data-tone="warn" role="group" aria-label={`Check labels ${names.join(" and ")}`}>
+            <span style={{ flexBasis: "30ch" }}><strong>{names[0]}</strong> and <strong>{names[1]}</strong> {why === "drawing" ? "share a drawing that is for fewer units." : "may be the same window, or one may be mislabeled."}
+              {answer === "same" && (held.size && id.split("|").some(mark => held.has(mark)) ? " The new one will not be added." : " Nothing is removed here. Open the extra one to take it off the job.")}
+              {answer === "wrong" && " Nothing is renamed here. Correct the label before saving."}</span>
+            <span className="ub-actions">
+              {([["same", "Same window"], ["different", "Different windows"], ["wrong", "Wrong label"]] as const).map(([value, words]) =>
+                <button key={value} type="button" aria-pressed={answer === value} disabled={!!finishing}
+                  onClick={() => setLabelAnswers(({ [id]: before, ...rest }) => before === value ? rest : { ...rest, [id]: value })}>{words}</button>)}
+              {answer === "wrong" && row && <button type="button" onClick={() => { onStep("match"); openEvidence(row.opening); }}>Open {row.mark} in Match</button>}
+              {(answer === "same" || answer === "wrong") && settled.slice(0, 4).map(unit => <a key={unit.id} href={`/projects/${projectId}/opening/${unit.id}`} target="_blank" rel="noreferrer">{unit.code}</a>)}
+            </span>
+          </div>;
+        })}
         {toFinish.leftOut.length > 0 && <details className="ub-disclosure" open>
           <summary>{toFinish.leftOut.length === 1 ? "1 opening will be left out" : `${toFinish.leftOut.length} openings will be left out`}</summary>
                     <div className="ub-actions">

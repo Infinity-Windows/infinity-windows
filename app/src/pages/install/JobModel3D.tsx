@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SquareDashed } from "lucide-react";
 import { UnitTile } from "../../components/install/UnitTile";
 import { mergeFitviewWrite } from "../../lib/fitview/adapter";
-import { downloadPlanset, listPlansets, plansetIsViewable, savePlanOutline, updateOpening, uploadPlanset } from "../../lib/install/api";
+import { downloadPlanset, listOpenings, listPlanOutlines, listPlansets, plansetIsViewable, savePlanOutline, updateOpening, uploadPlanset } from "../../lib/install/api";
 import { formatInchesMm, MM_PER_INCH } from "../../lib/install/dimensionEntry";
 import { type FaceDir } from "../../lib/install/elevationRead";
 import { formatApiError } from "../../lib/install/errors";
@@ -17,10 +17,11 @@ import type { PlanOutline, ProjectOpening } from "../../lib/install/types";
 import { unitDefinitionDiagram } from "../../lib/install/unitDefinitionDiagram";
 import { unitKindLabel } from "../../lib/install/unitDetails";
 import { pinImportedUnit } from "../../lib/install/unitImportMap";
+import { turnInsideUnits } from "../../lib/install/insideWalls";
 import { drawSharpCrop } from "./drawingCrop";
 import "../../components/install/unitTile.css";
 
-import { floorsOf, read, onSheet, type Placed, type Skins } from "./UnitModel";
+import { floorsOf, read, onSheet, type Skins } from "./UnitModel";
 import { UnitExplorer } from "./UnitExplorer";
 import { MapProgress } from "../../components/install/MapProgress";
 import { PlanSheets } from "../../components/install/PlanSheets";
@@ -104,8 +105,17 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
   const run = (work: Parameters<typeof runMapSteps>[2]) => { setSure(false); return runMapSteps(client, projectId, work); };
   const steps = mapSteps(projectId);
 
-  const place: Placed = (floor, at, inside) => {
-    const unit = placing;
+  /** Turn an inside unit to the wall drawn there. The placement stands without it. */
+  const turnFromPlan = async (outline: PlanOutline) => {
+    const planset = (docs.data ?? []).find(row => row.id === outline.planset_id);
+    if (!planset) return;
+    const task = loadPdfTask(await downloadPlanset(planset));
+    try {
+      const [pdf, units, traced] = await Promise.all([task.promise, listOpenings(projectId), listPlanOutlines(projectId, planset.id)]);
+      await turnInsideUnits(projectId, planset.id, pdf, units, traced.filter(row => row.id === outline.id));
+    } finally { void task.destroy(); }
+  };
+  const place = (floor: number, at: { x: number; y: number }, inside: boolean, unit = placing) => {
     if (!unit) return;
     setPlacingId(undefined);
     void run([[`Placing ${unit.opening_code}…`, async () => {
@@ -120,12 +130,13 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
           points: outline.points, pageAspect: outline.page_aspect, features: mergeFitviewWrite(outline.features, { inside: after }),
         });
       }
+      if (inside) await turnFromPlan(target).catch(() => undefined);
       setPickedId(unit.id);
     }]]);
   };
   const floorSheets = floors.map(({ outline }) => ({ plansetId: outline.planset_id, page: outline.page_number }));
   /** The same placement from the drawing: on the wall it was tapped by, or standing inside when it was well away from one. */
-  const placeOnSheet = ({ plansetId, page, x, y }: { plansetId: string; page: number; x: number; y: number }) => {
+  const placeOnSheet = ({ plansetId, page, x, y }: { plansetId: string; page: number; x: number; y: number }, unit?: ProjectOpening) => {
     const floor = floorSheets.findIndex(row => row.plansetId === plansetId && row.page === page);
     if (floor < 0) return;
     const { points, page_aspect } = floors[floor].outline;
@@ -135,7 +146,7 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
       const b = points[(i + 1) % points.length];
       return (a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x ? !odd : odd;
     }, false);
-    place(floor, { x, y }, within && !!hit && hit.dist > .03);
+    place(floor, { x, y }, within && !!hit && hit.dist > .03, unit);
   };
   const viewable = (docs.data ?? []).filter(plansetIsViewable).sort((a, b) => Number(b.kind === "building") - Number(a.kind === "building"));
   const add = async (file: File | undefined) => {
@@ -155,11 +166,17 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
   const built = reports.built, refined = reports.refined;
   const listed = (lead: string, rows: readonly { code: string }[]) => rows.length
     ? `${lead} ${rows.slice(0, 12).map(row => row.code).join(", ")}${rows.length > 12 ? ` and ${rows.length - 12} more` : ""}. Place them by hand.` : "";
+  // The build's list is from when it ran. A unit placed by hand since is settled.
+  const waiting = typeof built === "object" ? built.unplaced.filter(row => unplaced.some(opening => opening.opening_code === row.code)) : [];
+  const pair = typeof built === "object" ? built.leftover : undefined;
+  const pairUnit = pair && unplaced.find(opening => opening.opening_code === pair.code);
+  const spare = typeof built === "object" ? built.spareMarks - (pair ? 1 : 0) : 0;
+  const feet = (inches: number) => formatInchesMm(Math.round(inches) * MM_PER_INCH);
   const loose = [
     ...(typeof built === "object" ? [
-      listed("No plan mark found for", built.unplaced.filter(row => row.why !== "floor-mismatch")),
-      listed("The plan has these on another floor:", built.unplaced.filter(row => row.why === "floor-mismatch")),
-      built.spareMarks ? `${built.spareMarks} marks on the plan have no unit. Check for missed units.` : "",
+      listed("No plan mark found for", waiting.filter(row => row.why !== "floor-mismatch" && row.code !== pairUnit?.opening_code)),
+      listed("The plan has these on another floor:", waiting.filter(row => row.why === "floor-mismatch")),
+      spare ? `${spare} marks on the plan have no unit. Check for missed units.` : "",
       built.stage!=="outline" && built.sharedMarks ? `${built.sharedMarks} identical units could be swapped with each other. Check their numbers.` : "",
       built.untraced.length ? `The walls on plan sheet ${built.untraced.join(", ")} could not be traced.` : "",
     ] : []),
@@ -227,6 +244,19 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
           {error && <p role="alert" className="muted">{error}</p>}
           {typeof built==="object" && built.stage==="place" && <small role="status">{built.placed} placed · {built.alreadyPlaced} already there</small>}
           {typeof built==="object" && built.stage==="outline" && <small role="status">{built.outlined.length} floors traced</small>}
+          {pair && pairUnit && canEdit && !running && <div role="group" aria-label={`${pair.code} may be the plan's ${pair.mark}`} style={{ marginTop: 10 }}>
+            <strong>{pair.code} may be the plan’s {pair.mark}</strong>
+            <ul className="muted" style={{ margin: "4px 0 8px", paddingLeft: 18, fontSize: 13 }}>
+              <li>The only unit and the only mark left.</li>
+              {pair.wallIn && pair.widthIn && <li>{Math.abs(pair.wallIn - pair.widthIn) <= Math.max(6, pair.widthIn * .06)
+                ? `The unit is ${feet(pair.widthIn)} wide and the wall there is ${feet(pair.wallIn)}.`
+                : `Check the size: the unit is ${feet(pair.widthIn)} wide and the wall there is ${feet(pair.wallIn)}.`}</li>}
+            </ul>
+            <div className="row-gap" style={{ flexWrap: "wrap" }}>
+              <button type="button" className="button-like" onClick={() => placeOnSheet({ plansetId: pair.plansetId, page: pair.at.sheet, x: pair.at.x, y: pair.at.y }, pairUnit)}>Place {pair.code} there</button>
+              <button type="button" className="button-like" onClick={() => setPlacingId(pairUnit.id)}>Place by hand</button>
+            </div>
+          </div>}
           {loose.length > 0 && <>
             <h3 style={{ ...heading, marginTop: 10 }}>Please check</h3>
             <ul className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{loose.map(item => <li key={item}>{item}</li>)}</ul>

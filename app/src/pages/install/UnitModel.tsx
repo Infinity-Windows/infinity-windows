@@ -34,6 +34,7 @@ export type Skins = Partial<Record<FaceDir, Skin>>;
 
 import { currentMeasurement, planEndsAgree, type Measurements } from "../../lib/install/placementTolerance";
 import { currentCourtyard, type Courtyard } from "../../lib/install/courtyard";
+import { insideWall } from "../../lib/install/wallLine";
 type Fitview = { measured?:Measurements; estimates?:Measurements; divisions?: Record<string, { upMm?: number[]; acrossMm?: number[] }>; sillById?: Record<string, number>; sillsM?: Record<string, number>; along?: Record<string, number>; faces?: Partial<Record<FaceDir, FaceReading>>; inside?: string[] };
 export const read = (outline: PlanOutline): Fitview & {courtyard?:Courtyard} => (outline.features as { fitview?: Fitview } | null)?.fitview ?? {};
 export const markOf = (opening: ProjectOpening) => unitMark(opening.opening_code, opening.unit_details?.sourceMark).toUpperCase();
@@ -508,7 +509,14 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
           addFace(opening, hit.edge, 0, width, details.lean ?? null, false, place(details.previewFrame, sheetAspect));
           continue;
         }
-        // A unit placed inside stands where it was put, square to the nearest wall.
+        // A unit placed inside stands in the wall the plan draws there. With
+        // none read, where it was put, square to the nearest outside wall.
+        const own = insideWall(opening, outline);
+        if (own) {
+          addFace({ ...opening, unit_details: { ...details, previewFrame: { x: own.x, y: own.y, angle: own.angle, spanIn: width / INCH, suggested: true } } },
+            hit.edge, 0, width, null, false, place(own, sheetAspect));
+          continue;
+        }
         if (inside.has(opening.id)) { addFace(opening, hit.edge, 0, width, null, true, place(pin, sheetAspect)); continue; }
         const length = lengthOf(hit.edge), at = hit.t * length;
         // A unit turns a corner when its drawing says so, or, failing that,
