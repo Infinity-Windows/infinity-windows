@@ -48,7 +48,7 @@ export async function drawSharpCrop(pdf: PDFDocumentProxy, sheet: number, crop: 
     }).promise;
     try { await render(); }
     catch(error) {
-      if(!String(error).includes("isType3Font")) throw error;
+      if(!(error instanceof Error && error.message.includes("isType3Font"))) throw error;
       canvas.width=canvas.width;
       await render(0);
     }

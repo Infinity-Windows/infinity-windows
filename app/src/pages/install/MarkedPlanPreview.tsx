@@ -50,7 +50,7 @@ for (const [id, unit] of Object.entries(building3Units)) {
 }
 const building3Reference = [...building3Counts.values()];
 
-const fillWords = { kind: "type", configuration: "configuration", material: "material", width: "width", height: "height" } as const;
+const fillWords = { kind: "type", configuration: "configuration", material: "material", width: "width", height: "height", shape: "slant or corner" } as const;
 const fillValue = (value: string | number) => typeof value === "number" ? formatInchesMm(value * MM_PER_INCH)
   : isUnitKind(value) ? unitKindLabel(value) : value;
 

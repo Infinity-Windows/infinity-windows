@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listProjects } from "../../lib/api";
 import { listMarkSpecs, listOpenings, listPlanOutlines } from "../../lib/install/api";
 import { mapSteps, runMapSteps, useMapRun } from "./mapRun";
+import { MapProgress } from "../../components/install/MapProgress";
 import { useEffectiveRole } from "../../lib/useEffectiveRole";
 import { fitviewModel } from "../../lib/fitview/adapter";
 import { refreshUnitDetails, saveUnitDetails } from "../../lib/install/unitDetailsApi";
@@ -94,8 +95,9 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
   const placeholders = rows.filter(row => row.unit_details?.placeholder === true);
   const defined = rows.filter(row => row.unit_details?.placeholder !== true);
   // Saved units and the map are separate: a unit is done whether or not it has a place yet.
-  const onMap = defined.filter(row => row.pin_x != null && row.pin_y != null &&
-    outlines.data?.some(outline => outline.planset_id === row.planset_id && outline.page_number === row.page_number)).length;
+  const offMap = defined.filter(row => row.pin_x == null || row.pin_y == null ||
+    !outlines.data?.some(outline => outline.planset_id === row.planset_id && outline.page_number === row.page_number));
+  const onMap = defined.length - offMap.length;
   const tracedByHand = outlines.data?.some(outline => fitviewModel(outline.features));
   const mapWork = mapSteps(projectId);
   const visible = defined.filter(row =>
@@ -470,7 +472,8 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
       </section>}
 
       {defined.length > 0 && outlines.isSuccess && <section className="ub-card ub-handoff" aria-label="Map">
-        <div><strong>{map.running || (tracedByHand ? "This job has a map" : onMap ? `${onMap} of ${defined.length} units are on the map` : "These units are not on a map yet")}</strong>
+        <div>{map.running ? <MapProgress label={map.running} progress={map.progress}/> : <strong>{(tracedByHand ? "This job has a map" : onMap ? `${onMap} of ${defined.length} units are on the map` : "These units are not on a map yet")}</strong>}
+          {!map.running && onMap > 0 && offMap.length > 0 && offMap.length <= 6 && <small>Not on the map: {offMap.map(row => row.opening_code).join(", ")}</small>}
           {(map.running || map.reports.built === "no-plan" || map.reports.built === "no-marks") && <small>{map.running ? "Keep this page open."
             : map.reports.built === "no-plan" ? "This job has no plan PDF. Add the marked plan under Plansets, then try again."
             : "No unit marks were found on this job’s plan. Check that the marked plan is under Plansets."}</small>}
