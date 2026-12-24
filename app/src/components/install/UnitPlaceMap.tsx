@@ -76,7 +76,14 @@ export function UnitPlaceMap({ projectId, opening, home, locked = false, onView 
   const ring = flatPlan.floors[level].ring;
   const [left, top] = [0, 1].map(axis => Math.min(...ring.map(p => p[axis])));
   const [width, height] = [Math.max(...ring.map(p => p[0])) - left, Math.max(...ring.map(p => p[1])) - top];
-  const size = Math.max(width, height) / 100, edge = size * 9;
+  // Closer in on the unit when it is on this floor, with most of the floor still around it.
+  const mine = flatPlan.floors[level].units.find(unit => unit.id === opening.id), near = mine ? .76 : 1;
+  const size = Math.max(width, height) / 100 * near, edge = size * 9;
+  const [x, y] = [left + width / 2, top + height / 2].map((middle, axis) => {
+    // Never past the floor's own edge, which would only show empty space.
+    const slack = [width, height][axis] * (1 - near) / 2;
+    return mine ? middle + Math.max(-slack, Math.min(slack, (mine.from[axis] + mine.to[axis]) / 2 - middle)) : middle;
+  });
   const point = (p: readonly number[]) => p.map(value => value.toFixed(2)).join(" ");
 
   return <section className="unit-place" data-locked={locked} aria-label={text("Where this unit is", "Dónde está esta unidad")}>
@@ -84,7 +91,7 @@ export function UnitPlaceMap({ projectId, opening, home, locked = false, onView 
       <div className="unit-place-drawing" data-view={solid ? "3d" : "flat"} inert={locked}>
         {solid ? <Model floors={floors} openings={rows} skins={NO_SKINS} pickedId={opening.id} focus={focus} level={level} card stages={stages}
           onPick={view} placing={false} onPlace={() => undefined} onFailed={() => setNo3d(true)} />
-          : <svg style={{ "--size": size } as CSSProperties} viewBox={`${left - edge} ${top - edge} ${width + edge * 2} ${height + edge * 2}`} role="group" aria-label={floorName(level)}
+          : <svg style={{ "--size": size } as CSSProperties} viewBox={`${x - width * near / 2 - edge} ${y - height * near / 2 - edge} ${width * near + edge * 2} ${height * near + edge * 2}`} role="group" aria-label={floorName(level)}
             onClick={event => {
               // The nearest unit to the tap wins, so small windows are easy to hit.
               let best: string | undefined, near = 30;
@@ -103,11 +110,11 @@ export function UnitPlaceMap({ projectId, opening, home, locked = false, onView 
                   const picked = unit.id === opening.id;
                   const line = <path d={`M${point(unit.from)}L${point(unit.to)}`} data-picked={picked} data-stage={stages?.get(unit.id)} />;
                   if (!here) return <g key={unit.id}>{line}</g>;
-                  const middle = [0, 1].map(axis => (unit.from[axis] + unit.to[axis]) / 2 - unit.out[axis] * 5.5 * size);
+                  const middle = [0, 1].map(axis => (unit.from[axis] + unit.to[axis]) / 2 - unit.out[axis] * (axis ? 8.5 : 12) * size);
                   return <g key={unit.id} role="button" tabIndex={0} data-unit={unit.id} aria-pressed={picked}
                     aria-label={text(`Show unit ${unit.code}`, `Ver unidad ${unit.code}`)}
                     onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); view(unit.id); } }}>
-                    {line}{picked && <text x={middle[0]} y={middle[1] + 1.6 * size}>{unit.code}</text>}
+                    {picked && <path d={`M${point(unit.from)}L${point(unit.to)}`} data-edge />}{line}{picked && <text x={middle[0]} y={middle[1] + 1.6 * size}>{unit.code}</text>}
                   </g>;
                 })}
               </g>;
