@@ -1,5 +1,6 @@
 import { currentMeasurement } from "../../lib/install/placementTolerance";
 import { currentCourtyard } from "../../lib/install/courtyard";
+import { insideWall } from "../../lib/install/wallLine";
 import { useState, type ComponentProps } from "react";
 import { Model, onSheet, read, sillPlacement } from "./UnitModel";
 import { unitDefinitionDiagram } from "../../lib/install/unitDefinitionDiagram";
@@ -37,8 +38,10 @@ export function UnitExplorer({ setPickedId, setLevel, initialFocus, draft, ...pr
   const picture = unitDefinitionDiagram(details ?? undefined, 110, 82);
   function select(id: string) {
     setPickedId(id || undefined);
-    setLevel(null);
-    setFocus({ id });
+    // Walls stand in front of a unit inside the building, so its level is opened up instead.
+    const target = mapped.find(o => o.id === id), at = target ? floors.findIndex(f => onSheet(target, f.outline) && read(f.outline).inside?.includes(id)) : -1;
+    setLevel(at < 0 ? null : at);
+    setFocus(at < 0 ? { id } : undefined);
   }
 
   return <section className="unit-explorer" aria-label="Building model">
@@ -69,7 +72,7 @@ export function UnitExplorer({ setPickedId, setLevel, initialFocus, draft, ...pr
         {["Flagged", unit.condition === "damaged" && "Damaged", unit.flag_kind?.replaceAll("_", " "), unit.flag_note].filter(Boolean).join(" · ")}</p>}
       {!isDraft && unit.condition_note && <p>{unit.condition_note}</p>}
       {details?.lean && width && span && span > width && <p>Full width with the slant {formatInchesMm(span)}</p>}
-      <small>{checked ? "Position checked against the plan" : fit?.inside?.includes(unit.id) ? "Inside the building · Direction is a guess" : "Position is estimated · Check it on the plan"}
+      <small>{checked ? "Position checked against the plan" : fit?.inside?.includes(unit.id) ? insideWall(unit, outline) ? "Inside the building · Direction from the plan" : "Inside the building · Direction is a guess" : "Position is estimated · Check it on the plan"}
         {placement && placement.source !== "floor" && placement.source !== "fitted" && !projection && " · Height is estimated"}</small>
     </div> : !placing && <p>Drag to turn · Pinch or scroll to zoom · Tap a unit for details</p>}
     <small>{draft ? "Blue not saved yet or planned · Orange selected" : "Blue planned · Gold assigned · Green installed · Orange selected"}</small>

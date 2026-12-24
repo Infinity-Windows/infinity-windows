@@ -25,6 +25,8 @@ export type PlanSegment = {
   width: number;
   /** "#rrggbb" of the pen or the fill, when the sheet says. */
   color: string;
+  /** A curve, taken as its chord. */
+  curve?: boolean;
 };
 export type PlanPoint = { x: number; y: number };
 export type PlanShape = {
@@ -79,8 +81,8 @@ export async function readPlanSegments(page: PDFPageProxy): Promise<PlanSegment[
         width: fill ? 0 : state.width * Math.sqrt(Math.abs(a * d - b * c)),
       };
       let at: PlanPoint | undefined, start: PlanPoint | undefined;
-      const lineTo = (to: PlanPoint) => {
-        if (at) segments.push({ x1: at.x, y1: at.y, x2: to.x, y2: to.y, ...paint });
+      const lineTo = (to: PlanPoint, curve = false) => {
+        if (at) segments.push({ x1: at.x, y1: at.y, x2: to.x, y2: to.y, ...paint, ...(curve ? { curve } : {}) });
         at = to;
       };
       // pdfjs packs a path as op codes followed by their numbers: 0 move,
@@ -90,8 +92,8 @@ export async function readPlanSegments(page: PDFPageProxy): Promise<PlanSegment[
         const code = data[i++];
         if (code === 0) { at = start = point(data[i], data[i + 1]); i += 2; }
         else if (code === 1) { lineTo(point(data[i], data[i + 1])); i += 2; }
-        else if (code === 2) { lineTo(point(data[i + 4], data[i + 5])); i += 6; }
-        else if (code === 3) { lineTo(point(data[i + 2], data[i + 3])); i += 4; }
+        else if (code === 2) { lineTo(point(data[i + 4], data[i + 5]), true); i += 6; }
+        else if (code === 3) { lineTo(point(data[i + 2], data[i + 3]), true); i += 4; }
         else if (code === 4 && start) lineTo(start);
       }
     }

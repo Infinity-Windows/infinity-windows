@@ -1,4 +1,4 @@
-import { key, unitMark, floorNumber } from "./mapPlacement";
+import { key, unitMark, floorNumber, floorsClash } from "./mapPlacement";
 import type { ProjectMarkSpec } from "./specs";
 import { unitKindFromDescription } from "./unitKind";
 import type { ProjectOpening } from "./types";
@@ -30,4 +30,36 @@ export function possibleSameOpening(unit: ProjectOpening, openings: readonly Pro
     .replace(/^(?:two |three |four |\d+ )?fixed panels?$/, "fixed");
   const op = operation(a?.configuration || spec?.operation);
   if (op && op === operation(b.configuration)) return other.opening_code;
+}
+
+/** The label a unit goes by. "A-1" with no recorded plan mark may itself be the label, not the first of the As. */
+export const labelOf = (code: string, sourceMark?: string | null) =>
+  !sourceMark?.trim() && /^[A-Z]+-\d+$/i.test(code.trim()) ? code.trim() : unitMark(code, sourceMark);
+
+export type LabelRow = { code: string; mark: string; floor: string | null; drawing?: string };
+export type LabelClash = { id: string; codes: [string[], string[]]; why: "label" | "drawing" };
+
+/**
+ * Labels that may be one window written two ways, or one window labeled wrong:
+ * 1A beside 1-A or A-1, and two marks sharing a drawing that is for fewer.
+ * Only a warning. Counts that agree never quiet it: a wrong label leaves the
+ * count right (Matt, 2026-12-24).
+ */
+export function labelClashes(rows: readonly LabelRow[], quantities: ReadonlyMap<string, number> = new Map()): LabelClash[] {
+  const groups = new Map<string, LabelRow[]>();
+  for (const row of rows) groups.set(key(row.mark), [...(groups.get(key(row.mark)) ?? []), row]);
+  const marks = [...groups.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const token = (text: string) => {
+    const parts = compact(text).match(/^([A-Z]+)(\d+)$|^(\d+)([A-Z]+)$/);
+    return parts && (parts[1] ? `${parts[2]}${parts[1]}` : compact(text));
+  };
+  const used = new Map<string, number>();
+  for (const { drawing } of rows) if (drawing) used.set(drawing, (used.get(drawing) ?? 0) + 1);
+  return marks.flatMap((left, at) => marks.slice(at + 1).flatMap((right): LabelClash[] => {
+    const a = groups.get(left)!, b = groups.get(right)!;
+    if (a.every(x => b.every(y => floorsClash(floorNumber(x.floor), floorNumber(y.floor))))) return [];
+    const same = token(left) != null && token(left) === token(right);
+    const crowded = a.some(x => x.drawing && quantities.has(x.drawing) && used.get(x.drawing)! > quantities.get(x.drawing)! && b.some(y => y.drawing === x.drawing));
+    return same || crowded ? [{ id: `${left}|${right}`, codes: [a.map(x => x.code), b.map(x => x.code)], why: same ? "label" : "drawing" }] : [];
+  }));
 }

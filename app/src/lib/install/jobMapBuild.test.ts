@@ -99,3 +99,14 @@ describe("floors the job numbers and the plan names", () => {
     expect(planJobPins(mixed, "plan", plan).placements).toEqual([]);
   });
 });
+
+it("offers the last unit the last mark when their numbers disagree, and never places it", () => {
+  const unit = (code: string, floor: number | string | null = 1) => ({ id: code, code, mark: code, floor });
+  const at = (mark: string, x: number, floor: number | string = 1) => ({ mark, floor, sheet: 1, x, y: .5 });
+  const plan = placeUnitsOnMarks([unit("54"), unit("56")], [at("54", .1), at("55", .5)]);
+  expect(plan.placements.map(row => row.unit.code)).toEqual(["54"]);
+  expect(plan.leftover).toMatchObject({ unit: { code: "56" }, at: { mark: "55", x: .5 } });
+  expect(placeUnitsOnMarks([unit("56"), unit("57")], [at("55", .5)]).leftover).toBeUndefined();
+  expect(placeUnitsOnMarks([unit("56")], [at("55", .5), at("58", .7)]).leftover).toBeUndefined();
+  expect(placeUnitsOnMarks([unit("56")], [at("55", .5, 2)]).leftover).toBeUndefined();
+});
