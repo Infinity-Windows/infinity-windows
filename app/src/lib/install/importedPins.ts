@@ -1,4 +1,4 @@
-import { floorNumber, key, unitMark } from "./mapPlacement";
+import { floorNumber, floorsClash, key, unitMark } from "./mapPlacement";
 import type { ProjectOpening } from "./types";
 
 type Pin = { key: string; mark: string; x: number; y: number; sheet: number; floor?: string | null };
@@ -12,7 +12,7 @@ export function importedPins(plansetId: string | undefined, pins: readonly Pin[]
     if (o.removed_at || o.planset_id !== plansetId || o.page_number !== pin.sheet ||
         o.pin_x == null || o.pin_y == null || o.unit_details?.placeholder) return false;
     const floor = floorNumber(o.unit_details?.floor ?? o.unit_details?.planFloor), stated = floorNumber(pin.floor);
-    if (stated != null && floor != null && floor !== stated) return false;
+    if (floorsClash(floor, stated)) return false;
     return key(unitMark(o.opening_code, o.unit_details?.sourceMark)) === key(pin.mark) &&
       Math.abs(o.pin_x - pin.x) <= .000501 && Math.abs(o.pin_y - pin.y) <= .000501;
   }));
