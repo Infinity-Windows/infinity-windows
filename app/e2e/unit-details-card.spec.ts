@@ -84,7 +84,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["comput
 
     await card.getByRole("button", { name: "Flat" }).click();
     for (const [code, stage] of [["2-1", "done"], ["3-1", "started"], ["14-1", "waiting"]])
-      await expect(card.getByRole("button", { name: `Show unit ${code}` }).locator("path")).toHaveAttribute("data-stage", stage);
+      await expect(card.getByRole("button", { name: `Show unit ${code}` }).locator("path[data-picked]")).toHaveAttribute("data-stage", stage);
     await shot("flat");
     await card.getByRole("button", { name: "Show unit 3-1" }).press("Enter");
     await expect(card.getByText("Unit complete")).toHaveCount(0);
