@@ -2,6 +2,7 @@ import { fitviewCalibration, DEFAULT_LONG_SIDE_M } from "../fitview/adapter";
 import { nearestPointOnOutline } from "./cad";
 import type { PlanOutline, ProjectOpening } from "./types";
 import { unitNominalSize } from "./unitSize";
+import { insideWall } from "./wallLine";
 
 // Which floors a job's map has and which units stand on each. Kept apart from
 // the 3D model so a unit's card can draw the flat map without waiting for (or,
@@ -64,7 +65,9 @@ export function flatFloors(floors: readonly Floor[], openings: readonly ProjectO
         if (!wall) return [];
         const a = ring[wall.edge], b = ring[(wall.edge + 1) % ring.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length], turn = area > 0 ? 1 : -1;
-        const spot = inside.has(o.id) ? pin : wall.point, middle = at([spot.x, spot.y * aspect]);
+        const own = insideWall(o, outline);
+        if (own) along.splice(0, 2, Math.cos(own.angle), Math.sin(own.angle));
+        const spot = own ?? (inside.has(o.id) ? pin : wall.point), middle = at([spot.x, spot.y * aspect]);
         const half = Math.max(1.2, (unitNominalSize(o).widthIn ?? 36) * .0254 * perMetre / 2);
         return [{ id: o.id, code: o.opening_code,
           from: [middle[0] - along[0] * half, middle[1] - along[1] * half], to: [middle[0] + along[0] * half, middle[1] + along[1] * half],

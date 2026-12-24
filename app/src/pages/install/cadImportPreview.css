@@ -424,3 +424,4 @@
 .ub-file-job button span { overflow-wrap: anywhere; }
 .ub-file-job button small { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .ub-file-job [role=alert] { margin: 0; color: var(--danger); font-size: 13px; }
+@media (max-width: 480px) { .cad-plan-exception[aria-label^="Missing"] { flex-wrap: wrap; row-gap: 6px; } }

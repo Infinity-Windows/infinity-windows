@@ -6,6 +6,8 @@ import { parsePreviewOpeningMarks } from "./planOpeningReview";
 import type { PlanPoint } from "./planOutline";
 import type { PlanOutline, Planset, ProjectOpening } from "./types";
 import { outlineImportSheets, pinImportedUnit } from "./unitImportMap";
+import { turnInsideUnits, wallOnSheet } from "./insideWalls";
+import { unitNominalSize } from "./unitSize";
 
 import { key, floorNumber, matchFloorNames, placeUnitsOnMarks, unitMark, type MapBuildReport, type MapCallout, mapGeometryPins } from "./mapPlacement";
 export * from "./mapPlacement";
@@ -97,7 +99,15 @@ export async function buildJobMap(projectId: string, stage: "all" | "place" | "o
         .catch(() => { unplaced.push({ code: unit.code, why: "pin-failed" }); });
     }
 
-    const result = { stage, placed:placed.length, alreadyPlaced:plan.alreadyPlaced,
+    // The wall beside the last mark is a second reason to believe, or doubt, the pair.
+    let leftover: MapBuildReport["leftover"];
+    if (plan.leftover) {
+      const { unit, at } = plan.leftover, widthIn = unitNominalSize(openings.find(row => row.id === unit.id)).widthIn ?? undefined;
+      const wall = widthIn ? await wallOnSheet(pdf, at.sheet).then(near => near(at, widthIn)).catch(() => undefined) : undefined;
+      leftover = { code: unit.code, mark: at.mark, plansetId: planset.id, at: { sheet: at.sheet, x: at.x, y: at.y }, wallIn: wall?.lengthIn, widthIn };
+    }
+    await listPlanOutlines(projectId, planset.id).then(rows => turnInsideUnits(projectId, planset.id, pdf, openings, rows)).catch(() => undefined);
+    const result = { stage, leftover, placed:placed.length, alreadyPlaced:plan.alreadyPlaced,
       unplaced, spareMarks:plan.spareMarks, sharedMarks:plan.sharedMarks };
     if(stage==="place")return {...result,outlined:[],untraced:[]};
     const have = new Set((await listPlanOutlines(projectId, planset.id)).map(row => row.page_number));

@@ -5,11 +5,11 @@ const calls=vi.hoisted(()=>({
   geometry:vi.fn(async (_pdf: unknown, _pins: unknown, stage: string) => ({
     views: { named: stage === "outline" ? [] : [{}], views: [] },
   })),
-  pin:vi.fn(),outline:vi.fn(),assemble:vi.fn(),review:vi.fn(),saved:vi.fn(),destroy:vi.fn(),
+  pin:vi.fn(),outline:vi.fn(),assemble:vi.fn(),review:vi.fn(),saved:vi.fn(),write:vi.fn(),destroy:vi.fn(),
 }));
 vi.mock("./api",()=>({
   listPlansets:async()=>[{id:"pdf",kind:"building"}],plansetIsViewable:()=>true,
-  downloadPlanset:async()=>new ArrayBuffer(1),listPlanOutlines:calls.saved,
+  downloadPlanset:async()=>new ArrayBuffer(1),listPlanOutlines:calls.saved,savePlanOutline:calls.write,
   listOpenings:async()=>[
     {id:"legacy",opening_code:"5-1",pin_x:null,pin_y:null,unit_details:{width:42,height:36,basis:"unit"}},
     {id:"manual",opening_code:"6-1",planset_id:"pdf",page_number:1,pin_x:.8,pin_y:.8},
@@ -34,9 +34,11 @@ beforeEach(()=>{
   calls.assemble.mockReturnValue({floors:[{outline:{page_number:1}}]});
 });
 it("places only the unpinned existing unit without tracing or requesting review",async()=>{
+  calls.saved.mockResolvedValue([{id:"floor",planset_id:"pdf",page_number:1,features:{fitview:{inside:[]}}}]);
   expect(await buildJobMap("job","place")).toMatchObject({placed:1,alreadyPlaced:2});
   expect(calls.pin).toHaveBeenCalledExactlyOnceWith("legacy","pdf",expect.objectContaining({mark:"5"}));
-  expect(calls.saved).not.toHaveBeenCalled();
+  // It may read the floors, to turn units standing inside. With none inside it writes nothing.
+  expect(calls.write).not.toHaveBeenCalled();
   expect(calls.outline).not.toHaveBeenCalled();
   expect(calls.review).not.toHaveBeenCalled();
 });
