@@ -7,7 +7,7 @@ import type { PlanPoint } from "./planOutline";
 import type { PlanOutline, Planset, ProjectOpening } from "./types";
 import { outlineImportSheets, pinImportedUnit } from "./unitImportMap";
 
-import { key, floorNumber, placeUnitsOnMarks, unitMark, type MapBuildReport, type MapCallout, mapGeometryPins } from "./mapPlacement";
+import { key, floorNumber, matchFloorNames, placeUnitsOnMarks, unitMark, type MapBuildReport, type MapCallout, mapGeometryPins } from "./mapPlacement";
 export * from "./mapPlacement";
 
 type PinRow = Pick<ProjectOpening, "id" | "page_number" | "planset_id" | "pin_x" | "pin_y" | "opening_code" | "unit_details">;
@@ -17,13 +17,18 @@ export function planJobPins(openings: readonly PinRow[], plansetId: string, call
   // A mark that already has a unit pinned on it is spoken for.
   const open = callouts.filter(callout => !placed.some(opening => opening.planset_id === plansetId &&
     opening.page_number === callout.sheet && Math.hypot(Number(opening.pin_x) - callout.x, Number(opening.pin_y) - callout.y) < .004));
+  const markOf = (opening: PinRow) => unitMark(opening.opening_code, opening.unit_details?.sourceMark);
+  const floorOf = (opening: PinRow) => floorNumber(opening.unit_details?.floor ?? opening.unit_details?.planFloor);
+  // Every unit is evidence for the floor names, so one left to place still gets the whole job's answer.
+  const names = matchFloorNames(openings.filter(opening => !opening.unit_details?.placeholder)
+    .map(opening => ({ mark: markOf(opening), floor: floorOf(opening) })), callouts);
   const units = openings
     .filter(opening => (opening.pin_x == null && opening.pin_y == null) && !opening.unit_details?.placeholder)
     .map(opening => ({
       id: opening.id, code: opening.opening_code,
       source: opening.unit_details?.drawingSource?.plansetId === plansetId ? opening.unit_details.drawingSource : undefined,
-      mark: unitMark(opening.opening_code, opening.unit_details?.sourceMark),
-      floor: floorNumber(opening.unit_details?.floor ?? opening.unit_details?.planFloor),
+      mark: markOf(opening),
+      floor: names.get(floorOf(opening)) ?? floorOf(opening),
     }));
   const plan = placeUnitsOnMarks(units, open);
   return { ...plan, alreadyPlaced: placed.length };

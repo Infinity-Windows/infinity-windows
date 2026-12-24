@@ -27,6 +27,40 @@ export const floorNumber = (text: string | null | undefined) => {
   const found = text?.match(/-?\d{1,3}/)?.[0];
   return found ? Number(found) : text?.trim().toLowerCase().replace(/ level$/, "") || null;
 };
+/** Two different names for a floor disagree. "1" and "Main level" are two ways of naming one, so they do not. */
+export const floorsClash = (a: MapUnit["floor"], b: MapUnit["floor"]) => a != null && b != null && typeof a === typeof b && a !== b;
+
+/**
+ * The plan's name for each floor of the job, where one numbers its floors and
+ * the other names them (Richardson: units on 0 and 1, sheets "Lower level" and
+ * "Main level"). The marks decide: those printed on one floor only must nearly
+ * all agree, and each plan floor can answer to one job floor. Anything less
+ * leaves the floor as it is.
+ */
+export function matchFloorNames(units: readonly Pick<MapUnit, "mark" | "floor">[], callouts: readonly Pick<MapCallout, "mark" | "floor">[]) {
+  const printed = new Map<string, Set<MapUnit["floor"]>>(), saved = new Map<string, Set<MapUnit["floor"]>>();
+  for (const [rows, into] of [[callouts, printed], [units, saved]] as const) {
+    for (const row of rows) if (row.floor != null) into.set(key(row.mark), (into.get(key(row.mark)) ?? new Set()).add(row.floor));
+  }
+  const planFloors = new Set(callouts.map(row => row.floor));
+  const votes = new Map<MapUnit["floor"], Map<MapUnit["floor"], number>>();
+  for (const [mark, floors] of saved) {
+    const on = printed.get(mark);
+    if (floors.size !== 1 || on?.size !== 1) continue;
+    const [floor] = floors, [plan] = on;
+    if (planFloors.has(floor) || typeof floor === typeof plan) continue;
+    const tally = votes.get(floor) ?? new Map<MapUnit["floor"], number>();
+    votes.set(floor, tally.set(plan, (tally.get(plan) ?? 0) + 1));
+  }
+  const names = new Map<MapUnit["floor"], MapUnit["floor"]>();
+  for (const [floor, tally] of votes) {
+    const [[plan, most]] = [...tally].sort((a, b) => b[1] - a[1]);
+    if (most >= 3 && most >= .9 * [...tally.values()].reduce((sum, n) => sum + n, 0)) names.set(floor, plan);
+  }
+  const claims = [...names.values()];
+  return new Map([...names].filter(([, plan]) => claims.filter(other => other === plan).length === 1));
+}
+
 const byCode = (a: MapUnit, b: MapUnit) => a.code.localeCompare(b.code, undefined, { numeric: true });
 
 /**

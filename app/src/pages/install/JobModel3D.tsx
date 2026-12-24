@@ -153,9 +153,12 @@ export function JobModelPanel({ projectId, outlines, openings, specs = [], canEd
   const placedCount = openings.filter(onModel).length;
   const used = new Set(outlines.flatMap(outline => [outline.planset_id, ...Object.values(read(outline).faces ?? {}).flatMap(face => face.sheet?.plansetId ?? [])]));
   const built = reports.built, refined = reports.refined;
+  const listed = (lead: string, rows: readonly { code: string }[]) => rows.length
+    ? `${lead} ${rows.slice(0, 12).map(row => row.code).join(", ")}${rows.length > 12 ? ` and ${rows.length - 12} more` : ""}. Place them by hand.` : "";
   const loose = [
     ...(typeof built === "object" ? [
-      built.unplaced.length ? `No plan mark found for ${built.unplaced.slice(0, 12).map(row => row.code).join(", ")}${built.unplaced.length > 12 ? ` and ${built.unplaced.length - 12} more` : ""}. Place them by hand.` : "",
+      listed("No plan mark found for", built.unplaced.filter(row => row.why !== "floor-mismatch")),
+      listed("The plan has these on another floor:", built.unplaced.filter(row => row.why === "floor-mismatch")),
       built.spareMarks ? `${built.spareMarks} marks on the plan have no unit. Check for missed units.` : "",
       built.stage!=="outline" && built.sharedMarks ? `${built.sharedMarks} identical units could be swapped with each other. Check their numbers.` : "",
       built.untraced.length ? `The walls on plan sheet ${built.untraced.join(", ")} could not be traced.` : "",

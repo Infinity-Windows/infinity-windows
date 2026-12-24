@@ -78,3 +78,24 @@ it("keeps unmatched marks on a partially matched sheet without making new units"
   expect(mapGeometryPins(placements, marks).map(p => p.key)).toEqual(["anchor-0", "anchor-1", "saved"]);
   expect(placements).toHaveLength(1);
 });
+
+describe("floors the job numbers and the plan names", () => {
+  const unit = (code: string, floor: string) => ({ id: code, opening_code: code, planset_id: null, page_number: 1, pin_x: null, pin_y: null, unit_details: { floor } });
+  const mark = (name: string, floor: string, x: number) => ({ mark: name, floor, sheet: floor === "lower" ? 1 : 2, x, y: .5 });
+  const job = [unit("34", "0"), unit("35", "0"), unit("41A-1", "0"), unit("41A-2", "0"), unit("2", "1"), unit("3", "1"), unit("5", "1"), unit("5-1", "1")];
+  const plan = [mark("34", "lower", .1), mark("35", "lower", .2), mark("41A", "lower", .3), mark("41A", "lower", .4),
+    mark("2", "main", .1), mark("3", "main", .2), mark("5", "main", .3), mark("5", "main", .4)];
+
+  it("places every unit when the marks agree on which floor is which", () => {
+    const result = planJobPins(job, "plan", plan);
+    expect(result.unplaced).toEqual([]);
+    expect(Object.fromEntries(result.placements.map(({ unit: u, at }) => [u.code, at.sheet]))).toEqual(
+      { "34": 1, "35": 1, "41A-1": 1, "41A-2": 1, "2": 2, "3": 2, "5": 2, "5-1": 2 });
+  });
+
+  it("does not guess from a few marks, or when the marks disagree", () => {
+    expect(planJobPins([unit("34", "0"), unit("35", "0")], "plan", plan).placements).toEqual([]);
+    const mixed = [unit("34", "0"), unit("35", "0"), unit("41A-1", "0"), unit("2", "0"), unit("3", "0")];
+    expect(planJobPins(mixed, "plan", plan).placements).toEqual([]);
+  });
+});

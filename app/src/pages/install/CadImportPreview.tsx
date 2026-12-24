@@ -477,6 +477,9 @@ export function CadImportPreview({ projectId, embedded = false }: { projectId: s
           {(map.running || map.reports.built === "no-plan" || map.reports.built === "no-marks") && <small>{map.running ? "Keep this page open."
             : map.reports.built === "no-plan" ? "This job has no plan PDF. Add the marked plan under Plansets, then try again."
             : "No unit marks were found on this job’s plan. Check that the marked plan is under Plansets."}</small>}
+          {!map.running && typeof map.reports.built === "object" && !map.reports.built.placed && map.reports.built.unplaced.length > 0 &&
+            <small>{map.reports.built.unplaced.every(row => row.why === "floor-mismatch") ? "Nothing was placed. The plan has these units on other floors."
+              : "Nothing was placed. No matching marks were found on the plan."}</small>}
           {map.error && <p role="alert" className="ub-alert">{map.error}</p>}</div>
         <div className="ub-actions">
           {!!outlines.data.length && <Link className="ub-btn" to={`/projects/${projectId}?tab=maps-interactive`}>{canBuildMap && !tracedByHand ? "Set up map" : "Open map"}</Link>}
