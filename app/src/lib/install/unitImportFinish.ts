@@ -25,7 +25,7 @@ export type ExistingUnit = {
   /** It shows a size already, its own or its window type's. */
   hasSize: boolean;
 };
-export type FillField = "kind" | "configuration" | "material" | "width" | "height";
+export type FillField = "kind" | "configuration" | "material" | "width" | "height" | "shape";
 export type ImportDifference = { field: FillField; existing: string | number; cad: string | number };
 /** An opening that is a unit already on the job: what the drawings add to it. */
 export type ImportFill = {
@@ -34,6 +34,14 @@ export type ImportFill = {
   filled: FillField[]; differences: ImportDifference[]; reason: string;
 };
 export type ImportLeftOut = { key: string; mark: string; floor: string | null; why: "no-definition" | "type-unclear" };
+
+/** A slanted or corner unit's shape in words; null when it is square, or saved before imports read shapes. */
+function shapeWords({ lean, cornerDeg }: Pick<UnitDetails, "lean" | "cornerDeg">) {
+  if (cornerDeg) return `${Math.round(cornerDeg)}° corner`;
+  if (!lean?.some(Boolean)) return null;
+  const side = (degrees: number) => degrees ? `${Math.abs(Math.round(degrees))}° ${degrees > 0 ? "right" : "left"}` : "straight";
+  return `left side ${side(lean[0])}, right side ${side(lean[1])}`;
+}
 
 const floorNumber = (floor: string | null) => floor?.match(/-?\d{1,3}/)?.[0] ?? null;
 const byNumber = (left: string, right: string) => left.localeCompare(right, undefined, { numeric: true });
@@ -136,6 +144,19 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
         } else if (!same) {
           differences.push({ field, existing: now, cad: next });
           if (cadWins.has(`${pair.id}:${field}`)) { Object.assign(details, { [field]: next }); filled.push(field); }
+        }
+      }
+      // Units saved before imports read slants and corners have neither, and the
+      // map draws them square (Watts, 2026-12-23).
+      const drawn = opening.manualDefinition ? {} : { lean: opening.draft?.lean, cornerDeg: opening.draft?.cornerDeg };
+      const shape = shapeWords(drawn), savedShape = shapeWords(pair.details);
+      if (shape && shape !== savedShape) {
+        if (savedShape) differences.push({ field: "shape", existing: savedShape, cad: shape });
+        if (!savedShape || cadWins.has(`${pair.id}:shape`)) {
+          delete details.lean;
+          delete details.cornerDeg;
+          Object.assign(details, drawn.lean ? { lean: drawn.lean } : {}, drawn.cornerDeg ? { cornerDeg: drawn.cornerDeg } : {});
+          filled.push("shape");
         }
       }
       if (filled.some(field => field === "width" || field === "height")) details.basis = opening.manualDefinition?.basis ?? "drawing";

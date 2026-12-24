@@ -57,7 +57,8 @@ async function readPlan(planset: Planset) {
  * process I want to be automated"). What it cannot settle on its own comes
  * back as a short list to check, never as a screen to work through.
  */
-export async function buildJobMap(projectId: string, stage: "all" | "place" | "outline" = "all"): Promise<MapBuildReport | "no-plan" | "no-marks"> {
+export async function buildJobMap(projectId: string, stage: "all" | "place" | "outline" = "all",
+  tell: (label: string, done?: number, total?: number) => void = () => undefined): Promise<MapBuildReport | "no-plan" | "no-marks"> {
   // Every drawing kept with the job is a candidate, whether it came in at the
   // upload page or through the unit import, and whichever slot it was filed
   // under (Matt, 2026-12-01). The plan the job is already mapped on stays the
@@ -85,7 +86,8 @@ export async function buildJobMap(projectId: string, stage: "all" | "place" | "o
     const plan = planJobPins(openings, planset.id, callouts);
     const unplaced = [...plan.unplaced];
     const placed: typeof plan.placements = [];
-    for (const { unit, at } of stage==="outline" ? [] : plan.placements) {
+    for (const [n, { unit, at }] of (stage==="outline" ? [] : plan.placements).entries()) {
+      tell("Placing units…", n, plan.placements.length);
       await pinImportedUnit(unit.id, planset.id, at).then(() => { placed.push({ unit, at }); })
         .catch(() => { unplaced.push({ code: unit.code, why: "pin-failed" }); });
     }
@@ -104,6 +106,7 @@ export async function buildJobMap(projectId: string, stage: "all" | "place" | "o
     let fitted = false;
     let prepared: PlanOutline[] = [];
     if (marks.size) {
+      tell("Measuring the drawings…");
       try {
         const { assembleModel, drawingGeometry } = await import("../../pages/install/automaticModel");
         const matches = [...(stage==="outline" ? plan.placements : placed)];
@@ -123,6 +126,7 @@ export async function buildJobMap(projectId: string, stage: "all" | "place" | "o
         });
         const geometry = await drawingGeometry(pdf, pins, stage === "outline" ? "outline" : "all");
         const { reviewPlan } = await import("../../pages/install/planReview");
+        tell("Tracing the walls…");
         const guides=await reviewPlan(pdf,projectId,pins.map(p=>p.sheet));
         const model = assembleModel(geometry, pins, units, new Map(units.map(u => [u.key, u.key])),guides);
         prepared = model.floors.map(f => f.outline);
@@ -131,6 +135,7 @@ export async function buildJobMap(projectId: string, stage: "all" | "place" | "o
         // A failed measurement must still allow the ordinary plan trace below.
       }
     }
+    tell("Saving the floors…");
     const untraced = await outlineImportSheets(projectId, planset.id, pdf, marks, prepared);
     return {
       ...result, fitted,
