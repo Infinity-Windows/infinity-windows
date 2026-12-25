@@ -8,6 +8,17 @@ export function mapGeometryPins(matches: readonly MapPlacement[], callouts: read
   return callouts.map((at, i) => ({ ...at, key: ids.get(at) ?? "anchor-" + i }));
 }
 
+export type Leftover = { code: string; mark: string; plansetId: string; at: { sheet: number; x: number; y: number };
+  /** The wall beside the mark and the unit, both in inches, when both are known. */
+  wallIn?: number; widthIn?: number };
+
+/** What is left when one unit and one mark remain, under numbers that disagree (Richardson's 56 and the plan's 55). */
+export function leftoverPair(units: readonly MapUnit[], unplaced: MapBuildReport["unplaced"], spare: readonly MapCallout[]) {
+  const [left] = unplaced, [at] = spare;
+  const unit = units.find(row => row.code === left?.code);
+  return unit && unplaced.length === 1 && spare.length === 1 && left.why === "no-mark-on-plan" && !floorsClash(unit.floor, at.floor) ? { unit, at } : undefined;
+}
+
 export type MapBuildReport = {
   stage?: "all" | "place" | "outline";
   fitted?: boolean;
@@ -16,6 +27,8 @@ export type MapBuildReport = {
   unplaced: { code: string; why: "no-mark-on-plan" | "more-units-than-marks" | "floor-mismatch" | "pin-failed" }[];
   /** Plan marks left with no unit on them. */
   spareMarks: number;
+  /** The one unit and the one mark left over. Offered with its reasons, never taken. */
+  leftover?: Leftover;
   outlined: number[];
   untraced: number[];
   /** Marks shared out among identical units in plan order, not known one by one. */
@@ -105,7 +118,7 @@ export function placeUnitsOnMarks(units: readonly MapUnit[], callouts: readonly 
   const groups = new Map<string, number>();
   for (const { unit, at } of placements) groups.set(`${key(unit.mark)}|${at.floor}`, (groups.get(`${key(unit.mark)}|${at.floor}`) ?? 0) + 1);
   for (const count of groups.values()) if (count > 1) sharedMarks += count;
-  return { placements, unplaced, spareMarks: free.length, sharedMarks };
+  return { placements, unplaced, spareMarks: free.length, sharedMarks, leftover: leftoverPair(units, unplaced, free) };
 }
 
 /** Where the unit's mark comes from: the mark it was imported under, or its number less the running count. */

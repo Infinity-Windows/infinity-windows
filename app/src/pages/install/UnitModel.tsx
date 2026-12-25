@@ -34,6 +34,7 @@ export type Skins = Partial<Record<FaceDir, Skin>>;
 
 import { currentMeasurement, planEndsAgree, type Measurements } from "../../lib/install/placementTolerance";
 import { currentCourtyard, type Courtyard } from "../../lib/install/courtyard";
+import { insideWall } from "../../lib/install/wallLine";
 type Fitview = { measured?:Measurements; estimates?:Measurements; divisions?: Record<string, { upMm?: number[]; acrossMm?: number[] }>; sillById?: Record<string, number>; sillsM?: Record<string, number>; along?: Record<string, number>; faces?: Partial<Record<FaceDir, FaceReading>>; inside?: string[] };
 export const read = (outline: PlanOutline): Fitview & {courtyard?:Courtyard} => (outline.features as { fitview?: Fitview } | null)?.fitview ?? {};
 export const markOf = (opening: ProjectOpening) => unitMark(opening.opening_code, opening.unit_details?.sourceMark).toUpperCase();
@@ -508,7 +509,14 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
           addFace(opening, hit.edge, 0, width, details.lean ?? null, false, place(details.previewFrame, sheetAspect));
           continue;
         }
-        // A unit placed inside stands where it was put, square to the nearest wall.
+        // A unit placed inside stands in the wall the plan draws there. With
+        // none read, where it was put, square to the nearest outside wall.
+        const own = insideWall(opening, outline);
+        if (own) {
+          addFace({ ...opening, unit_details: { ...details, previewFrame: { x: own.x, y: own.y, angle: own.angle, spanIn: width / INCH, suggested: true } } },
+            hit.edge, 0, width, null, false, place(own, sheetAspect));
+          continue;
+        }
         if (inside.has(opening.id)) { addFace(opening, hit.edge, 0, width, null, true, place(pin, sheetAspect)); continue; }
         const length = lengthOf(hit.edge), at = hit.t * length;
         // A unit turns a corner when its drawing says so, or, failing that,
@@ -614,6 +622,17 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         camera.position.copy(controls.target).addScaledVector(away, Math.max(right - left, high - low) / 2 / .88);
         controls.update();
       }
+      // Then lean in towards the picked unit, with most of its floor still around it.
+      const own = units.get(live.current.pickedId ?? "")?.[0];
+      if (!own || own.userData.floor !== (live.current.level ?? 0)) return;
+      own.geometry.computeBoundingSphere();
+      const away = camera.position.clone().sub(controls.target);
+      // A small unit on a long building needs a closer look than a big one on a small building.
+      const spot = own.getWorldPosition(new THREE.Vector3());
+      const near = THREE.MathUtils.clamp(own.geometry.boundingSphere!.radius * 14 / away.length(), .42, .76);
+      controls.target.lerp(spot, Math.min(.85, (1 - near) * 1.6));
+      camera.position.copy(controls.target).addScaledVector(away, near);
+      controls.update();
     };
     aim.current = id => {
       const mesh = id ? units.get(id)?.[0] : undefined;
@@ -707,7 +726,7 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
           const full = paint.userData.full ??= paint.opacity;
           paint.transparent = true;
           const picked = !!userData.id && userData.id === live.current.pickedId;
-          paint.opacity = userData.id ? (picked ? (here ? 1 : .75) : here ? .78 : .22) : full * (here ? 1 : .22);
+          paint.opacity = userData.id ? (picked ? (here ? 1 : .75) : here ? .6 : .22) : full * (here ? 1 : .22);
           paint.depthWrite = here && !!userData.id;
         }
       });
@@ -765,15 +784,35 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
       for (const mesh of faces) {
         const material = mesh.material as THREE.MeshStandardMaterial;
         if (card) {
-          // Its progress color either way; the picked unit is the solid, glowing one.
-          material.color.setHex(STAGE_COLORS[stages?.get(id) ?? "waiting"][id === pickedId ? 1 : 0]);
-          material.emissive.copy(material.color).multiplyScalar(id === pickedId ? .45 : 0);
+          // The fill says how far along it is; the orange edge says it is the
+          // picked one, drawn over whatever stands in front. A lighter shade of
+          // the same color was easy to miss (Matt, 2026-12-24).
+          const picked = id === pickedId;
+          material.color.setHex(STAGE_COLORS[stages?.get(id) ?? "waiting"][picked ? 1 : 0]);
+          material.emissive.copy(material.color).multiplyScalar(picked ? .3 : 0);
+          const old = mesh.getObjectByName("edge") as THREE.Mesh | undefined;
+          if (old) { mesh.remove(old); (old.material as THREE.Material).dispose(); }
+          mesh.traverse(part => {
+            part.renderOrder = picked ? part === mesh ? 6 : 7 : 0;
+            for (const paint of [(part as THREE.Mesh).material ?? []].flat()) paint.depthTest = !picked;
+          });
+          if (picked) {
+            const size = new THREE.Vector3();
+            mesh.geometry.computeBoundingBox();
+            mesh.geometry.boundingBox!.getSize(size);
+            const edge = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: COLORS.picked, depthTest: false, side: THREE.DoubleSide }));
+            edge.name = "edge";
+            edge.renderOrder = 5;
+            edge.scale.set(1 + .7 / Math.max(.3, size.x), 1 + .7 / Math.max(.3, size.y), 1);
+            mesh.add(edge);
+          }
           continue;
         }
         material.color.setHex(id === pickedId ? COLORS.picked : opening ? tone(opening) : COLORS.open);
         material.emissive.setHex(id === pickedId ? 0x662200 : 0x000000);
       }
     }
+    stale.current = true;
   }, [pickedId, openings, floors, skins, card, stages]);
 
   if (failed) return <p className="muted">This device could not draw the 3D model.</p>;
