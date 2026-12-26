@@ -1,0 +1,95 @@
+.mic-help-link { margin: 0 0 16px; }
+.mic-tip,
+.mic-guide {
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 24%);
+}
+.mic-tip {
+  position: fixed;
+  inset: calc(var(--safe-top, 0px) + 8px) 10px auto;
+  z-index: 2050;
+  margin: auto;
+  max-width: 370px;
+  display: flex;
+  align-items: center;
+  padding: 3px 4px;
+}
+.mic-tip button,
+.mic-guide header button {
+  font: inherit;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 6px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.mic-tip button:first-child { gap: 6px; flex: 1; font-size: 14px; font-weight: 650; }
+.mic-tip svg { flex: none; }
+.mic-tip button:first-child svg, .mic-guide header span { color: var(--primary); }
+.mic-guide {
+  box-sizing: border-box;
+  width: min(390px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 32px);
+  margin: auto;
+  padding: 8px 18px 18px;
+  overscroll-behavior: contain;
+  text-align: left;
+}
+.mic-guide::backdrop { background: rgb(0 0 0 / 65%); }
+.mic-guide header, .mic-guide header span, .mic-example, .mic-target {
+  display: flex;
+  align-items: center;
+}
+.mic-guide header { justify-content: space-between; margin-right: -10px; }
+.mic-guide header span { gap: 6px; font-weight: 700; font-size: 14px; }
+.mic-guide h2 { margin: 0; font-size: 21px; line-height: 1.15; letter-spacing: -.02em; }
+.mic-guide p { margin: 10px 0; font-size: 15px; line-height: 1.35; }
+.mic-guide ol { list-style: none; padding: 0; margin: 18px 0; counter-reset: step; }
+.mic-guide li { counter-increment: step; margin-top: 16px; padding-left: 31px; position: relative; font-size: 15px; line-height: 1.35; }
+.mic-guide li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 22px;
+  border-radius: 50%;
+  font: 700 13px/22px system-ui, sans-serif;
+  text-align: center;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.mic-example {
+  margin-top: 9px;
+  padding: 7px 13px 7px 7px;
+  border-radius: 14px;
+  gap: 7px;
+  font: 14px/1.2 -apple-system, system-ui, sans-serif;
+  color: #101015;
+  background: linear-gradient(158deg, #fff 25%, #eef0f5);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+}
+.mic-example svg { flex: none; }
+.mic-example strong { font-weight: 600; text-align: center; flex: 1; overflow-wrap: anywhere; }
+.mic-address { border-radius: 40px; }
+.mic-address strong { font-weight: 500; }
+.mic-target {
+  gap: 4px;
+  border-radius: 11px;
+  min-width: 34px;
+  min-height: 34px;
+  justify-content: center;
+  background: #ffeadc;
+  box-shadow: inset 0 0 0 2px #ea5b14;
+}
+.mic-choice { padding: 7px 7px 7px 13px; }
+.mic-choice strong { text-align: left; font-weight: 500; }
+.mic-choice .mic-target { padding: 0 8px; font-weight: 600; }
+.mic-guide .mic-done { width: 100%; justify-content: center; min-height: 44px; }
