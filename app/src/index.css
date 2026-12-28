@@ -110,6 +110,7 @@
   --dialog-max-h: calc(100dvh - (2 * var(--safe-top)) - (2 * var(--overlay-gap)));
 
   color-scheme: light;
+  --picture-ink: .2; /* how light a unit's line drawing is, 0 black to 1 white */
 }
 
 
@@ -149,6 +150,7 @@
     --accent-soft: oklch(0.68 0.24 30 / 0.12);
     --accent-line: oklch(0.68 0.24 30 / 0.5);
     color-scheme: dark;
+    --picture-ink: .85;
   }
 }
 :root[data-theme="dark"] {
@@ -179,6 +181,7 @@
   --accent-soft: oklch(0.68 0.24 30 / 0.12);
   --accent-line: oklch(0.68 0.24 30 / 0.5);
   color-scheme: dark;
+  --picture-ink: .85;
 }
 
 .dark {

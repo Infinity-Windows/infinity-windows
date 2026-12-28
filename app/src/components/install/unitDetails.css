@@ -19,7 +19,7 @@
 .ws-agenda-unit-panel header p { margin:3px 0 0; }
 /* A light line drawing straight on the panel, as in the unit tables: no box. */
 .ws-agenda-unit-diagram { display:grid; place-items:center start; flex:none; height:46px; color:var(--muted); }
-.ws-agenda-unit-diagram img { display:block; width:auto; height:46px; max-width:96px; object-fit:contain; filter:brightness(0) invert(.85); }
+.ws-agenda-unit-diagram img { display:block; width:auto; height:46px; max-width:96px; object-fit:contain; filter:brightness(0) invert(var(--picture-ink, .85)); }
 .ws-agenda-unit-edit {
   display:inline-flex; align-items:center; gap:6px; flex:none; min-width:44px; height:44px; min-height:44px; padding:0 12px; font-size:14px;
   border:1px solid var(--border); border-radius:8px; background:transparent; color:var(--muted);
