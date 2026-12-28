@@ -1,6 +1,7 @@
 /* Steel belongs to the existing New design. Classic keeps its own palette. */
 html:root[data-design="new"] {
   color-scheme: dark;
+  --picture-ink: .85;
   --background: #101418;
   --foreground: #f2f5f6;
   --bg: #101418;
