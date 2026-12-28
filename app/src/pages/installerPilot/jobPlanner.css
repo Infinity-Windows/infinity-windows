@@ -39,7 +39,7 @@
 .job-planner .jp-unit-options button { display: grid; gap: 4px; justify-items: start; padding: 6px; min-width: 0; }
 .jp-unit-options button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
 .jp-unit-options strong { display: flex; width: 100%; justify-content: space-between; font-size: 12px; }
-.jp-unit-options img { width: 60px; height: 35px; filter: brightness(0) invert(.85); }
+.jp-unit-options img { width: 60px; height: 35px; filter: brightness(0) invert(var(--picture-ink, .85)); }
 .jp-event {
   border: 1px solid var(--activity-color);
   border-radius: 8px;
@@ -187,7 +187,7 @@
 .jp-scope-unit { display:inline-flex; flex-direction:column; align-items:center; gap:2px; width:50px; min-width:0; }
 .jp-scope-unit > img { width:29px; height:20px; flex:none; }
 .jp-scope-unit > svg { width:19px; height:20px; flex:none; }
-.jp-scope-unit > img { filter:brightness(0) invert(.85); }
+.jp-scope-unit > img { filter:brightness(0) invert(var(--picture-ink, .85)); }
 .jp-scope-unit > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .jp-scope-unit[data-done=true], .jp-unit-status[data-done=true], .job-planner .jp-priority-list button[data-done=true] { color: #85ddb0; }
 .jp-scope-unit > span > svg { vertical-align: -2px; margin-inline-end: 2px; }

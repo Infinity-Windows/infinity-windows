@@ -21,7 +21,7 @@
   .itb-error { background: #3b2025; color: var(--danger); border: 1px solid var(--danger); }
   :is(.itb-drag,.itb-tile>svg,.itb-general-icon,.itb-time-icon) { color: var(--muted); }
   .itb-active-dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-  .itb-tile img { filter: brightness(0) invert(.85); }
+  .itb-tile img { filter: brightness(0) invert(var(--picture-ink, .85)); }
   .itb-upload { border-color: var(--border); }
   .itb-general-list,.itb-groups { scrollbar-color: var(--border) var(--surface); scrollbar-width: thin; }
 }
