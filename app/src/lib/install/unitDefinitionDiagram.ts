@@ -6,7 +6,7 @@ import type { UnitDetails } from "./unitDetails";
 const framed = (kind: UnitDetails["kind"]): kind is "curtain_wall" | "storefront" =>
   kind === "curtain_wall" || kind === "storefront";
 
-const presets = ["Fixed", "Two fixed panels", "Sliding + fixed", "Casement", "Swing door", "Sliding door"];
+const presets = ["Fixed", "Two fixed panels", "Sliding + fixed", "Casement", "Swing door", "Sliding door", "Overhead door"];
 
 export function unitDefinitionPresets(kind: UnitDetails["kind"]) {
   return kind && !framed(kind) ? presets.filter(label =>
@@ -27,7 +27,11 @@ type Layout = { panes: Pane[]; up?: number[]; overDoor?: number; transom?: boole
  * picture, never a wrong one. Where the words leave the arrangement open, the
  * unit's proportions settle it the way the shop drawings do.
  */
-function layoutOf(label: string, width: number, height: number, leansOver: boolean): Layout | null {
+function layoutOf(label: string, width: number, height: number, leansOver: boolean, side?: UnitDetails["side"]): Layout | null {
+  // Five rows of glass in sections about four feet wide.
+  if (/^overhead door$/i.test(label.trim())) return {
+    panes: Array.from({ length: Math.max(1, Math.round(width / 48)) }, (): Pane => ({ mechanism: "fixed" })), up: [.2, .4, .6, .8],
+  };
   const panes: Pane[] = [];
   let transom = false, bays = false, beside = false;
   for (const part of label.toLowerCase().split(/\s*(?:,|\+|\bwith\b|\band\b)\s*/)) {
@@ -60,11 +64,24 @@ function layoutOf(label: string, width: number, height: number, leansOver: boole
     if (leansOver) return { panes: panes.slice(1), up: [.22] };
     if (height > width * 3) return { panes: panes.slice(1), up: [.73] };
   }
+  // A slider moves over the pane beside it, so the side it moves to puts it across from that pane.
+  const slider = panes.findIndex(pane => pane.mechanism === "slider");
+  if (side && slider >= 0 && !panes[slider + (side === "left" ? -1 : 1)]) panes.splice(slider + (side === "left" ? 1 : -1), 0, ...panes.splice(slider, 1));
   for (const [i, pane] of panes.entries()) {
     if (pane.mechanism === "slider") pane.hinge = i ? "left" : "right"; // towards the pane it slides behind
     if (pane.mechanism === "casement") pane.hinge = i && i === panes.length - 1 ? "right" : "left";
   }
+  const moving = panes.filter(pane => pane.mechanism === "slider" || pane.mechanism === "casement");
+  if (side && moving.length === 1) moving[0].hinge = side;
   return { panes, ...(transom ? beside ? { overDoor: .73 } : { up: [.8], transom: true } : {}) };
+}
+
+/** Which side question a unit has: only one swinging or one sliding panel leaves it open. */
+export function askedSide(details: UnitDetails | undefined): "hinge" | "slide" | null {
+  if (!details?.configuration) return null;
+  const moving = layoutOf(details.configuration, details.width ?? 40, details.height ?? 40, false)?.panes
+    .filter(pane => pane.mechanism === "slider" || pane.mechanism === "casement") ?? [];
+  return moving.length !== 1 ? null : moving[0].mechanism === "slider" ? "slide" : "hinge";
 }
 
 export function unitDefinitionDiagram(details: UnitDetails | undefined, boxW = 220, boxH = 140) {
@@ -75,7 +92,7 @@ export function unitDefinitionDiagram(details: UnitDetails | undefined, boxW = 2
   // both raked the same way keeps the sill's own length and reaches further.
   const [topLeft, topRight] = (details.lean ?? [0, 0]).map(angle => h * Math.tan(angle * Math.PI / 180));
   const leansOver = topLeft * topRight > 0;
-  const layout = layoutOf(label, w, h, leansOver);
+  const layout = layoutOf(label, w, h, leansOver, details.side);
   if (!layout) return null;
   const footLeft = leansOver ? 0 : -Math.min(0, topLeft), footRight = leansOver ? w : w - Math.max(0, topRight);
   const from = Math.min(footLeft, footLeft + topLeft), wide = Math.max(footRight, footRight + topRight) - from;

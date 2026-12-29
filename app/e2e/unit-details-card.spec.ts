@@ -54,6 +54,19 @@ async function open(page: Page) {
   return { writes, card: page.locator("dialog.ws-agenda-unit-dialog") };
 }
 
+test("set a door's hinge side and the drawing follows", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { card, writes } = await open(page);
+  const picture = card.getByAltText("Unit configuration");
+  await expect(card.getByText("Hinge side, from outside")).toBeVisible();
+  const before = await picture.getAttribute("src");
+  await card.getByRole("button", { name: "Edit unit" }).click();
+  await card.getByLabel("Hinge side, from outside").selectOption("Right");
+  await card.getByRole("button", { name: "Save unit" }).click();
+  await expect.poll(() => writes[0]?.p_details.side).toBe("right");
+  await expect(picture).not.toHaveAttribute("src", before!);
+});
+
 for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["computer", { width: 1280, height: 860 }]] as const) {
   test(`look around the building from a unit's card (${name})`, async ({ page }, info) => {
     await page.setViewportSize(viewport);
