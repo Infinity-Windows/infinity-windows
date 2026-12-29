@@ -12,7 +12,7 @@ import { DimensionFields } from "../../components/install/DimensionFields";
 import { PickOrAdd } from "../../components/install/PickOrAdd";
 import { UNIT_MATERIALS } from "../../lib/install/unitVocabulary";
 import { MM_PER_INCH } from "../../lib/install/dimensionEntry";
-import { unitDefinitionDiagram, unitDefinitionPresets } from "../../lib/install/unitDefinitionDiagram";
+import { askedSide, unitDefinitionDiagram, unitDefinitionPresets } from "../../lib/install/unitDefinitionDiagram";
 import type { CadUnitDraft } from "../../lib/install/cadUnitPreview";
 import { useLanguage } from "../../lib/i18n";
 import { UnitFlag, UnitFlagNotes } from "../../components/work/UnitFlag";
@@ -54,6 +54,8 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
   const update = (patch: Partial<UnitDetails>) => setDetails(current => ({ ...current, ...patch }));
   const presets = unitDefinitionPresets(details.kind);
   const diagram = unitDefinitionDiagram(details);
+  const side = askedSide(details);
+  const configure = (configuration: string | null) => update({ configuration, ...(details.side ? { side: null } : {}) });
   const placeholder = opening?.unit_details?.placeholder === true;
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -152,12 +154,15 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
         </select></label>
         <h3>Build</h3>
         <label>Material<PickOrAdd value={details.material} options={UNIT_MATERIALS} onChange={material => update({ material: material || null })}/></label>
-        <label>Configuration<input value={details.configuration ?? ""} onChange={event => update({ configuration: event.target.value || null })}/></label>
+        <label>Configuration<input value={details.configuration ?? ""} onChange={event => configure(event.target.value || null)}/></label>
         {presets.length > 0 && <div className="cad-builder-presets" role="group" aria-label="Configuration presets">
           {presets
             .map(label => <button key={label} type="button" aria-pressed={details.configuration === label}
-              onClick={() => update({ configuration: label })}>{label}</button>)}
+              onClick={() => { if (details.configuration !== label) configure(label); }}>{label}</button>)}
         </div>}
+        {side && <label>{side === "hinge" ? "Hinge side, from outside" : "Slides toward, from outside"}<select value={details.side ?? ""}
+          onChange={event => update({ side: event.target.value === "left" || event.target.value === "right" ? event.target.value : null })}>
+          <option value="">--</option><option value="left">Left</option><option value="right">Right</option></select></label>}
         {diagram && <img className="cad-builder-diagram" alt="Configuration schematic" src={`data:image/svg+xml,${encodeURIComponent(diagram)}`}/>}
       </fieldset>
       <footer className="ub-sheet-foot">
