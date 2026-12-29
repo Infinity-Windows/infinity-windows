@@ -146,6 +146,8 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
           if (cadWins.has(`${pair.id}:${field}`)) { Object.assign(details, { [field]: next }); filled.push(field); }
         }
       }
+      // The side was set for the configuration being replaced.
+      if (filled.includes("configuration")) delete details.side;
       // Units saved before imports read slants and corners have neither, and the
       // map draws them square (Watts, 2026-12-23).
       const drawn = opening.manualDefinition ? {} : { lean: opening.draft?.lean, cornerDeg: opening.draft?.cornerDeg };

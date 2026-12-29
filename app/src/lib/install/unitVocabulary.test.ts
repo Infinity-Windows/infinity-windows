@@ -16,7 +16,7 @@ describe("unit vocabulary", () => {
     expect(options).toEqual([...UNIT_MATERIALS, "Bronze"]);
   });
   it("offers a type's configurations, or all of them when the type is unknown", () => {
-    expect(unitConfigurations("door")).toEqual(["Swing door", "Sliding door"]);
+    expect(unitConfigurations("door")).toEqual(["Swing door", "Sliding door", "Overhead door"]);
     expect(unitConfigurations("curtain_wall")).toEqual([]);
     expect(unitConfigurations("")).toContain("Two fixed panels");
     expect(unitConfigurations("")).toContain("Swing door");

@@ -14,7 +14,7 @@ import { indexSpecsByMark, specForOpeningCode } from "../../lib/install/specs";
 import type { ProjectOpening } from "../../lib/install/types";
 import { isUnitKind, trainingDrawing, UNIT_KINDS, unitFloor, unitKindLabel, unitSourceMark, type UnitDetails as Details, type UnitDetailsWrite } from "../../lib/install/unitDetails";
 import { refreshUnitDetails, saveUnitDetails } from "../../lib/install/unitDetailsApi";
-import { unitPicture } from "../../lib/install/unitDefinitionDiagram";
+import { askedSide, unitPicture } from "../../lib/install/unitDefinitionDiagram";
 import { optionsWith, unitConfigurations } from "../../lib/install/unitVocabulary";
 import { UnitKindIcon } from "./UnitKindIcon";
 import { UnitPlaceMap } from "./UnitPlaceMap";
@@ -32,7 +32,7 @@ import "./unitDetails.css";
 // The configurations are stored in English, as the Unit Builder writes them.
 const CONFIGURATION_ES: Record<string, string> = {
   "Fixed": "Fijo", "Two fixed panels": "Dos paneles fijos", "Sliding + fixed": "Corrediza + fijo",
-  "Casement": "Abatible", "Swing door": "Puerta abatible", "Sliding door": "Puerta corrediza",
+  "Casement": "Abatible", "Swing door": "Puerta abatible", "Sliding door": "Puerta corrediza", "Overhead door": "Puerta seccional",
 };
 const length = (inches: number | null | undefined) => inches == null ? "--" : formatInchesMm(inches * MM_PER_INCH) || "--";
 const dimensions = (width: number | null | undefined, height: number | null | undefined) =>
@@ -191,6 +191,9 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
   const text = (en: string, es: string) => lang === "es" ? es : en;
   const client = useQueryClient();
   const typeId = useId();
+  const sideLabel = (asked: "hinge" | "slide") => asked === "hinge"
+    ? text("Hinge side, from outside", "Lado de bisagras, desde afuera") : text("Slides toward, from outside", "Se desliza hacia, desde afuera");
+  const sideName = (side: Details["side"]) => side === "left" ? text("Left", "Izquierda") : side === "right" ? text("Right", "Derecha") : "--";
   const numberId = useId();
   const numberInput = useRef<HTMLInputElement>(null);
   const [textKeyboard, setTextKeyboard] = useState(false);
@@ -243,6 +246,7 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
   const resolved = mark ? resolveMarkConfig(mark, index, catalogByMarkFrom(catalog.data ?? [])) : null;
   const config = resolved && (!details.kind || details.kind === resolved.kind) ? resolved : null;
   const diagram = unitPicture(details, resolved, 110, 80);
+  const side = askedSide(details);
   const kind = details.kind ?? resolved?.kind;
   const type = kind ? unitKindLabel(kind, lang === "es") : null;
   const typeLabel = details.kind ? type : spec?.style || opening?.window_types?.name || type;
@@ -273,6 +277,7 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
   if (rough && (!hasSizeEdit || details.basis !== "rough")) sizes.push(`${rough} · ${basisLabel("rough")}`);
   const number = pending?.code ?? opening?.opening_code ?? "";
   const form = draft ?? (!opening ? { code: "", details: { placeholder: true } as Details } : undefined);
+  const formSide = askedSide(form?.details);
   const update = (patch: Details) => form && setDraft({ ...form, details: { ...form.details, ...patch } });
   const startEdit = () => {
     if (!opening) return;
@@ -352,6 +357,7 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
           {(details.placeholder || number !== opening.opening_code) && <div><dt>{text("Unit number", "Número de unidad")}</dt><dd>{number}{details.placeholder && ` · ${text("Placeholder", "Provisional")}`}</dd></div>}
           <div><dt>{text("Type", "Tipo")}</dt><dd>{typeLabel ?? "--"}{drawing && ` · ${drawing.catalog}`}</dd></div>
           <div><dt>{text("Configuration", "Configuración")}</dt><dd>{details.configuration ? lang === "es" ? CONFIGURATION_ES[details.configuration] ?? details.configuration : details.configuration : "--"}</dd></div>
+          {side && <div><dt>{sideLabel(side)}</dt><dd>{sideName(details.side)}</dd></div>}
           <div><dt>{text("Width × height", "Ancho × alto")}</dt><dd>{sizes.length ? sizes.map(size => <div key={size}>{size}</div>) : "--"}</dd></div>
           <div><dt>{text("Floor", "Piso")}</dt><dd>{floor?.replace(/^Level /, text("Level ", "Nivel ")) ?? "--"}</dd></div>
           <div><dt>{text("Material", "Material")}</dt><dd>{material || "--"}</dd></div>
@@ -434,11 +440,15 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
         {(() => {
           const options = optionsWith(unitConfigurations(form.details.kind), form.details.configuration);
           return options.length > 0 && <label>{text("Configuration", "Configuración")}
-            <select value={form.details.configuration ?? ""} onChange={event => update({ configuration: event.target.value || null })}>
+            <select value={form.details.configuration ?? ""} onChange={event => update({ configuration: event.target.value || null, ...(form.details.side ? { side: null } : {}) })}>
               <option value="">--</option>
               {options.map(value => <option key={value} value={value}>{lang === "es" ? CONFIGURATION_ES[value] ?? value : value}</option>)}
             </select></label>;
         })()}
+        {formSide && <label>{sideLabel(formSide)}<select value={form.details.side ?? ""} onChange={event =>
+          update({ side: event.target.value === "left" || event.target.value === "right" ? event.target.value : null })}>
+          {(["", "left", "right"] as const).map(value => <option key={value} value={value}>{sideName(value || null)}</option>)}
+        </select></label>}
         {opening && <label className="unit-details-reason">{text("Reason (optional)", "Motivo (opcional)")}
           <input maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
         </label>}
