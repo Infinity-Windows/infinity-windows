@@ -180,7 +180,9 @@ const SCOPE_COUNT_COLS =
  * a migration behind answers "no such column" and is read without it. */
 const SCOPE_COUNT_COLS_WALLS = SCOPE_COUNT_COLS + ", curtain_walls";
 /** Storefronts joined it in 20261130250000, guarded the same way. */
-const SCOPE_COUNT_COLS_NOW = SCOPE_COUNT_COLS_WALLS + ", storefronts";
+const SCOPE_COUNT_COLS_STORES = SCOPE_COUNT_COLS_WALLS + ", storefronts";
+/** Overhead doors joined it in 20261229000000, guarded the same way. */
+const SCOPE_COUNT_COLS_NOW = SCOPE_COUNT_COLS_STORES + ", doors_overhead";
 
 /** A job with no openings at all still has a row to show: all zeroes. */
 function emptyScope(projectId: string): ScopeCounts {
@@ -227,6 +229,9 @@ export async function listScopeCounts(): Promise<Record<string, ScopeCounts>> {
   let { data, error } = await supabase
     .from("project_scope_counts")
     .select(SCOPE_COUNT_COLS_NOW);
+  if (error && isMissingColumn(error, "doors_overhead")) {
+    ({ data, error } = await supabase.from("project_scope_counts").select(SCOPE_COUNT_COLS_STORES));
+  }
   if (error && isMissingColumn(error, "storefronts")) {
     ({ data, error } = await supabase.from("project_scope_counts").select(SCOPE_COUNT_COLS_WALLS));
   }
@@ -248,6 +253,7 @@ export async function getScopeCounts(projectId: string): Promise<ScopeCounts> {
     .eq("project_id", projectId)
     .maybeSingle();
   let { data, error } = await read(SCOPE_COUNT_COLS_NOW);
+  if (error && isMissingColumn(error, "doors_overhead")) ({ data, error } = await read(SCOPE_COUNT_COLS_STORES));
   if (error && isMissingColumn(error, "storefronts")) ({ data, error } = await read(SCOPE_COUNT_COLS_WALLS));
   if (error && isMissingColumn(error, "curtain_walls")) ({ data, error } = await read(SCOPE_COUNT_COLS));
   if (error) {

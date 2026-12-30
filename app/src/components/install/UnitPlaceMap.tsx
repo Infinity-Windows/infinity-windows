@@ -82,7 +82,7 @@ export function UnitPlaceMap({ projectId, opening, home, locked = false, onView 
   const [x, y] = [left + width / 2, top + height / 2].map((middle, axis) => {
     // Never past the floor's own edge, which would only show empty space.
     const slack = [width, height][axis] * (1 - near) / 2;
-    return mine ? middle + Math.max(-slack, Math.min(slack, (mine.from[axis] + mine.to[axis]) / 2 - middle)) : middle;
+    return mine ? middle + Math.max(-slack, Math.min(slack, mine.middle[axis] - middle)) : middle;
   });
   const point = (p: readonly number[]) => p.map(value => value.toFixed(2)).join(" ");
 
@@ -108,13 +108,13 @@ export function UnitPlaceMap({ projectId, opening, home, locked = false, onView 
                 <polygon points={floor.ring.map(point).join(",")} />
                 {[...floor.units].sort((a, b) => Number(a.id === opening.id) - Number(b.id === opening.id)).map(unit => {
                   const picked = unit.id === opening.id;
-                  const line = <path d={`M${point(unit.from)}L${point(unit.to)}`} data-picked={picked} data-stage={stages?.get(unit.id)} />;
+                  const d = `M${unit.path.map(point).join("L")}`, line = <path d={d} data-picked={picked} data-stage={stages?.get(unit.id)} />;
                   if (!here) return <g key={unit.id}>{line}</g>;
-                  const middle = [0, 1].map(axis => (unit.from[axis] + unit.to[axis]) / 2 - unit.out[axis] * (axis ? 8.5 : 12) * size);
+                  const middle = [0, 1].map(axis => unit.middle[axis] - unit.out[axis] * (axis ? 8.5 : 12) * size);
                   return <g key={unit.id} role="button" tabIndex={0} data-unit={unit.id} aria-pressed={picked}
                     aria-label={text(`Show unit ${unit.code}`, `Ver unidad ${unit.code}`)}
                     onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); view(unit.id); } }}>
-                    {picked && <path d={`M${point(unit.from)}L${point(unit.to)}`} data-edge />}{line}{picked && <text x={middle[0]} y={middle[1] + 1.6 * size}>{unit.code}</text>}
+                    {picked && <path d={d} data-edge />}{line}{picked && <text x={middle[0]} y={middle[1] + 1.6 * size}>{unit.code}</text>}
                   </g>;
                 })}
               </g>;

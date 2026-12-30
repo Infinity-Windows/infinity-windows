@@ -1,5 +1,6 @@
 import type { CadUnitDraft } from "./cadUnitPreview";
 import { MM_PER_INCH } from "./dimensionEntry";
+import { panelBreaks } from "./unitDefinitionDiagram";
 import type { UnitDetails } from "./unitDetails";
 
 export type ManualImportDefinition = Pick<UnitDetails, "kind" | "width" | "height" | "basis" | "material" | "configuration" | "inset">;
@@ -25,7 +26,7 @@ export type ExistingUnit = {
   /** It shows a size already, its own or its window type's. */
   hasSize: boolean;
 };
-export type FillField = "kind" | "configuration" | "material" | "width" | "height" | "shape";
+export type FillField = "kind" | "configuration" | "material" | "width" | "height" | "shape" | "panels";
 export type ImportDifference = { field: FillField; existing: string | number; cad: string | number };
 /** An opening that is a unit already on the job: what the drawings add to it. */
 export type ImportFill = {
@@ -34,6 +35,13 @@ export type ImportFill = {
   filled: FillField[]; differences: ImportDifference[]; reason: string;
 };
 export type ImportLeftOut = { key: string; mark: string; floor: string | null; why: "no-definition" | "type-unclear" };
+
+/** The panel widths a drawing gives, left to right in inches; none for a bent unit. */
+function drawnPanels(draft: ImportOpening["draft"]): { panels?: number[] } {
+  const breaks = draft?.divisions?.acrossMm, width = draft?.widthMm;
+  if (!breaks?.length || !width || draft.arc || draft.cornerDeg) return {};
+  return { panels: [...breaks, width].map((mm, i) => (mm - (breaks[i - 1] ?? 0)) / MM_PER_INCH) };
+}
 
 /** A slanted or corner unit's shape in words; null when it is square, or saved before imports read shapes. */
 function shapeWords({ lean, cornerDeg }: Pick<UnitDetails, "lean" | "cornerDeg">) {
@@ -147,7 +155,9 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
         }
       }
       // The side was set for the configuration being replaced.
-      if (filled.includes("configuration")) delete details.side;
+      if (filled.includes("configuration")) { delete details.side; delete details.panels; }
+      const { panels } = opening.manualDefinition ? {} : drawnPanels(opening.draft);
+      if (panels && !details.panels && panelBreaks({ ...details, panels })) { details.panels = panels; filled.push("panels"); }
       // Units saved before imports read slants and corners have neither, and the
       // map draws them square (Watts, 2026-12-23).
       const drawn = opening.manualDefinition ? {} : { lean: opening.draft?.lean, cornerDeg: opening.draft?.cornerDeg };
@@ -205,6 +215,7 @@ export function planImportUnits(openings: readonly ImportOpening[], existingCode
         ...(material ? { material } : {}),
         ...(lean ? { lean } : {}),
         ...(cornerDeg ? { cornerDeg } : {}),
+        ...drawnPanels(opening.draft),
       },
       reason: `Imported from drawings: plan mark ${mark}${opening.sheet ? `, plan sheet ${opening.sheet}` : ""}; ${opening.manualDefinition ? "unit defined by hand" : `${opening.draft?.sourceName ? opening.draft.sourceName + ", " : ""}CAD sheet ${opening.draft?.sourceSheet ?? sheet}: ${label}`}`.slice(0, 500),
     });

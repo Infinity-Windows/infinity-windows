@@ -55,7 +55,7 @@ export function JobUnitBuilderForm({ projectId, opening, copy, cad, onDone, onCa
   const presets = unitDefinitionPresets(details.kind);
   const diagram = unitDefinitionDiagram(details);
   const side = askedSide(details);
-  const configure = (configuration: string | null) => update({ configuration, ...(details.side ? { side: null } : {}) });
+  const configure = (configuration: string | null) => update({ configuration, ...(details.side ? { side: null } : {}), ...(details.panels ? { panels: null } : {}) });
   const placeholder = opening?.unit_details?.placeholder === true;
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
