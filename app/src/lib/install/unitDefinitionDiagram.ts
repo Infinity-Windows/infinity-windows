@@ -84,6 +84,21 @@ export function askedSide(details: UnitDetails | undefined): "hinge" | "slide" |
   return moving.length !== 1 ? null : moving[0].mechanism === "slider" ? "slide" : "hinge";
 }
 
+/** How many panels stand side by side, when the words say; 1 when they are stacked or it is one piece. */
+export function panelCount(details: UnitDetails | undefined): number {
+  if (!details?.configuration || !details.width || /^overhead door$/i.test(details.configuration.trim())) return 1;
+  const [left, right] = details.lean ?? [0, 0];
+  return layoutOf(details.configuration, details.width, details.height ?? 40, left * right > 0)?.panes.length ?? 1;
+}
+
+/** Inches from the unit's left end to each break, when its panel widths fit it. */
+export function panelBreaks(details: UnitDetails | undefined): number[] | null {
+  const widths = details?.panels, width = details?.width;
+  if (!widths?.length || !width || widths.length !== panelCount(details) || Math.abs(widths.reduce((sum, n) => sum + n, 0) - width) > 1) return null;
+  let at = 0;
+  return widths.slice(0, -1).map(n => at += n);
+}
+
 export function unitDefinitionDiagram(details: UnitDetails | undefined, boxW = 220, boxH = 140) {
   const label = details?.configuration;
   if (!details?.kind || !label || (framed(details.kind) && !/door/i.test(label))) return null;
@@ -108,7 +123,8 @@ export function unitDefinitionDiagram(details: UnitDetails | undefined, boxW = 2
   // Measured breaks where the drawing gave them, equal ones otherwise.
   const drawn = details.drawingSource?.divisions;
   const count = layout.panes.length;
-  const across = drawn?.acrossMm?.length === count - 1 ? drawn.acrossMm.map(mm => from + mm / 25.4)
+  const set = panelBreaks(details);
+  const across = set ? set.map(n => from + n) : drawn?.acrossMm?.length === count - 1 ? drawn.acrossMm.map(mm => from + mm / 25.4)
     : Array.from({ length: count - 1 }, (_, i) => from + wide * (i + 1) / count);
   const up = drawn?.upMm?.length ? drawn.upMm.map(mm => mm / 25.4 / h) : layout.up ?? [];
   for (const x of across) {

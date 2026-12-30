@@ -40,6 +40,15 @@ describe("planImportUnits", () => {
     expect(planImportUnits([slanted], ["9-1"], [{ ...saved, details: fill.details }]).covered).toEqual(["9-1"]);
   });
 
+  it("fills in the panel widths a saved unit lacks and never replaces ones it has", () => {
+    const pair = { ...opening("a", "9", null), draft: { ...win, configuration: "Two fixed panels", divisions: { acrossMm: [381] } } };
+    const saved = { id: "nine", code: "9-1", mark: "9", hasSize: true, details: { kind: "window" as const, width: 40, height: 60, configuration: "Two fixed panels", material: "Aluminum" } };
+    const [fill] = planImportUnits([pair], ["9-1"], [saved]).fills;
+    expect(fill).toMatchObject({ filled: ["panels"], details: { ...saved.details, panels: [15, 25] } });
+    expect(planImportUnits([pair], ["9-1"], [{ ...saved, details: { ...saved.details, panels: [20, 20] } }]).covered).toEqual(["9-1"]);
+    expect(planImportUnits([pair], []).units[0].details.panels).toEqual([15, 25]);
+  });
+
   it("numbers each opening of a mark and carries the CAD definition", () => {
     const { units, leftOut } = planImportUnits([opening("b", "6", "Level 2"), opening("a", "6", "Level 1"), opening("c", "#1", "Level 1")], []);
     expect(leftOut).toEqual([]);

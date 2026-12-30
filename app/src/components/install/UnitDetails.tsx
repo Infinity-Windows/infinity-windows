@@ -9,12 +9,12 @@ import { listMarkSpecs } from "../../lib/install/api";
 import { buildFactsKey, getBuildFacts, SET_DEPTH_KEYS, SET_DEPTHS } from "../../lib/install/buildFacts";
 import { formatApiError } from "../../lib/install/errors";
 import { DimensionFields } from "./DimensionFields";
-import { formatInchesMm, MM_PER_INCH } from "../../lib/install/dimensionEntry";
+import { formatInchesMm, MM_PER_INCH, readDimensionMm } from "../../lib/install/dimensionEntry";
 import { indexSpecsByMark, specForOpeningCode } from "../../lib/install/specs";
 import type { ProjectOpening } from "../../lib/install/types";
 import { isUnitKind, trainingDrawing, UNIT_KINDS, unitFloor, unitKindLabel, unitSourceMark, type UnitDetails as Details, type UnitDetailsWrite } from "../../lib/install/unitDetails";
 import { refreshUnitDetails, saveUnitDetails } from "../../lib/install/unitDetailsApi";
-import { askedSide, unitPicture } from "../../lib/install/unitDefinitionDiagram";
+import { askedSide, panelBreaks, panelCount, unitPicture } from "../../lib/install/unitDefinitionDiagram";
 import { optionsWith, unitConfigurations } from "../../lib/install/unitVocabulary";
 import { UnitKindIcon } from "./UnitKindIcon";
 import { UnitPlaceMap } from "./UnitPlaceMap";
@@ -199,6 +199,8 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
   const [textKeyboard, setTextKeyboard] = useState(false);
   const [draft, setDraft] = useState<{ code: string; details: Details }>();
   const [reason, setReason] = useState("");
+  /** Panel widths as typed; undefined until somebody types. */
+  const [panelText, setPanelText] = useState<string>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<UnitDetailsWrite>();
@@ -247,6 +249,7 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
   const config = resolved && (!details.kind || details.kind === resolved.kind) ? resolved : null;
   const diagram = unitPicture(details, resolved, 110, 80);
   const side = askedSide(details);
+  const inches = (widths: Details["panels"]) => widths?.map(width => formatInchesMm(width * MM_PER_INCH)).join(", ") ?? "";
   const kind = details.kind ?? resolved?.kind;
   const type = kind ? unitKindLabel(kind, lang === "es") : null;
   const typeLabel = details.kind ? type : spec?.style || opening?.window_types?.name || type;
@@ -278,10 +281,12 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
   const number = pending?.code ?? opening?.opening_code ?? "";
   const form = draft ?? (!opening ? { code: "", details: { placeholder: true } as Details } : undefined);
   const formSide = askedSide(form?.details);
+  const formPanels = panelCount(form?.details);
   const update = (patch: Details) => form && setDraft({ ...form, details: { ...form.details, ...patch } });
   const startEdit = () => {
     if (!opening) return;
     setReason("");
+    setPanelText(undefined);
     setBase({ code: opening.opening_code, details: opening.unit_details ?? {} });
     setDraft({ code: number, details });
     setError("");
@@ -290,11 +295,18 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
     if (!form || busy) return;
     const code = form.code.trim();
     if (!code) { setError(text("Enter a unit number.", "Ingresa un número de unidad.")); return; }
+    const typed = panelText?.split(",").map(part => part.trim()).filter(Boolean) ?? [];
+    const panels = panelText === undefined ? form.details.panels : typed.length ? typed.map(part => Math.round((readDimensionMm(part, "imperial") ?? 0) / MM_PER_INCH * 1000) / 1000) : null;
+    if (formPanels > 1 && panels && !panelBreaks({ ...form.details, panels })) {
+      setError(text(`Enter ${formPanels} panel widths that add up to ${length(form.details.width)}, with commas between them.`,
+        `Ingresa ${formPanels} anchos de panel que sumen ${length(form.details.width)}, separados por comas.`));
+      return;
+    }
     const write: UnitDetailsWrite = {
       editId: opening ? crypto.randomUUID() : retryId,
       reason: reason.trim() || undefined,
       id: opening?.id ?? retryId, projectId, create: !opening, code,
-      details: { ...form.details, ...(opening && code !== base?.code && mark ? { sourceMark: mark } : {}) },
+      details: { ...form.details, ...(panels === form.details.panels ? {} : { panels }), ...(opening && code !== base?.code && mark ? { sourceMark: mark } : {}) },
       previousCode: base?.code ?? null, previousDetails: base?.details ?? {},
     };
     setBusy(true);
@@ -358,6 +370,7 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
           <div><dt>{text("Type", "Tipo")}</dt><dd>{typeLabel ?? "--"}{drawing && ` · ${drawing.catalog}`}</dd></div>
           <div><dt>{text("Configuration", "Configuración")}</dt><dd>{details.configuration ? lang === "es" ? CONFIGURATION_ES[details.configuration] ?? details.configuration : details.configuration : "--"}</dd></div>
           {side && <div><dt>{sideLabel(side)}</dt><dd>{sideName(details.side)}</dd></div>}
+          {panelCount(details) > 1 && <div><dt>{text("Panel widths, from outside", "Ancho de paneles, desde afuera")}</dt><dd>{inches(details.panels) || "--"}</dd></div>}
           <div><dt>{text("Width × height", "Ancho × alto")}</dt><dd>{sizes.length ? sizes.map(size => <div key={size}>{size}</div>) : "--"}</dd></div>
           <div><dt>{text("Floor", "Piso")}</dt><dd>{floor?.replace(/^Level /, text("Level ", "Nivel ")) ?? "--"}</dd></div>
           <div><dt>{text("Material", "Material")}</dt><dd>{material || "--"}</dd></div>
@@ -440,7 +453,7 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
         {(() => {
           const options = optionsWith(unitConfigurations(form.details.kind), form.details.configuration);
           return options.length > 0 && <label>{text("Configuration", "Configuración")}
-            <select value={form.details.configuration ?? ""} onChange={event => update({ configuration: event.target.value || null, ...(form.details.side ? { side: null } : {}) })}>
+            <select value={form.details.configuration ?? ""} onChange={event => { setPanelText(undefined); update({ configuration: event.target.value || null, ...(form.details.side ? { side: null } : {}), ...(form.details.panels ? { panels: null } : {}) }); }}>
               <option value="">--</option>
               {options.map(value => <option key={value} value={value}>{lang === "es" ? CONFIGURATION_ES[value] ?? value : value}</option>)}
             </select></label>;
@@ -449,6 +462,10 @@ export function UnitDetailsPanel({ projectId, opening, onCreated, createOffline,
           update({ side: event.target.value === "left" || event.target.value === "right" ? event.target.value : null })}>
           {(["", "left", "right"] as const).map(value => <option key={value} value={value}>{sideName(value || null)}</option>)}
         </select></label>}
+        {formPanels > 1 && <label>{text("Panel widths, left to right from outside", "Ancho de paneles, de izquierda a derecha desde afuera")}
+          <input name="panels" value={panelText ?? inches(form.details.panels)} placeholder={Array(formPanels).fill("--").join(", ")}
+            onChange={event => setPanelText(event.target.value)} />
+        </label>}
         {opening && <label className="unit-details-reason">{text("Reason (optional)", "Motivo (opcional)")}
           <input maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
         </label>}

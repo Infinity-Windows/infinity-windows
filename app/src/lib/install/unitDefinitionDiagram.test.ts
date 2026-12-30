@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { askedSide, unitDefinitionDiagram, unitPicture } from "./unitDefinitionDiagram";
+import { askedSide, panelCount, unitDefinitionDiagram, unitPicture } from "./unitDefinitionDiagram";
 import type { UnitDetails } from "./unitDetails";
 
 const draw = (configuration: string, width: number, height: number, more: Partial<UnitDetails> = {}) =>
@@ -62,4 +62,11 @@ it("asks for a side only when one panel leaves it open", () => {
 it("leaves a measured spec in charge of panels it knows better", () => {
   const spec = { kind: "window" as const, heightMm: 2000, panels: [300, 900, 300].map(widthMm => ({ widthMm, mechanism: "fixed" as const })) };
   expect(unitPicture({ kind: "window", configuration: "Three fixed panels", width: 59, height: 79 }, spec, 100, 80)).toContain("<rect");
+});
+
+it("draws the panel widths somebody set, and even ones when they do not fit", () => {
+  const breakAt = (panels?: number[]) => { const svg = draw("Two fixed panels", 109.5, 83, { panels }), [a, b] = frame(svg); return (lines(svg)[0][0][0] - a[0]) / (b[0] - a[0]); };
+  expect(breakAt([41.75, 67.75])).toBeCloseTo(41.75 / 109.5, 2);
+  expect(breakAt([41.75, 90])).toBeCloseTo(.5, 2);
+  expect(panelCount({ kind: "curtain_wall", configuration: "Fixed panels with swing door", width: 203.5, height: 117.6 })).toBe(5);
 });
