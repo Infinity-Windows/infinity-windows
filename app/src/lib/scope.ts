@@ -36,6 +36,8 @@ export interface ScopeCounts {
   curtain_walls?: number;
   /** The same, from 20261130250000. */
   storefronts?: number;
+  /** The same, from 20261229000000. */
+  doors_overhead?: number;
 }
 
 /** One piece of the line: a catalog key plus the number to drop into it. */
@@ -101,8 +103,8 @@ export function scopeLineParts(
  *
  * Ordered by the kinds a crew hangs most, not alphabetically, and a kind with
  * none of them is absent. "not stated" is last and is a real answer: those are
- * doors whose paperwork never said which, and a foreman fixing the spec text
- * moves them out of it.
+ * doors neither the unit nor its paperwork describes, and setting the unit's
+ * configuration moves them out of it.
  */
 export function doorBreakdownParts(
   counts: ScopeCounts | null | undefined,
@@ -113,6 +115,7 @@ export function doorBreakdownParts(
     ["scope.door.french", counts.door_french],
     ["scope.door.bifold", counts.door_bifold],
     ["scope.door.swing", counts.door_swing],
+    ["scope.door.overhead", counts.doors_overhead ?? 0],
     ["scope.door.other", counts.door_other],
   ];
   return byKind
