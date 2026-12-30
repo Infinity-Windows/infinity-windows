@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { unitNominalSize } from "../../lib/install/unitSize";
+import { panelBreaks } from "../../lib/install/unitDefinitionDiagram";
 import { unitMark } from "../../lib/install/mapPlacement";
 import * as THREE from "three";
 import { cutWall, wallCut, type WallPanel } from "./wallOpenings";
@@ -9,7 +10,7 @@ import { nearestPointOnOutline } from "../../lib/install/cad";
 import { edgeFacing, faceU, type FaceDir, type FaceReading } from "../../lib/install/elevationRead";
 import type { PlanOutline, ProjectOpening } from "../../lib/install/types";
 import type { UnitStages } from "../../lib/install/unitStage";
-import { onSheet, type Floor } from "../../lib/install/mapFloors";
+import { onSheet, unitFrames, type Floor } from "../../lib/install/mapFloors";
 export { floorsOf, onSheet } from "../../lib/install/mapFloors";
 
 /**
@@ -223,6 +224,7 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
     whole.current = [];
     const pickable: THREE.Mesh[] = [];
 
+    const frames = unitFrames(floors, openings);
     floors.forEach(({ outline }, index) => {
       const sheetAspect = outline.page_aspect || aspect;
       const ring = outline.points.map(point => place(point, sheetAspect));
@@ -427,7 +429,8 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
         mesh.userData = { id: opening.id, floor: index, out: new THREE.Vector3(out.x, 0, out.y) };
         // Amber edges: this face is where the plan suggests, not where a drawing says.
         mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, frame?.arc ? 10 : 1), new THREE.LineBasicMaterial({ color: flagged ? 0xf59e0b : 0x1f2937 })));
-        const measured = read(outline).divisions?.[opening.id];
+        const breaks = opening.unit_details?.cornerDeg ? null : panelBreaks(opening.unit_details);
+        const measured = breaks ? { acrossMm: breaks.map(n => n * 25.4), upMm: undefined } : read(outline).divisions?.[opening.id];
         if (measured && !frame?.arc && (!free || frame) && !flagged) {
           const frame = new THREE.MeshStandardMaterial({ color: 0x233749 });
           for (const n of measured.upMm ?? []) {
@@ -518,6 +521,9 @@ export function Model({ floors, openings, skins, pickedId, onPick, placing, onPl
           continue;
         }
         if (inside.has(opening.id)) { addFace(opening, hit.edge, 0, width, null, true, place(pin, sheetAspect)); continue; }
+        // A curved corner between two frames that stand inside the building.
+        const joined = frames.get(opening.id);
+        if (joined) { addFace({ ...opening, unit_details: { ...details, previewFrame: joined } }, hit.edge, 0, width, null, false, place(joined, sheetAspect)); continue; }
         const length = lengthOf(hit.edge), at = hit.t * length;
         // A unit turns a corner when its drawing says so, or, failing that,
         // when it is pinned so near a wall's end that a quarter of it or

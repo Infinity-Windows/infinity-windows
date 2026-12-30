@@ -1403,8 +1403,10 @@ export const CATALOG = {
   "scope.door.bifold.many": { en: "{n} bifolds", es: "{n} plegables" },
   "scope.door.swing.one": { en: "{n} swing", es: "{n} abatible" },
   "scope.door.swing.many": { en: "{n} swing", es: "{n} abatibles" },
-  // Not a mistake and not a gap: the paperwork for these never said which kind
-  // of door it is. A foreman fixing the spec text moves them out of here.
+  "scope.door.overhead.one": { en: "{n} overhead", es: "{n} seccional" },
+  "scope.door.overhead.many": { en: "{n} overhead", es: "{n} seccionales" },
+  // Not a mistake and not a gap: neither the unit nor its paperwork says which kind
+  // of door it is. Setting the unit's configuration moves them out of here.
   "scope.door.other.one": { en: "{n} not stated", es: "{n} sin especificar" },
   "scope.door.other.many": { en: "{n} not stated", es: "{n} sin especificar" },
   // Storeys on the job form and the Job details panel.

@@ -67,6 +67,23 @@ test("set a door's hinge side and the drawing follows", async ({ page }) => {
   await expect(picture).not.toHaveAttribute("src", before!);
 });
 
+test("type the panel widths off the sheet and the drawing follows", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { card, writes } = await open(page);
+  await card.getByRole("button", { name: "Flat" }).click();
+  await card.getByRole("button", { name: "Show unit 3-1" }).press("Enter");
+  await card.getByRole("button", { name: "Edit unit" }).click();
+  await card.getByRole("combobox", { name: "Configuration" }).selectOption("Two fixed panels");
+  const widths = card.getByLabel("Panel widths, left to right from outside");
+  await widths.fill("24 1/2, 40");
+  await card.getByRole("button", { name: "Save unit" }).click();
+  await expect(card.getByRole("alert")).toContainText("Enter 2 panel widths that add up to 72\"");
+  await widths.fill("24 1/2, 47 1/2");
+  await card.getByRole("button", { name: "Save unit" }).click();
+  await expect.poll(() => writes[0]?.p_details.panels).toEqual([24.5, 47.5]);
+  await expect(card.getByText("24 1/2\", 47 1/2\"")).toBeVisible();
+});
+
 for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["computer", { width: 1280, height: 860 }]] as const) {
   test(`look around the building from a unit's card (${name})`, async ({ page }, info) => {
     await page.setViewportSize(viewport);

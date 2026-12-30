@@ -31,6 +31,8 @@ export type UnitDetails = {
   configuration?: string | null;
   /** Seen from outside: the side a swinging panel is hinged on, or the way a sliding one moves (askedSide). */
   side?: "left" | "right" | null;
+  /** Each panel's width in inches, left to right seen from outside. Unset, the picture shares the width evenly. */
+  panels?: number[] | null;
   sourceMark?: string;
   /** Named drawing level when the job has no numeric floor. */
   planFloor?: string;
