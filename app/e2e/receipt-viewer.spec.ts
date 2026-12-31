@@ -92,6 +92,8 @@ test("PDF original stays separate from preview and opens the correct document", 
   await dialog.getByRole("button", { name: "Open original", exact: true }).click();
   await expect.poll(() => signed.filter((s) => s.endsWith(".pdf")).length).toBe(2);
   await expect(dialog).toBeVisible();
+  // The button is off while its PDF opens, and Shift+Tab skips a disabled button.
+  await expect(dialog.getByRole("button", { name: "Open original", exact: true })).toBeEnabled();
   await dialog.getByRole("button", { name: "Close", exact: true }).focus();
   await page.keyboard.press("Shift+Tab");
   await expect(dialog.getByRole("button", { name: "Open original", exact: true })).toBeFocused();
