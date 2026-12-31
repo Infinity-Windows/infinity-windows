@@ -363,6 +363,9 @@ test("Spanish export fits 320px and offers download when native sharing is absen
   await expect(dialog.getByRole("button", { name: "Compartir ZIP" })).toBeDisabled();
   const width = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
   expect(width.content).toBeLessThanOrEqual(width.viewport);
+  // The sheet scrolls, and at this size the button can rest just below its edge (Safari).
+  // A trial click scrolls to it and fails if anything covers it, without downloading.
+  await dialog.getByRole("button", { name: "Descargar ZIP" }).click({ trial: true });
   await expect(dialog.getByRole("button", { name: "Descargar ZIP" })).toBeInViewport();
   if (process.env.MEDIA_EXPORT_SCREENSHOT_PATH) await page.screenshot({ path: process.env.MEDIA_EXPORT_SCREENSHOT_PATH });
 });
